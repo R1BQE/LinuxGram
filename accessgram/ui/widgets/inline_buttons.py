@@ -14,7 +14,7 @@ gi.require_version("Gtk", "4.0")
 
 from gi.repository import GLib, Gtk
 
-from accessgram.utils.async_bridge import create_task_with_callback
+from linuxgram.utils.async_bridge import create_task_with_callback
 
 logger = logging.getLogger(__name__)
 
@@ -36,7 +36,7 @@ class InlineButtonWidget(Gtk.Box):
 
         Args:
             message: The Telethon message with inline buttons.
-            client: The AccessGramClient for handling button clicks.
+            client: The LinuxGramClient for handling button clicks.
             on_callback_result: Optional callback for displaying callback results.
         """
         super().__init__(orientation=Gtk.Orientation.VERTICAL, spacing=4)
