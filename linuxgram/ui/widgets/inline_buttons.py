@@ -4,6 +4,7 @@ Provides an accessible grid of inline buttons that bots
 attach to messages for interactive actions.
 """
 
+import asyncio
 import logging
 import webbrowser
 from typing import Any, Callable
@@ -12,7 +13,7 @@ import gi
 
 gi.require_version("Gtk", "4.0")
 
-from gi.repository import GLib, Gtk
+from gi.repository import Gio, GLib, Gtk
 
 from linuxgram.utils.async_bridge import create_task_with_callback
 
@@ -266,7 +267,7 @@ class InlineButtonWidget(Gtk.Box):
     def _request_location(
         self, button: Gtk.Button, msg_button: Any, text: str
     ) -> None:
-        """Ask permission and request coordinates instead of guessing location."""
+        """Resolve the current position through GeoClue and ask before sharing it."""
         root = self.get_root()
         dialog = Gtk.Dialog()
         dialog.set_title("Передача местоположения")
@@ -274,7 +275,7 @@ class InlineButtonWidget(Gtk.Box):
         if isinstance(root, Gtk.Window):
             dialog.set_transient_for(root)
         dialog.add_button("Отмена", Gtk.ResponseType.CANCEL)
-        dialog.add_button("Передать координаты", Gtk.ResponseType.OK)
+        dialog.add_button("Передать местоположение", Gtk.ResponseType.OK)
         dialog.set_default_response(Gtk.ResponseType.CANCEL)
 
         content = dialog.get_content_area()
@@ -283,45 +284,196 @@ class InlineButtonWidget(Gtk.Box):
         content.set_margin_bottom(12)
         content.set_margin_start(12)
         content.set_margin_end(12)
+
         description = Gtk.Label(
-            label="Бот запрашивает ваше местоположение. "
-                  "Введите координаты вручную. Они будут отправлены боту."
+            label=(
+                "Бот запрашивает ваше местоположение. LinuxGram попытается "
+                "определить его через системную службу GeoClue. Координаты "
+                "не будут отправлены без вашего подтверждения."
+            )
         )
         description.set_wrap(True)
         description.set_xalign(0)
         content.append(description)
 
-        latitude = Gtk.Entry()
-        latitude.set_placeholder_text("Широта, например 55.7558")
-        latitude.set_input_purpose(Gtk.InputPurpose.NUMBER)
-        content.append(latitude)
+        status = Gtk.Label(label="Определяю местоположение…")
+        status.set_wrap(True)
+        status.set_xalign(0)
+        status.set_selectable(True)
+        content.append(status)
 
-        longitude = Gtk.Entry()
-        longitude.set_placeholder_text("Долгота, например 37.6173")
-        longitude.set_input_purpose(Gtk.InputPurpose.NUMBER)
-        content.append(longitude)
+        share_button = dialog.get_widget_for_response(Gtk.ResponseType.OK)
+        share_button.set_sensitive(False)
+
+        location: dict[str, float] = {}
 
         def on_response(dlg: Gtk.Dialog, response: int) -> None:
+            dlg.destroy()
             if response != Gtk.ResponseType.OK:
-                dlg.destroy()
                 self._announce("Передача местоположения отменена")
                 return
-            try:
-                lat = float(latitude.get_text().strip().replace(",", "."))
-                lon = float(longitude.get_text().strip().replace(",", "."))
-                if not (-90 <= lat <= 90 and -180 <= lon <= 180):
-                    raise ValueError("Координаты вне допустимого диапазона")
-            except ValueError:
-                self._announce("Некорректные координаты. Передача не выполнена.")
-                return
-            dlg.destroy()
+            coords = (location["longitude"], location["latitude"])
             self._execute_button(
-                button, msg_button, text, share_geo=(lon, lat)
+                button, msg_button, text, share_geo=coords
             )
 
         dialog.connect("response", on_response)
         dialog.present()
-        latitude.grab_focus()
+        self._announce("Определяю местоположение через системную службу")
+
+        async def resolve_location() -> tuple[float, float, float]:
+            return await asyncio.to_thread(self._read_geoclue_location)
+
+        def on_location(result: tuple[float, float, float]) -> None:
+            latitude, longitude, accuracy = result
+            location.update(latitude=latitude, longitude=longitude)
+            status.set_label(
+                f"Местоположение определено. Широта: {latitude:.6f}; "
+                f"долгота: {longitude:.6f}. Точность: около {accuracy:.0f} м. "
+                "Проверьте данные и подтвердите отправку боту."
+            )
+            share_button.set_sensitive(True)
+            share_button.grab_focus()
+            self._announce(
+                "Местоположение определено. "
+                f"Точность около {accuracy:.0f} метров. "
+                "Нажмите Передать местоположение для отправки."
+            )
+
+        def on_location_error(error: Exception) -> None:
+            logger.warning("GeoClue location lookup failed: %s", error)
+            status.set_label(
+                "Не удалось автоматически определить местоположение. "
+                "Проверьте, установлена ли и запущена ли служба GeoClue 2, "
+                "а также разрешён ли доступ к геолокации. Ничего не отправлено."
+            )
+            self._announce(
+                "Не удалось определить местоположение. "
+                "Передача боту не выполнена."
+            )
+
+        create_task_with_callback(
+            resolve_location(), on_location, on_location_error
+        )
+
+    @staticmethod
+    def _read_geoclue_location() -> tuple[float, float, float]:
+        """Read coordinates from the system GeoClue2 D-Bus service.
+
+        Returns latitude, longitude and estimated accuracy in metres.
+        The caller must separately obtain consent before sharing the result.
+        """
+        bus_name = "org.freedesktop.GeoClue2"
+        manager_path = "/org/freedesktop/GeoClue2/Manager"
+        manager_iface = "org.freedesktop.GeoClue2.Manager"
+        client_iface = "org.freedesktop.GeoClue2.Client"
+        properties_iface = "org.freedesktop.DBus.Properties"
+        connection = Gio.bus_get_sync(Gio.BusType.SYSTEM, None)
+
+        def make_proxy(path: str, interface: str) -> Gio.DBusProxy:
+            return Gio.DBusProxy.new_sync(
+                connection,
+                Gio.DBusProxyFlags.NONE,
+                None,
+                bus_name,
+                path,
+                interface,
+                None,
+            )
+
+        def get_property(proxy: Gio.DBusProxy, interface: str, name: str):
+            result = proxy.call_sync(
+                "Get",
+                GLib.Variant("(ss)", (interface, name)),
+                Gio.DBusCallFlags.NONE,
+                10000,
+                None,
+            )
+            return result.unpack()[0]
+
+        manager = make_proxy(manager_path, manager_iface)
+        result = manager.call_sync(
+            "GetClient",
+            None,
+            Gio.DBusCallFlags.NONE,
+            10000,
+            None,
+        )
+        client_path = result.unpack()[0]
+        client = make_proxy(client_path, client_iface)
+
+        try:
+            # STREET accuracy is sufficient for sharing a useful location
+            # without requesting the most precise available position.
+            connection.call_sync(
+                bus_name,
+                client_path,
+                properties_iface,
+                "Set",
+                GLib.Variant(
+                    "(ssv)",
+                    (client_iface, "RequestedAccuracyLevel", GLib.Variant("u", 6)),
+                ),
+                None,
+                Gio.DBusCallFlags.NONE,
+                10000,
+                None,
+            )
+            client.call_sync(
+                "Start", None, Gio.DBusCallFlags.NONE, 10000, None
+            )
+
+            location_path = "/"
+            for _ in range(30):
+                location_variant = get_property(
+                    client, client_iface, "Location"
+                )
+                location_path = location_variant.unpack()
+                if location_path != "/":
+                    break
+                import time
+
+                time.sleep(1)
+
+            if location_path == "/":
+                raise RuntimeError(
+                    "GeoClue did not provide a location within 30 seconds"
+                )
+
+            location_proxy = make_proxy(
+                location_path, "org.freedesktop.GeoClue2.Location"
+            )
+            latitude = float(
+                get_property(
+                    location_proxy,
+                    "org.freedesktop.GeoClue2.Location",
+                    "Latitude",
+                ).unpack()
+            )
+            longitude = float(
+                get_property(
+                    location_proxy,
+                    "org.freedesktop.GeoClue2.Location",
+                    "Longitude",
+                ).unpack()
+            )
+            accuracy = float(
+                get_property(
+                    location_proxy,
+                    "org.freedesktop.GeoClue2.Location",
+                    "Accuracy",
+                ).unpack()
+            )
+            if not (-90 <= latitude <= 90 and -180 <= longitude <= 180):
+                raise RuntimeError("GeoClue returned invalid coordinates")
+            return latitude, longitude, accuracy
+        finally:
+            try:
+                client.call_sync(
+                    "Stop", None, Gio.DBusCallFlags.NONE, 5000, None
+                )
+            except Exception:
+                logger.debug("Could not stop GeoClue client", exc_info=True)
 
     def _execute_button(
         self,
