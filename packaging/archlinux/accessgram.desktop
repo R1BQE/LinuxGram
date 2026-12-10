@@ -1,8 +1,8 @@
 [Desktop Entry]
 Type=Application
-Name=AccessGram
+Name=LinuxGram
 Comment=An accessible Telegram client for Linux
-Exec=accessgram
+Exec=linuxgram
 Terminal=false
 Categories=Network;InstantMessaging;GTK;
 StartupNotify=true
