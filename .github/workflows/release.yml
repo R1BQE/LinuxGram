@@ -53,7 +53,7 @@ jobs:
           except ValueError as error:
               raise SystemExit("TELEGRAM_API_ID must be numeric") from error
 
-          target = Path("accessgram/_build_config.py")
+          target = Path("linuxgram/_build_config.py")
           target.write_text(
               f"API_ID = {api_id}\nAPI_HASH = {api_hash!r}\n",
               encoding="utf-8",
@@ -68,14 +68,14 @@ jobs:
           mkdir -p package-root/usr/share/applications
           mkdir -p package-root/usr/share/icons/hicolor/scalable/apps
 
-          cp -a accessgram package-root/opt/linuxgram/app/
+          cp -a linuxgram package-root/opt/linuxgram/app/
           python -m pip install --no-compile --no-warn-script-location \
             --target package-root/opt/linuxgram/vendor "Telethon>=1.42.0"
 
           cat > package-root/usr/bin/linuxgram <<'SH'
           #!/bin/sh
           export PYTHONPATH="/opt/linuxgram/app:/opt/linuxgram/vendor${PYTHONPATH:+:$PYTHONPATH}"
-          exec python3 -m accessgram "$@"
+          exec python3 -m linuxgram "$@"
           SH
           chmod 755 package-root/usr/bin/linuxgram
 
@@ -141,7 +141,7 @@ jobs:
           #!/bin/sh
           HERE="$(dirname "$(readlink -f "$0")")"
           export PYTHONPATH="$HERE/opt/linuxgram/app:$HERE/opt/linuxgram/vendor${PYTHONPATH:+:$PYTHONPATH}"
-          exec python3 -m accessgram "$@"
+          exec python3 -m linuxgram "$@"
           SH
           chmod 755 LinuxGram.AppDir/AppRun
 
