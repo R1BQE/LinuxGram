@@ -48,7 +48,7 @@ class AccessGramApplication(Gtk.Application):
     def __init__(self) -> None:
         """Initialize the application."""
         super().__init__(
-            application_id="org.accessgram.LinuxGram",
+            application_id="org.r1bqe.LinuxGram",
             flags=Gio.ApplicationFlags.DEFAULT_FLAGS,
         )
 
