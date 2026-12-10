@@ -15,12 +15,12 @@ gi.require_version("Gtk", "4.0")
 
 from gi.repository import Gio, GLib, Gtk
 
-from accessgram.core.auth import AuthManager, AuthState
-from accessgram.core.client import AccessGramClient
-from accessgram.ui.login import LoginView
-from accessgram.ui.window import MainWindow
-from accessgram.utils.async_bridge import run_async
-from accessgram.utils.config import Config
+from linuxgram.core.auth import AuthManager, AuthState
+from linuxgram.core.client import LinuxGramClient
+from linuxgram.ui.login import LoginView
+from linuxgram.ui.window import MainWindow
+from linuxgram.utils.async_bridge import run_async
+from linuxgram.utils.config import Config
 
 logger = logging.getLogger(__name__)
 
@@ -38,7 +38,7 @@ def _basename_or_default(path: str) -> str:
     return "Telegram default"
 
 
-class AccessGramApplication(Gtk.Application):
+class LinuxGramApplication(Gtk.Application):
     """Main GTK Application for LinuxGram.
 
     This class manages the application lifecycle, handles authentication,
@@ -54,7 +54,7 @@ class AccessGramApplication(Gtk.Application):
 
         self._config = Config.load()
         self._auth_manager: AuthManager | None = None
-        self._client: AccessGramClient | None = None
+        self._client: LinuxGramClient | None = None
         self._main_window: MainWindow | None = None
         self._login_window: Gtk.Window | None = None
         self._preferences_window: Gtk.Window | None = None
@@ -137,7 +137,7 @@ class AccessGramApplication(Gtk.Application):
             self._preferences_window.present()
             return
 
-        from accessgram.audio.sound_effects import (
+        from linuxgram.audio.sound_effects import (
             SOUND_EVENT_LABELS,
             SoundEvent,
             get_sound_effects,
@@ -497,10 +497,10 @@ class AccessGramApplication(Gtk.Application):
         """Show the main application window."""
         # Take over the client from auth manager (reuse existing connection)
         if self._auth_manager and self._auth_manager.client:
-            self._client = AccessGramClient(self._config, self._auth_manager.client)
+            self._client = LinuxGramClient(self._config, self._auth_manager.client)
         else:
             # Fallback: create new client (shouldn't happen normally)
-            self._client = AccessGramClient(self._config)
+            self._client = LinuxGramClient(self._config)
             await self._client.connect()
 
         # Get user info
@@ -533,7 +533,7 @@ class AccessGramApplication(Gtk.Application):
         )
         dialog.show(self._main_window or self._login_window)
 
-    def get_client(self) -> AccessGramClient | None:
+    def get_client(self) -> LinuxGramClient | None:
         """Get the Telegram client."""
         return self._client
 
