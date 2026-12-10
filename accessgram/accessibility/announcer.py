@@ -1,4 +1,4 @@
-"""Screen reader announcer for AccessGram.
+"""Screen reader announcer for LinuxGram.
 
 Provides utilities for announcing messages to screen readers
 via GTK4's accessibility APIs.
