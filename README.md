@@ -1,95 +1,101 @@
 # LinuxGram
 
-An accessible Telegram client for Linux, designed to work well with screen readers like Orca.
+An accessible Telegram client for Linux, designed to work with screen readers such as Orca.
 
 ## Features
 
-- Full keyboard navigation and screen reader support
-- Private chats, groups, and channels
-- Send and receive text messages
-- Multi-line message composer with `Enter` to send and `Shift+Enter` for a new line
-- Voice message recording and playback
-- Keyboard shortcut flow for voice messages with optional review-before-send behaviour
-- File uploads and downloads
-- Search for users, groups, and channels
-- View user profiles with keyboard-focusable, selectable profile fields
-- Mute/unmute chats
-- Message reply support with context display
-- Read receipts (sent/seen status)
-- Configurable sound effects with bundled Telegram-style defaults
-- Current-chat typing / recording / uploading announcements for screen reader users
-- Load older messages on demand instead of being limited to the first loaded page
+- Keyboard navigation and screen reader support.
+- Private chats, groups, and channels.
+- Sending and receiving text messages.
+- Multi-line message composer: `Enter` sends, `Shift+Enter` inserts a new line.
+- Voice message recording and playback.
+- File uploads and downloads.
+- Search for users, groups, and channels.
+- Keyboard-accessible user profiles and selectable profile fields.
+- Mute and unmute chats.
+- Message replies and read receipts.
+- Configurable sound effects.
+- Typing, recording, and uploading status announcements for the current chat.
+- Loading older messages on demand.
+- Keyboard navigation for inline bot keyboards.
 
 ## Installation
 
-### System Dependencies
+### Debian and Ubuntu
 
-**Gentoo:**
-```bash
-emerge -av gtk:4 pygobject gst-plugins-base gst-plugins-good gst-plugins-bad
-```
+The easiest way to install LinuxGram from source is to clone the repository, install the system packages from the included dependency list, build the application, and run it.
 
-**Debian/Ubuntu:**
-```bash
-sudo apt install python3-gi python3-gi-cairo gir1.2-gtk-4.0 gir1.2-gstreamer-1.0 \
-    gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-plugins-bad
-```
-
-**Fedora:**
-```bash
-sudo dnf install python3-gobject gtk4 gstreamer1 gstreamer1-plugins-base \
-    gstreamer1-plugins-good gstreamer1-plugins-bad-free
-```
-
-**Arch:**
-```bash
-sudo pacman -S python-gobject gtk4 gst-plugins-base gst-plugins-good gst-plugins-bad
-```
-
-### Install LinuxGram
+**1. Clone the repository:**
 
 ```bash
-pip install -e .
+clear
+git clone https://github.com/R1BQE/LinuxGram.git
+cd LinuxGram
 ```
 
-## Setup
+**2. Install system dependencies:**
 
-Official release packages include the LinuxGram Telegram API configuration. Users do not need to register an application or enter API credentials.
-
-Run the application:
+The file `packaging/debian/system-dependencies.txt` contains the required Debian/Ubuntu packages, one package per line.
 
 ```bash
-linuxgram
+clear
+sudo apt update
+xargs -r sudo apt install -y < packaging/debian/system-dependencies.txt
 ```
 
-### Developer setup
+This installs Python and virtual-environment support, GTK 4 and its Python bindings, GStreamer and its plugins, and GeoClue 2 for system location requests.
 
-Forks and local source builds must use their own Telegram API credentials. Install the project with `pip install -e .` and run it with `linuxgram`. Credentials are read in this order:
+**3. Build LinuxGram:**
 
-1. `TELEGRAM_API_ID` and `TELEGRAM_API_HASH` environment variables.
-2. A generated `linuxgram/_build_config.py` file in official release packages.
-3. A private file at `~/.config/linuxgram/credentials.json`.
+```bash
+clear
+./build.sh
+```
 
-Example private credentials file:
+The build script creates the local `.venv` virtual environment, installs the required Python packages, installs LinuxGram into that environment, and checks the main imports. It does not install system packages; those are installed in the previous step.
 
-```json
+**4. Configure Telegram API credentials:**
+
+A source checkout needs Telegram API credentials. Obtain an API ID and API hash from [my.telegram.org](https://my.telegram.org), then create the private credentials file:
+
+```bash
+clear
+install -d -m 700 "$HOME/.config/linuxgram"
+cat > "$HOME/.config/linuxgram/credentials.json" <<'EOF'
 {
   "api_id": 123456,
-  "api_hash": "your_api_hash"
+  "api_hash": "PUT_YOUR_API_HASH_HERE"
 }
+EOF
+chmod 600 "$HOME/.config/linuxgram/credentials.json"
 ```
 
-Restrict the file permissions:
+Replace `123456` and `PUT_YOUR_API_HASH_HERE` with your own values. Keep this file private. Do not commit it to Git or publish it in an issue.
+
+**5. Run LinuxGram:**
 
 ```bash
-chmod 600 ~/.config/linuxgram/credentials.json
+clear
+./run.sh
 ```
 
-Never commit credentials or add them to a public issue. The generated release configuration is excluded from Git. Note that credentials embedded in a distributed application package can be extracted from that package; GitHub Secrets only prevent them from being published in the source repository.
+That's it. After the initial setup, use `./run.sh` to start the application. To update the source and rebuild, run `./build.sh` again; it pulls the latest changes from the `main` branch before building.
 
-The current AppImage bundles LinuxGram and its Python Telegram client dependencies, but uses the host system's Python, GTK 4, PyGObject, and GStreamer runtime. It is not yet a fully self-contained image. The first automated release targets x86_64; additional architectures and distribution-specific package checks will be added after initial validation.
+### Other distributions
 
-## Keyboard Shortcuts
+The Debian package list is not intended for other distributions. Install the equivalent system packages for Python 3, Python venv, PyGObject, GTK 4, GStreamer 1.0 and its base/good/bad plugins, and GeoClue 2 using your distribution's package manager. Then run `./build.sh` and `./run.sh`.
+
+## Telegram API credentials
+
+Official release packages may include the project's generated Telegram API configuration. A checkout cloned from GitHub does not contain those credentials and must be configured using the private `~/.config/linuxgram/credentials.json` file described above. Environment variables `TELEGRAM_API_ID` and `TELEGRAM_API_HASH` can also be used.
+
+Credentials embedded in a distributed application package can be extracted from that package. Never commit API credentials or send them in public bug reports.
+
+## AppImage status
+
+The current AppImage bundles LinuxGram and its Python Telegram client dependencies, but uses the host system's Python, GTK 4, PyGObject, and GStreamer runtime. It is not yet fully self-contained. The first automated release targets x86_64; additional architectures and distribution-specific package checks will be added after initial validation.
+
+## Keyboard shortcuts
 
 | Shortcut | Action |
 |----------|--------|
@@ -101,7 +107,7 @@ The current AppImage bundles LinuxGram and its Python Telegram client dependenci
 | `Alt+3` | Focus the first unread incoming message in the current chat |
 | `Alt+B` | Focus the inline bot keyboard on the focused message |
 | `Left Arrow` | Read the original message when the focused message is a reply |
-| `Shift+Left Arrow` | Move focus to the original message when the focused message is a reply |
+| `Shift+Left` | Move focus to the original message when the focused message is a reply |
 | `Right Arrow` | Focus the first media action (download/play) on the focused message |
 | `Page Up` | Load older messages in the current chat |
 | `Escape` | Go back / cancel active voice recording |
@@ -111,14 +117,12 @@ The current AppImage bundles LinuxGram and its Python Telegram client dependenci
 | `Arrow Keys` | Navigate within lists and move between focused inline bot buttons |
 | `Escape` (on a bot button) | Return focus to its message |
 
-## Accessibility and Preferences Notes
+## Accessibility and preferences
 
-- Typing activity announcements are limited to the currently open chat to avoid screen reader spam.
-- Typing activity timeout can be adjusted in Preferences.
-- Voice recording shortcut behaviour can be configured in Preferences:
-  - stop and review before sending
-  - stop and send immediately
-- Sound effects can be previewed, customised per event, or reset back to the bundled defaults.
+- Typing activity announcements are limited to the currently open chat.
+- The typing activity timeout can be adjusted in Preferences.
+- Voice recording shortcut behaviour can be configured to stop and review before sending, or stop and send immediately.
+- Sound effects can be previewed, customised per event, or reset to the bundled defaults.
 - Profile fields such as bio, phone number, and username are keyboard-focusable and selectable for easier review and copying.
 
 ## License
