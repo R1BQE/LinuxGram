@@ -28,9 +28,9 @@ def main() -> int:
     setup_async_glib()
 
     # Import and run the application
-    from accessgram.app import LinuxGramApplication
+    from accessgram.app import AccessGramApplication
 
-    app = LinuxGramApplication()
+    app = AccessGramApplication()
     return app.run(sys.argv)
 
 
