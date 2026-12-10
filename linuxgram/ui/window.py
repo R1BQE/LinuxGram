@@ -3660,20 +3660,36 @@ class MainWindow(Gtk.ApplicationWindow):
 
         # Check if this is the currently open chat
         is_current_chat = bool(self._current_dialog and self._current_dialog.id == chat_id)
-        dialog_exists = chat_id is not None and any(dialog.id == chat_id for dialog in self._dialogs)
 
-        # Update dialog in list
+        # A dialog can be absent from the currently selected folder while still
+        # existing in Telegram's complete dialog list. Checking only _dialogs
+        # (the visible folder subset) incorrectly treated such chats as new and
+        # inserted a metadata-poor stub into _all_dialogs. That stub lost the
+        # original folder/archive information and could then leak into other
+        # folders, including All chats.
+        dialog_exists = chat_id is not None and any(
+            getattr(dialog, "id", None) == chat_id for dialog in self._all_dialogs
+        )
+
+        # Update the canonical dialog object, not just the visible folder subset.
         def update_dialog_list():
-            for dialog in self._dialogs:
-                if dialog.id == chat_id:
-                    dialog.message = message
+            dialog = next(
+                (
+                    item for item in self._all_dialogs
+                    if getattr(item, "id", None) == chat_id
+                ),
+                None,
+            )
+            if dialog is not None:
+                dialog.message = message
 
-                    # Increment unread count if not current chat and not our own message
-                    if not is_current_chat and not message.out:
-                        dialog.unread_count = getattr(dialog, "unread_count", 0) + 1
+                # Increment unread count if not current chat and not our own message.
+                if not is_current_chat and not message.out:
+                    dialog.unread_count = getattr(dialog, "unread_count", 0) + 1
 
-                    self._upsert_dialog(dialog, move_to_top=True)
-                    break
+                # _upsert_dialog applies the selected folder's filter and keeps
+                # chats outside this folder out of the visible list.
+                self._upsert_dialog(dialog, move_to_top=True)
             return False  # Don't repeat
 
         GLib.idle_add(update_dialog_list)
