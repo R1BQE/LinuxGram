@@ -1,4 +1,4 @@
-"""GStreamer-based audio player for AccessGram.
+"""GStreamer-based audio player for LinuxGram.
 
 Handles playback of voice messages and other audio files,
 with support for OGG/Opus format used by Telegram.
