@@ -2303,7 +2303,7 @@ class MainWindow(Gtk.ApplicationWindow):
         )
 
     def _upsert_dialog(self, dialog: Any, move_to_top: bool = False) -> None:
-        """Update the master dialog cache and refresh the active folder."""
+        """Update a dialog without rebuilding the entire visible list."""
         dialog_id = getattr(dialog, "id", None)
         if dialog_id is None:
             return
@@ -2318,9 +2318,48 @@ class MainWindow(Gtk.ApplicationWindow):
         if self._current_dialog and getattr(self._current_dialog, "id", None) == dialog_id:
             self._current_dialog = dialog
 
-        self._render_dialog_list()
-        if move_to_top:
-            self._move_dialog_to_top(dialog_id)
+        folder = next(
+            (item for item in self._folder_filters
+             if getattr(item, "id", None) == self._selected_folder_id),
+            None,
+        )
+        matches = self._dialog_matches_folder(
+            dialog, self._selected_folder_id, folder
+        )
+        row = self._dialog_rows.get(dialog_id)
+
+        if not matches:
+            if row is not None:
+                self._chat_listbox.remove(row)
+                self._dialog_rows.pop(dialog_id, None)
+            self._dialogs = [
+                item for item in self._dialogs if getattr(item, "id", None) != dialog_id
+            ]
+        elif row is not None:
+            row.update_dialog(dialog)
+            for index, existing in enumerate(self._dialogs):
+                if existing.id == dialog_id:
+                    self._dialogs[index] = dialog
+                    break
+            if move_to_top:
+                self._move_dialog_to_top(dialog_id)
+        else:
+            self._dialogs.insert(0, dialog) if move_to_top else self._dialogs.append(dialog)
+            row = ChatRow(
+                dialog,
+                muted=dialog_id in self._muted_chats,
+                client=self._client,
+            )
+            filter_text = self._chat_filter.get_text().lower().strip()
+            if filter_text:
+                row.set_visible(filter_text in (dialog.name or "").lower())
+            if move_to_top:
+                self._chat_listbox.prepend(row)
+            else:
+                self._chat_listbox.append(row)
+            self._dialog_rows[dialog_id] = row
+
+        self._update_folder_counts()
 
     def _on_filter_changed(self, entry: Gtk.SearchEntry) -> None:
         """Handle chat filter text change."""
