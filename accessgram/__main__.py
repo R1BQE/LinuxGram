@@ -1,4 +1,4 @@
-"""AccessGram - An accessible Telegram client for Linux.
+"""LinuxGram - An accessible Telegram client for Linux.
 
 Entry point for running the application with: python -m accessgram
 """
@@ -7,7 +7,7 @@ import sys
 
 
 def main() -> int:
-    """Main entry point for AccessGram."""
+    """Main entry point for LinuxGram."""
     import gi
 
     gi.require_version("Gtk", "4.0")
@@ -16,8 +16,8 @@ def main() -> int:
     from gi.repository import GLib, Gst
 
     # Set application identifiers for notifications and desktop shells
-    GLib.set_application_name("AccessGram")
-    GLib.set_prgname("accessgram")
+    GLib.set_application_name("LinuxGram")
+    GLib.set_prgname("linuxgram")
 
     # Initialize GStreamer
     Gst.init(None)
@@ -28,9 +28,9 @@ def main() -> int:
     setup_async_glib()
 
     # Import and run the application
-    from accessgram.app import AccessGramApplication
+    from accessgram.app import LinuxGramApplication
 
-    app = AccessGramApplication()
+    app = LinuxGramApplication()
     return app.run(sys.argv)
 
 
