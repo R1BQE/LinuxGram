@@ -1,4 +1,4 @@
-"""Media download widget for AccessGram.
+"""Media download widget for LinuxGram.
 
 Provides an accessible download interface for media messages
 with progress display and file opening.
@@ -15,8 +15,8 @@ gi.require_version("Gtk", "4.0")
 
 from gi.repository import GLib, Gtk
 
-from accessgram.core.media import MediaManager, format_file_size
-from accessgram.utils.async_bridge import create_task_with_callback
+from linuxgram.core.media import MediaManager, format_file_size
+from linuxgram.utils.async_bridge import create_task_with_callback
 
 logger = logging.getLogger(__name__)
 
