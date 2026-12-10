@@ -307,7 +307,6 @@ class MessageRow(Gtk.ListBoxRow):
         self._client = client
         self._inline_buttons_widget: InlineButtonWidget | None = None
         self._build_ui()
-        self._setup_button_navigation()
         self._update_accessibility()
 
     def _build_ui(self) -> None:
