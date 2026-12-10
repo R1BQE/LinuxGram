@@ -20,19 +20,19 @@ gi.require_version("Gtk", "4.0")
 from gi.repository import Gdk, Gio, GLib, GObject, Gtk
 from telethon.tl import types as tl_types
 
-from accessgram.accessibility.announcer import ScreenReaderAnnouncer
-from accessgram.audio.sound_effects import SoundEvent, get_sound_effects
-from accessgram.core.client import LinuxGramClient
-from accessgram.core.media import MediaManager
-from accessgram.ui.profile_dialog import ProfileDialog
-from accessgram.ui.search_dialog import SearchDialog
-from accessgram.ui.widgets.inline_buttons import InlineButtonWidget
-from accessgram.ui.widgets.media_download import MediaDownloadWidget
-from accessgram.ui.widgets.voice_player import VoicePlayerWidget
-from accessgram.ui.widgets.voice_recorder import VoiceRecorderWidget
-from accessgram.utils.async_bridge import create_task_with_callback, run_async
-from accessgram.utils.config import Config, get_cache_dir
-from accessgram.utils.formatting import format_message_preview, to_local_datetime, truncate_text
+from linuxgram.accessibility.announcer import ScreenReaderAnnouncer
+from linuxgram.audio.sound_effects import SoundEvent, get_sound_effects
+from linuxgram.core.client import LinuxGramClient
+from linuxgram.core.media import MediaManager
+from linuxgram.ui.profile_dialog import ProfileDialog
+from linuxgram.ui.search_dialog import SearchDialog
+from linuxgram.ui.widgets.inline_buttons import InlineButtonWidget
+from linuxgram.ui.widgets.media_download import MediaDownloadWidget
+from linuxgram.ui.widgets.voice_player import VoicePlayerWidget
+from linuxgram.ui.widgets.voice_recorder import VoiceRecorderWidget
+from linuxgram.utils.async_bridge import create_task_with_callback, run_async
+from linuxgram.utils.config import Config, get_cache_dir
+from linuxgram.utils.formatting import format_message_preview, to_local_datetime, truncate_text
 
 logger = logging.getLogger(__name__)
 URL_PATTERN = re.compile(r"https?://[^\s<>()]+")
