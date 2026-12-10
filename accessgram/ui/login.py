@@ -14,8 +14,8 @@ gi.require_version("Gtk", "4.0")
 
 from gi.repository import Gtk
 
-from accessgram.core.auth import AuthManager, AuthResult, AuthState
-from accessgram.utils.async_bridge import create_task_with_callback
+from linuxgram.core.auth import AuthManager, AuthResult, AuthState
+from linuxgram.utils.async_bridge import create_task_with_callback
 
 logger = logging.getLogger(__name__)
 
