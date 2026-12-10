@@ -2002,8 +2002,10 @@ class MainWindow(Gtk.ApplicationWindow):
             self._announcer.announce("Focus a message with bot buttons first")
             return True
 
-        if not row.focus_first_inline_button():
+        if row._inline_buttons_widget is None or not row._inline_buttons_widget._buttons:
             self._announcer.announce("This message has no bot buttons")
+        elif not row.focus_first_inline_button():
+            self._announcer.announce("Could not move focus to the bot buttons")
         return True
 
     def _on_toggle_message_editor_shortcut(self, *args) -> bool:
