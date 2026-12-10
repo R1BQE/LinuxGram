@@ -70,7 +70,7 @@ class AccessGramClient:
             ValueError: If API credentials are not configured.
         """
         if not self._config.has_credentials():
-            raise ValueError("API credentials not configured")
+            raise ValueError("Telegram API credentials are unavailable; configure TELEGRAM_API_ID and TELEGRAM_API_HASH")
 
         session_path = get_session_path()
         logger.info("Connecting with session: %s", session_path)
