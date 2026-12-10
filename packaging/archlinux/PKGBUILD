@@ -29,7 +29,7 @@ provides=("${_pkgname}")
 conflicts=("${_pkgname}")
 source=(
   "git+${url}.git"
-  'accessgram.desktop'
+  'linuxgram.desktop'
 )
 sha256sums=(
   'SKIP'
@@ -52,6 +52,6 @@ package() {
 
   install -Dm644 README.md "${pkgdir}/usr/share/doc/${pkgname}/README.md"
   install -Dm644 LICENSE "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE"
-  install -Dm644 "${srcdir}/accessgram.desktop" \
+  install -Dm644 "${srcdir}/linuxgram.desktop" \
     "${pkgdir}/usr/share/applications/linuxgram.desktop"
 }
