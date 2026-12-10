@@ -4,7 +4,6 @@ This module contains the main window with the chat list sidebar
 and message view area.
 """
 
-import asyncio
 import logging
 import re
 import time
@@ -768,6 +767,8 @@ class MainWindow(Gtk.ApplicationWindow):
         self._messages_loading = False
         self._initial_focus_pending = False
         self._pending_message_navigation: str | None = None
+        self._message_entry_return_row: MessageRow | None = None
+        self._message_entry_return_session_token: int | None = None
         self._chat_read_inbox_max_id = 0
         self._typing_activity_state: dict[int, dict[int, tuple[str, str, float]]] = {}
         self._last_typing_summary: dict[int, str] = {}
@@ -1669,6 +1670,14 @@ class MainWindow(Gtk.ApplicationWindow):
             )
         )
 
+        # Alt+D: Toggle between the current message and the message editor
+        controller.add_shortcut(
+            Gtk.Shortcut(
+                trigger=Gtk.ShortcutTrigger.parse_string("<Alt>d"),
+                action=Gtk.CallbackAction.new(self._on_toggle_message_editor_shortcut),
+            )
+        )
+
         # Ctrl+N: New chat / search
         controller.add_shortcut(
             Gtk.Shortcut(
@@ -1739,6 +1748,52 @@ class MainWindow(Gtk.ApplicationWindow):
             # The first unread message may be older than the initially loaded
             # page. Search backwards through history until it is found.
             run_async(self._navigate_to_first_unread_message())
+        return True
+
+    def _is_widget_inside(self, widget: Gtk.Widget | None, ancestor: Gtk.Widget) -> bool:
+        """Return whether widget is ancestor or one of its descendants."""
+        current = widget
+        while current is not None:
+            if current is ancestor:
+                return True
+            current = current.get_parent()
+        return False
+
+    def _get_focused_message_row(self, focus: Gtk.Widget | None) -> MessageRow | None:
+        """Find the message row containing the currently focused widget."""
+        current = focus
+        while current is not None and current is not self._messages_listbox:
+            if isinstance(current, MessageRow):
+                return current
+            current = current.get_parent()
+        return self._messages_listbox.get_selected_row()
+
+    def _on_toggle_message_editor_shortcut(self, *args) -> bool:
+        """Toggle focus between the message list and its compose editor."""
+        if not self._current_dialog or not self._chat_view.get_visible():
+            return True
+
+        focus = self.get_focus()
+        if self._is_widget_inside(focus, self._messages_listbox):
+            row = self._get_focused_message_row(focus)
+            self._message_entry_return_row = row
+            self._message_entry_return_session_token = self._chat_session_token
+            self._message_entry.grab_focus()
+            return True
+
+        if self._is_widget_inside(focus, self._message_entry):
+            row = self._message_entry_return_row
+            session_token = self._message_entry_return_session_token
+            if (
+                row is not None
+                and session_token == self._chat_session_token
+                and row.get_parent() is self._messages_listbox
+            ):
+                self._focus_message_row(row)
+            else:
+                self._announcer.announce("No previous message position")
+            return True
+
         return True
 
     def _find_first_unread_message_row(self) -> MessageRow | None:
@@ -1976,7 +2031,8 @@ class MainWindow(Gtk.ApplicationWindow):
             self._dialog_rows[dialog.id] = row
 
         logger.info("Loaded %d dialogs", len(self._dialogs))
-        self._announcer.announce(f"Loaded {len(self._dialogs)} conversations")
+        if self._chat_listbox.get_first_child() is not None:
+            self._announcer.announce("done")
 
     def _create_dialog_stub(
         self,
@@ -2086,6 +2142,8 @@ class MainWindow(Gtk.ApplicationWindow):
         """Handle chat selection."""
         self._current_dialog = row.dialog
         self._chat_session_token += 1
+        self._message_entry_return_row = None
+        self._message_entry_return_session_token = None
         self._messages_loading = True
         self._initial_focus_pending = True
         self._pending_message_navigation = None
@@ -2111,6 +2169,8 @@ class MainWindow(Gtk.ApplicationWindow):
         self._messages_loading = False
         self._initial_focus_pending = False
         self._pending_message_navigation = None
+        self._message_entry_return_row = None
+        self._message_entry_return_session_token = None
         self._chat_read_inbox_max_id = 0
         self._clear_reply()
         self._clear_edit()
