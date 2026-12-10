@@ -1,4 +1,4 @@
-"""Sound effects playback for AccessGram.
+"""Sound effects playback for LinuxGram.
 
 This module provides short UI sounds (message sent/received, system notification)
 using GStreamer.
