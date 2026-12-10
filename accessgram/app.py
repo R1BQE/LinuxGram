@@ -1,4 +1,4 @@
-"""AccessGram GTK Application.
+"""LinuxGram GTK Application.
 
 Main application class that manages the GTK lifecycle, windows,
 and coordinates between the Telegram client and UI.
@@ -16,7 +16,7 @@ gi.require_version("Gtk", "4.0")
 from gi.repository import Gio, GLib, Gtk
 
 from accessgram.core.auth import AuthManager, AuthState
-from accessgram.core.client import AccessGramClient
+from accessgram.core.client import LinuxGramClient
 from accessgram.ui.login import LoginView
 from accessgram.ui.window import MainWindow
 from accessgram.utils.async_bridge import run_async
@@ -39,7 +39,7 @@ def _basename_or_default(path: str) -> str:
 
 
 class AccessGramApplication(Gtk.Application):
-    """Main GTK Application for AccessGram.
+    """Main GTK Application for LinuxGram.
 
     This class manages the application lifecycle, handles authentication,
     and creates the main window.
@@ -48,13 +48,13 @@ class AccessGramApplication(Gtk.Application):
     def __init__(self) -> None:
         """Initialize the application."""
         super().__init__(
-            application_id="org.accessgram.AccessGram",
+            application_id="org.accessgram.LinuxGram",
             flags=Gio.ApplicationFlags.DEFAULT_FLAGS,
         )
 
         self._config = Config.load()
         self._auth_manager: AuthManager | None = None
-        self._client: AccessGramClient | None = None
+        self._client: LinuxGramClient | None = None
         self._main_window: MainWindow | None = None
         self._login_window: Gtk.Window | None = None
         self._preferences_window: Gtk.Window | None = None
@@ -64,7 +64,7 @@ class AccessGramApplication(Gtk.Application):
         """Called when the application starts."""
         Gtk.Application.do_startup(self)
         self._setup_actions()
-        logger.info("AccessGram started")
+        logger.info("LinuxGram started")
 
     def do_activate(self) -> None:
         """Called when the application is activated."""
@@ -86,7 +86,7 @@ class AccessGramApplication(Gtk.Application):
         self._config.save()
 
         Gtk.Application.do_shutdown(self)
-        logger.info("AccessGram shut down")
+        logger.info("LinuxGram shut down")
 
     def _setup_actions(self) -> None:
         """Set up application actions (menu items, shortcuts)."""
@@ -122,12 +122,12 @@ class AccessGramApplication(Gtk.Application):
         about = Gtk.AboutDialog(
             transient_for=self._main_window or self._login_window,
             modal=True,
-            program_name="AccessGram",
+            program_name="LinuxGram",
             version="0.1.0",
             comments="An accessible Telegram client for Linux",
-            website="https://github.com/destructatron/AccessGram",
+            website="https://github.com/destructatron/LinuxGram",
             license_type=Gtk.License.MIT_X11,
-            authors=["AccessGram Contributors"],
+            authors=["LinuxGram Contributors"],
         )
         about.present()
 
@@ -144,7 +144,7 @@ class AccessGramApplication(Gtk.Application):
         )
 
         preferences = Gtk.Window(
-            title="AccessGram - Preferences",
+            title="LinuxGram - Preferences",
             default_width=480,
             default_height=560,
             transient_for=self._main_window or self._login_window,
@@ -154,7 +154,7 @@ class AccessGramApplication(Gtk.Application):
 
         preferences.update_property(
             [Gtk.AccessibleProperty.LABEL],
-            ["AccessGram Preferences"],
+            ["LinuxGram Preferences"],
         )
 
         scroll = Gtk.ScrolledWindow(vexpand=True)
@@ -394,7 +394,7 @@ class AccessGramApplication(Gtk.Application):
             [Gtk.AccessibleProperty.LABEL, Gtk.AccessibleProperty.HELP_TEXT],
             [
                 "Typing activity timeout in seconds",
-                "How long someone stays in the typing activity summary before AccessGram assumes the activity has stopped if no further update arrives",
+                "How long someone stays in the typing activity summary before LinuxGram assumes the activity has stopped if no further update arrives",
             ],
         )
         typing_timeout_box.append(typing_timeout_spin)
@@ -465,7 +465,7 @@ class AccessGramApplication(Gtk.Application):
             return
 
         self._login_window = Gtk.Window(
-            title="AccessGram - Login",
+            title="LinuxGram - Login",
             default_width=400,
             default_height=350,
         )
@@ -497,10 +497,10 @@ class AccessGramApplication(Gtk.Application):
         """Show the main application window."""
         # Take over the client from auth manager (reuse existing connection)
         if self._auth_manager and self._auth_manager.client:
-            self._client = AccessGramClient(self._config, self._auth_manager.client)
+            self._client = LinuxGramClient(self._config, self._auth_manager.client)
         else:
             # Fallback: create new client (shouldn't happen normally)
-            self._client = AccessGramClient(self._config)
+            self._client = LinuxGramClient(self._config)
             await self._client.connect()
 
         # Get user info
@@ -533,7 +533,7 @@ class AccessGramApplication(Gtk.Application):
         )
         dialog.show(self._main_window or self._login_window)
 
-    def get_client(self) -> AccessGramClient | None:
+    def get_client(self) -> LinuxGramClient | None:
         """Get the Telegram client."""
         return self._client
 
