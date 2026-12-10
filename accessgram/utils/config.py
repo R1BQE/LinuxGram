@@ -49,6 +49,21 @@ def _load_api_credentials() -> tuple[int, str]:
 
 # Application name for XDG directories
 APP_NAME = "linuxgram"
+LEGACY_APP_NAME = "accessgram"
+
+
+def _get_app_directory(base: Path) -> Path:
+    """Return the LinuxGram directory, migrating the former AccessGram directory."""
+    current = base / APP_NAME
+    legacy = base / LEGACY_APP_NAME
+    if not current.exists() and legacy.exists():
+        try:
+            legacy.rename(current)
+            logger.info("Migrated legacy application directory %s to %s", legacy, current)
+        except OSError as error:
+            logger.warning("Could not migrate legacy application directory: %s", error)
+            return legacy
+    return current
 
 
 def get_data_dir() -> Path:
@@ -63,7 +78,7 @@ def get_data_dir() -> Path:
     else:
         base = Path.home() / ".local" / "share"
 
-    data_dir = base / APP_NAME
+    data_dir = _get_app_directory(base)
     data_dir.mkdir(parents=True, exist_ok=True)
     return data_dir
 
@@ -80,7 +95,7 @@ def get_config_dir() -> Path:
     else:
         base = Path.home() / ".config"
 
-    config_dir = base / APP_NAME
+    config_dir = _get_app_directory(base)
     config_dir.mkdir(parents=True, exist_ok=True)
     return config_dir
 
@@ -97,7 +112,7 @@ def get_cache_dir() -> Path:
     else:
         base = Path.home() / ".cache"
 
-    cache_dir = base / APP_NAME
+    cache_dir = _get_app_directory(base)
     cache_dir.mkdir(parents=True, exist_ok=True)
     return cache_dir
 
