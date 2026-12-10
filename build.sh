@@ -4,6 +4,9 @@ set -Eeuo pipefail
 ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 cd "$ROOT"
 
+echo "подтягиваем изменения"
+git pull origin main
+
 echo "Проверка системных библиотек GTK и GStreamer..."
 
 if ! python3 -c '
