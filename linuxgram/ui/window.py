@@ -1240,6 +1240,19 @@ class MainWindow(Gtk.ApplicationWindow):
         def on_key_pressed(ctrl, keyval, keycode, state):
             from gi.repository import Gdk
 
+            # Let GTK perform normal focus traversal inside bot keyboards.
+            # Otherwise this list-level handler steals Tab before it can move
+            # from one inline button to the next.
+            if keyval in (Gdk.KEY_Tab, Gdk.KEY_ISO_Left_Tab):
+                focus = self.get_focus()
+                current = focus
+                while current is not None and current is not listbox:
+                    if isinstance(current, MessageRow):
+                        widget = current._inline_buttons_widget
+                        if widget is not None and focus in widget._buttons:
+                            return False
+                    current = current.get_parent()
+
             # Shift+Tab sends ISO_Left_Tab, regular Tab sends KEY_Tab
             if keyval == Gdk.KEY_ISO_Left_Tab:
                 next_widget, prev_widget = get_targets()
