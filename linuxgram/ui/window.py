@@ -1769,31 +1769,53 @@ class MainWindow(Gtk.ApplicationWindow):
         return self._messages_listbox.get_selected_row()
 
     def _on_toggle_message_editor_shortcut(self, *args) -> bool:
-        """Toggle focus between the message list and its compose editor."""
+        """Toggle focus between the compose editor and the message list."""
         if not self._current_dialog or not self._chat_view.get_visible():
             return True
 
         focus = self.get_focus()
-        if self._is_widget_inside(focus, self._messages_listbox):
+        in_message_list = self._is_widget_inside(focus, self._messages_listbox)
+        in_message_entry = self._is_widget_inside(focus, self._message_entry)
+
+        if in_message_list:
             row = self._get_focused_message_row(focus)
-            self._message_entry_return_row = row
-            self._message_entry_return_session_token = self._chat_session_token
+            if isinstance(row, MessageRow):
+                self._message_entry_return_row = row
+                self._message_entry_return_session_token = self._chat_session_token
+            else:
+                self._message_entry_return_row = None
+                self._message_entry_return_session_token = self._chat_session_token
+
             self._message_entry.grab_focus()
             return True
 
-        if self._is_widget_inside(focus, self._message_entry):
+        if in_message_entry:
             row = self._message_entry_return_row
             session_token = self._message_entry_return_session_token
+
             if (
-                row is not None
-                and session_token == self._chat_session_token
-                and row.get_parent() is self._messages_listbox
+                row is None
+                or session_token != self._chat_session_token
+                or row.get_parent() is not self._messages_listbox
             ):
+                selected_row = self._messages_listbox.get_selected_row()
+                row = (
+                    selected_row
+                    if isinstance(selected_row, MessageRow)
+                    else self._messages_listbox.get_last_child()
+                )
+
+            if isinstance(row, MessageRow):
+                self._message_entry_return_row = row
+                self._message_entry_return_session_token = self._chat_session_token
                 self._focus_message_row(row)
             else:
-                self._announcer.announce("No previous message position")
+                self._announcer.announce("No messages in this chat")
             return True
 
+        # The shortcut is global while a chat is open: from any other
+        # widget, move to the compose editor without requiring a saved row.
+        self._message_entry.grab_focus()
         return True
 
     def _find_first_unread_message_row(self) -> MessageRow | None:
