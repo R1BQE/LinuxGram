@@ -87,7 +87,7 @@ class AuthManager:
         if not self._config.has_credentials():
             return AuthResult(
                 state=AuthState.ERROR,
-                error="API credentials not configured. Please set api_id and api_hash.",
+                error="Telegram API credentials are unavailable. Configure TELEGRAM_API_ID and TELEGRAM_API_HASH environment variables, or create ~/.config/accessgram/credentials.json.",
             )
 
         try:
