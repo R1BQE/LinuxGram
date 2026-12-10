@@ -182,15 +182,41 @@ class InlineButtonWidget(Gtk.Box):
             button.connect("clicked", self._on_webview_clicked, msg_button, text)
 
         else:
-            # Unknown or unsupported button type
-            button.set_sensitive(False)
+            # Keep unknown Telegram button types keyboard-focusable. Disabling
+            # them makes the entire bot keyboard partly unreachable to screen
+            # reader users. Until an action is implemented, announce the
+            # limitation when the user activates the button.
             button.update_property(
                 [Gtk.AccessibleProperty.LABEL],
-                [f"{text}, unsupported button type"],
+                [f"{text}, unsupported button action"],
             )
-            logger.debug("Unsupported button type for: %s", text)
+            button.connect(
+                "clicked", self._on_unsupported_clicked, msg_button, text
+            )
+            raw_button = getattr(msg_button, "button", None)
+            logger.warning(
+                "Unsupported Telegram inline button: text=%r wrapper_type=%s "
+                "raw_type=%s",
+                text,
+                type(msg_button).__name__,
+                type(raw_button).__name__ if raw_button is not None else "None",
+            )
 
         return button
+
+    def _on_unsupported_clicked(
+        self, button: Gtk.Button, msg_button: Any, text: str
+    ) -> None:
+        """Explain that this Telegram button action is not implemented."""
+        raw_button = getattr(msg_button, "button", None)
+        raw_type = type(raw_button).__name__ if raw_button is not None else "unknown"
+        logger.warning(
+            "User activated unsupported Telegram inline button %r (%s)",
+            text,
+            raw_type,
+        )
+        self._announce(f"{text}: this button type is not supported yet")
+
 
     def _get_button_type(self, msg_button: Any) -> str:
         """Determine the type of inline button.
