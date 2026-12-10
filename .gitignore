@@ -40,4 +40,4 @@ src/
 .claude/
 
 # Generated Telegram API configuration (release builds only)
-accessgram/_build_config.py
+linuxgram/_build_config.py
