@@ -31,13 +31,13 @@ emerge -av gtk:4 pygobject gst-plugins-base gst-plugins-good gst-plugins-bad
 
 **Debian/Ubuntu:**
 ```bash
-sudo apt install python3-gi python3-gi-cairo gir1.2-gtk-4.0 \
+sudo apt install python3-gi python3-gi-cairo gir1.2-gtk-4.0 gir1.2-gstreamer-1.0 \
     gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-plugins-bad
 ```
 
 **Fedora:**
 ```bash
-sudo dnf install python3-gobject gtk4 gstreamer1-plugins-base \
+sudo dnf install python3-gobject gtk4 gstreamer1 gstreamer1-plugins-base \
     gstreamer1-plugins-good gstreamer1-plugins-bad-free
 ```
 
