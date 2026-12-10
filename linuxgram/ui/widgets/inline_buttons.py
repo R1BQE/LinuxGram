@@ -474,17 +474,84 @@ class InlineButtonWidget(Gtk.Box):
             [label],
         )
 
+    def _focus_button(self, index: int) -> bool:
+        """Move GTK focus to a button and verify the actual focus widget."""
+        button = self._buttons[index]
+        root = self.get_root()
+        if root is None or not button.get_visible() or not button.get_sensitive():
+            logger.warning(
+                "Cannot focus inline button %d: root=%r visible=%s sensitive=%s mapped=%s",
+                index + 1,
+                root,
+                button.get_visible(),
+                button.get_sensitive(),
+                button.get_mapped(),
+            )
+            return False
+
+        grabbed = button.grab_focus()
+        actual_focus = root.get_focus()
+
+        # Gtk.Root.set_focus() is the root-level equivalent of grab_focus().
+        # Use it as a fallback, then inspect the resulting focus widget.
+        if actual_focus is not button and not self._is_focus_inside(button, actual_focus):
+            set_focus = getattr(root, "set_focus", None)
+            if callable(set_focus):
+                try:
+                    set_focus(button)
+                except (TypeError, RuntimeError):
+                    logger.debug("Root-level focus assignment was rejected", exc_info=True)
+            actual_focus = root.get_focus()
+
+        focus_reached_button = actual_focus is button or self._is_focus_inside(
+            button, actual_focus
+        )
+        if not focus_reached_button:
+            parent_chain = []
+            parent = button
+            while parent is not None:
+                parent_chain.append(type(parent).__name__)
+                parent = parent.get_parent()
+            logger.warning(
+                "GTK did not focus inline button %d: grabbed=%s root=%r "
+                "button=%r mapped=%s visible=%s sensitive=%s focusable=%s "
+                "actual_focus=%r parent_chain=%s",
+                index + 1,
+                grabbed,
+                root,
+                button,
+                button.get_mapped(),
+                button.get_visible(),
+                button.get_sensitive(),
+                button.get_focusable(),
+                actual_focus,
+                " -> ".join(parent_chain),
+            )
+            return False
+        return True
+
+    @staticmethod
+    def _is_focus_inside(button: Gtk.Widget, focus: Gtk.Widget | None) -> bool:
+        """Return whether focus is on a button or one of its descendants."""
+        current = focus
+        while current is not None:
+            if current is button:
+                return True
+            current = current.get_parent()
+        return False
+
+    def button_index_for_focus(self, focus: Gtk.Widget | None) -> int | None:
+        """Return the index of the button containing the current focus widget."""
+        for index, button in enumerate(self._buttons):
+            if self._is_focus_inside(button, focus):
+                return index
+        return None
+
     def focus_first_button(self) -> bool:
         """Focus the first inline button, if this message has any."""
-        if not self._buttons:
+        if not self._buttons or not self._focus_button(0):
             return False
         button = self._buttons[0]
-        focused = button.grab_focus()
-        root = self.get_root()
-        actual_focus = root.get_focus() if root is not None else None
-        if not focused or actual_focus is not button:
-            logger.warning("GTK did not move focus to the first inline button")
-            return False
         self._announce(f"Button 1 of {len(self._buttons)}: {button.get_label()}")
         return True
 
@@ -492,14 +559,9 @@ class InlineButtonWidget(Gtk.Box):
         """Focus a button by its zero-based position."""
         if index < 0 or index >= len(self._buttons):
             return False
-        button = self._buttons[index]
-        focused = button.grab_focus()
-        root = self.get_root()
-        actual_focus = root.get_focus() if root is not None else None
-        if not focused or actual_focus is not button:
-            logger.warning("GTK did not move focus to inline button %d", index + 1)
+        if not self._focus_button(index):
             return False
-        label = button.get_label()
+        label = self._buttons[index].get_label()
         self._announce(f"Button {index + 1} of {len(self._buttons)}: {label}")
         return True
 
