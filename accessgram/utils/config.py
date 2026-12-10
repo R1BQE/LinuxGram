@@ -13,6 +13,40 @@ from typing import Any
 
 logger = logging.getLogger(__name__)
 
+
+def _load_api_credentials() -> tuple[int, str]:
+    """Load credentials from environment, generated release config, or private file."""
+    env_id = os.environ.get("TELEGRAM_API_ID", "").strip()
+    env_hash = os.environ.get("TELEGRAM_API_HASH", "").strip()
+    if env_id and env_hash:
+        try:
+            return int(env_id), env_hash
+        except ValueError:
+            logger.warning("TELEGRAM_API_ID must be an integer")
+
+    try:
+        from accessgram._build_config import API_ID, API_HASH
+        if API_ID and API_HASH:
+            return int(API_ID), str(API_HASH)
+    except (ImportError, AttributeError, TypeError, ValueError):
+        pass
+
+    credentials_path = get_config_dir() / "credentials.json"
+    try:
+        with credentials_path.open(encoding="utf-8") as credentials_file:
+            credentials = json.load(credentials_file)
+        api_id = int(credentials.get("api_id", 0))
+        api_hash = str(credentials.get("api_hash", "")).strip()
+        if api_id > 0 and api_hash:
+            return api_id, api_hash
+    except FileNotFoundError:
+        pass
+    except (OSError, json.JSONDecodeError, TypeError, ValueError) as error:
+        logger.warning("Could not read Telegram credentials file: %s", error)
+
+    return 0, ""
+
+
 # Application name for XDG directories
 APP_NAME = "accessgram"
 
@@ -92,9 +126,9 @@ def get_downloads_dir() -> Path:
 class Config:
     """Application configuration."""
 
-    # Telegram API credentials
-    api_id: int = 0
-    api_hash: str = ""
+    # Telegram API credentials (not stored in user preferences)
+    api_id: int = field(default_factory=lambda: _load_api_credentials()[0])
+    api_hash: str = field(default_factory=lambda: _load_api_credentials()[1])
 
     # UI preferences
     message_preview_length: int = 50
@@ -129,8 +163,6 @@ class Config:
     def save(self) -> None:
         """Save configuration to disk."""
         data = {
-            "api_id": self.api_id,
-            "api_hash": self.api_hash,
             "message_preview_length": self.message_preview_length,
             "max_messages_to_load": self.max_messages_to_load,
             "announce_new_messages": self.announce_new_messages,
@@ -181,10 +213,13 @@ class Config:
 
     def _load_from_dict(self, data: dict[str, Any]) -> None:
         """Load values from a dictionary."""
-        if "api_id" in data:
-            self.api_id = int(data["api_id"])
-        if "api_hash" in data:
-            self.api_hash = str(data["api_hash"])
+        # Migrate old credentials only if no newer credential source is configured.
+        if not self.has_credentials() and data.get("api_id") and data.get("api_hash"):
+            try:
+                self.api_id = int(data["api_id"])
+                self.api_hash = str(data["api_hash"])
+            except (TypeError, ValueError):
+                logger.warning("Ignoring invalid legacy Telegram API credentials")
         if "message_preview_length" in data:
             self.message_preview_length = int(data["message_preview_length"])
         if "max_messages_to_load" in data:
