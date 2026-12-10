@@ -1,4 +1,4 @@
-"""Authentication flow for AccessGram.
+"""Authentication flow for LinuxGram.
 
 Handles the Telegram authentication process including phone number,
 verification code, and two-factor authentication.
@@ -17,7 +17,7 @@ from telethon.errors import (
     SessionPasswordNeededError,
 )
 
-from accessgram.utils.config import Config, get_session_path
+from linuxgram.utils.config import Config, get_session_path
 
 logger = logging.getLogger(__name__)
 
@@ -87,7 +87,7 @@ class AuthManager:
         if not self._config.has_credentials():
             return AuthResult(
                 state=AuthState.ERROR,
-                error="Telegram API credentials are unavailable. Configure TELEGRAM_API_ID and TELEGRAM_API_HASH environment variables, or create ~/.config/accessgram/credentials.json.",
+                error="Telegram API credentials are unavailable. Configure TELEGRAM_API_ID and TELEGRAM_API_HASH environment variables, or create ~/.config/linuxgram/credentials.json.",
             )
 
         try:
