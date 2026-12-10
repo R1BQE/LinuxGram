@@ -145,6 +145,15 @@ class LinuxGramClient:
             logger.exception("Failed to load Telegram dialog filters")
             return []
 
+    async def delete_dialog_filter(self, filter_id: int) -> bool:
+        """Delete a custom Telegram chat folder."""
+        if not self._client:
+            raise RuntimeError("Client not connected")
+        from telethon.tl.functions.messages import UpdateDialogFilterRequest
+
+        await self._client(UpdateDialogFilterRequest(id=filter_id, filter=None))
+        return True
+
     async def iter_dialogs(self, limit: int | None = None) -> AsyncIterator[Dialog]:
         """Iterate over all dialogs.
 
