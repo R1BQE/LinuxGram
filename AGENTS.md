@@ -1,7 +1,7 @@
 # Repository Guidelines
 
 ## Project Structure & Module Organization
-- `accessgram/` is the main package.
+- `linuxgram/` is the main package.
   - `core/` wraps Telethon and handles auth, client operations, and media.
   - `ui/` contains GTK4 windows, dialogs, and widgets.
   - `audio/` handles GStreamer-based playback/recording.
@@ -16,7 +16,7 @@ source venv/bin/activate
 ```
 Run the application:
 ```bash
-python -m accessgram
+python -m linuxgram
 ```
 Install in editable mode with dev extras:
 ```bash
@@ -24,9 +24,9 @@ pip install -e ".[dev]"
 ```
 Quality checks:
 ```bash
-black accessgram/
-ruff check accessgram/
-mypy accessgram/
+black linuxgram/
+ruff check linuxgram/
+mypy linuxgram/
 ```
 
 ## Coding Style & Naming Conventions
@@ -48,6 +48,6 @@ mypy accessgram/
   - Manual verification steps (commands or UI flows).
 
 ## Configuration & Runtime Notes
-- Config is stored at `~/.config/accessgram/config.json`.
-- Telethon sessions and downloads live in `~/.local/share/accessgram/`.
-- GTK accessibility announcements are routed through `accessgram/accessibility/announcer.py`.
+- Config is stored at `~/.config/linuxgram/config.json`.
+- Telethon sessions and downloads live in `~/.local/share/linuxgram/`.
+- GTK accessibility announcements are routed through `linuxgram/accessibility/announcer.py`.
