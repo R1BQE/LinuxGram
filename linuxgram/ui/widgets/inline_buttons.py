@@ -193,7 +193,21 @@ class InlineButtonWidget(Gtk.Box):
     ) -> None:
         """Handle a Telegram button, asking before sharing private data."""
         raw = getattr(msg_button, "button", None)
+        # Newer Telethon versions wrap inline TL buttons in
+        # KeyboardInlineButton; inspect the enclosed constructor as well.
+        if type(raw).__name__ == "KeyboardInlineButton":
+            raw = getattr(raw, "button", raw)
         raw_type = type(raw).__name__ if raw is not None else "unknown"
+
+        if raw_type == "KeyboardButtonUrl":
+            url = getattr(raw, "url", None) or getattr(msg_button, "url", None)
+            if url:
+                self._confirm_sensitive_action(
+                    button, msg_button, text,
+                    f"Кнопка предлагает открыть внешний адрес: {url}. Открыть его в браузере?",
+                    {},
+                )
+                return
 
         if raw_type == "KeyboardButtonRequestPhone":
             self._confirm_sensitive_action(
@@ -236,7 +250,7 @@ class InlineButtonWidget(Gtk.Box):
             "%s",
             prompt,
         )
-        dialog.set_title("Подтверждение отправки данных")
+        dialog.set_title("Подтверждение действия")
         dialog.set_default_response(Gtk.ResponseType.CANCEL)
 
         def on_response(dlg: Gtk.MessageDialog, response: int) -> None:
