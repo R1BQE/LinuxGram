@@ -67,8 +67,8 @@ linuxgram
 Forks and local source builds must use their own Telegram API credentials. Install the project with `pip install -e .` and run it with `linuxgram`. Credentials are read in this order:
 
 1. `TELEGRAM_API_ID` and `TELEGRAM_API_HASH` environment variables.
-2. A generated `accessgram/_build_config.py` file in official release packages.
-3. A private file at `~/.config/accessgram/credentials.json`.
+2. A generated `linuxgram/_build_config.py` file in official release packages.
+3. A private file at `~/.config/linuxgram/credentials.json`.
 
 Example private credentials file:
 
@@ -82,7 +82,7 @@ Example private credentials file:
 Restrict the file permissions:
 
 ```bash
-chmod 600 ~/.config/accessgram/credentials.json
+chmod 600 ~/.config/linuxgram/credentials.json
 ```
 
 Never commit credentials or add them to a public issue. The generated release configuration is excluded from Git. Note that credentials embedded in a distributed application package can be extracted from that package; GitHub Secrets only prevent them from being published in the source repository.
