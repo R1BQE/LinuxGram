@@ -1,7 +1,7 @@
 import json
 from pathlib import Path
 
-from linuxgram.utils.config import Config, get_config_dir, get_data_dir
+from linuxgram.utils.config import Config, get_cache_dir, get_config_dir, get_data_dir
 
 
 def test_credentials_are_loaded_from_environment(monkeypatch, tmp_path):
@@ -50,6 +50,7 @@ def test_legacy_accessgram_directories_are_migrated(monkeypatch, tmp_path):
 
     assert get_config_dir() == config_home / "linuxgram"
     assert get_data_dir() == data_home / "linuxgram"
+    assert get_cache_dir() == cache_home / "linuxgram"
     assert (cache_home / "linuxgram" / "cached-file").read_text(encoding="utf-8") == "cache"
     assert (data_home / "linuxgram" / "session.session").exists()
     assert (config_home / "linuxgram" / "config.json").exists()
