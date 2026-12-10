@@ -1,6 +1,6 @@
 """LinuxGram - An accessible Telegram client for Linux.
 
-Entry point for running the application with: python -m accessgram
+Entry point for running the application with: python -m linuxgram
 """
 
 import sys
@@ -23,14 +23,14 @@ def main() -> int:
     Gst.init(None)
 
     # Set up asyncio-GLib integration
-    from accessgram.utils.async_bridge import setup_async_glib
+    from linuxgram.utils.async_bridge import setup_async_glib
 
     setup_async_glib()
 
     # Import and run the application
-    from accessgram.app import AccessGramApplication
+    from linuxgram.app import LinuxGramApplication
 
-    app = AccessGramApplication()
+    app = LinuxGramApplication()
     return app.run(sys.argv)
 
 
