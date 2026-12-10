@@ -57,6 +57,7 @@ class ChatRow(Gtk.ListBoxRow):
         self._muted = muted
         self._client = client
         self._build_ui()
+        self._setup_button_navigation()
         self._update_accessibility()
 
     def _build_ui(self) -> None:
@@ -572,12 +573,19 @@ class MessageRow(Gtk.ListBoxRow):
 
     def _setup_button_navigation(self) -> None:
         """Set up keyboard navigation for inline buttons."""
-        from gi.repository import Gdk
+        if not self._inline_buttons_widget:
+            return
 
         key_controller = Gtk.EventControllerKey()
         key_controller.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
         key_controller.connect("key-pressed", self._on_button_key_pressed)
         self.add_controller(key_controller)
+
+    def focus_first_inline_button(self) -> bool:
+        """Move focus to the first bot button in this message."""
+        if not self._inline_buttons_widget:
+            return False
+        return self._inline_buttons_widget.focus_first_button()
 
     def _on_button_key_pressed(
         self,
@@ -586,47 +594,45 @@ class MessageRow(Gtk.ListBoxRow):
         keycode: int,
         state: int,
     ) -> bool:
-        """Handle key presses for button navigation.
-
-        Handles arrow key navigation between inline buttons.
-
-        Args:
-            controller: The key controller.
-            keyval: The key value.
-            keycode: The key code.
-            state: Modifier state.
-
-        Returns:
-            True if the key was handled, False otherwise.
-        """
+        """Navigate the inline keyboard with arrows and leave it with Escape."""
         from gi.repository import Gdk
 
-        if not self._inline_buttons_widget:
+        widget = self._inline_buttons_widget
+        if not widget or not widget._buttons:
             return False
 
-        buttons = self._inline_buttons_widget._buttons
-        if not buttons:
+        root = self.get_root()
+        focus_widget = root.get_focus() if root else None
+        buttons = widget._buttons
+        if focus_widget not in buttons:
             return False
 
-        # Get current focus
-        focus_widget = self.get_root().get_focus() if self.get_root() else None
+        current = buttons.index(focus_widget)
 
-        # Handle arrow key navigation between buttons when a button is focused
-        if focus_widget in buttons:
-            current_idx = buttons.index(focus_widget)
+        if keyval == Gdk.KEY_Escape:
+            self.grab_focus()
+            return True
 
-            if keyval == Gdk.KEY_Right:
-                # Move to next button
-                next_idx = current_idx + 1
-                if next_idx < len(buttons):
-                    buttons[next_idx].grab_focus()
-                    return True
-            elif keyval == Gdk.KEY_Left:
-                # Move to previous button
-                prev_idx = current_idx - 1
-                if prev_idx >= 0:
-                    buttons[prev_idx].grab_focus()
-                    return True
+        if keyval in (Gdk.KEY_Right, Gdk.KEY_Left):
+            step = 1 if keyval == Gdk.KEY_Right else -1
+            target = current + step
+            if 0 <= target < len(buttons):
+                widget.focus_button_at(target)
+            return True
+
+        if keyval in (Gdk.KEY_Down, Gdk.KEY_Up):
+            positions = widget._button_positions
+            row, column = positions[current]
+            target_row = row + (1 if keyval == Gdk.KEY_Down else -1)
+            candidates = [
+                (abs(candidate_column - column), index)
+                for index, (candidate_row, candidate_column) in enumerate(positions)
+                if candidate_row == target_row
+            ]
+            if candidates:
+                _, target = min(candidates)
+                widget.focus_button_at(target)
+            return True
 
         return False
 
@@ -1709,6 +1715,14 @@ class MainWindow(Gtk.ApplicationWindow):
             )
         )
 
+        # Alt+B: Focus the inline bot keyboard in the current message
+        controller.add_shortcut(
+            Gtk.Shortcut(
+                trigger=Gtk.ShortcutTrigger.parse_string("<Alt>b"),
+                action=Gtk.CallbackAction.new(self._on_focus_bot_buttons_shortcut),
+            )
+        )
+
         # Alt+D: Toggle between the current message and the message editor
         controller.add_shortcut(
             Gtk.Shortcut(
@@ -1806,6 +1820,18 @@ class MainWindow(Gtk.ApplicationWindow):
                 return current
             current = current.get_parent()
         return self._messages_listbox.get_selected_row()
+
+    def _on_focus_bot_buttons_shortcut(self, *args) -> bool:
+        """Focus the inline keyboard belonging to the current message."""
+        focus = self.get_focus()
+        row = self._get_focused_message_row(focus)
+        if row is None:
+            self._announcer.announce("Focus a message with bot buttons first")
+            return True
+
+        if not row.focus_first_inline_button():
+            self._announcer.announce("This message has no bot buttons")
+        return True
 
     def _on_toggle_message_editor_shortcut(self, *args) -> bool:
         """Toggle focus between the compose editor and the message list."""
