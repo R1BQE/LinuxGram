@@ -9,15 +9,15 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 source venv/bin/activate
 
 # Run the application
-python -m accessgram
+python -m linuxgram
 
 # Install in development mode
 pip install -e ".[dev]"
 
 # Code quality
-black accessgram/           # Format code
-ruff check accessgram/      # Lint
-mypy accessgram/            # Type check
+black linuxgram/           # Format code
+ruff check linuxgram/      # Lint
+mypy linuxgram/            # Type check
 ```
 
 ## Architecture
@@ -33,9 +33,9 @@ The application bridges GTK's GLib main loop with Python's asyncio to support Te
 ### Application Flow
 
 1. `__main__.py` initializes GStreamer and sets up the async-GLib bridge
-2. `app.py` (`AccessGramApplication`) manages lifecycle, shows credentials/login dialogs, transitions to main window
+2. `app.py` (`LinuxGramApplication`) manages lifecycle, shows credentials/login dialogs, transitions to main window
 3. `core/auth.py` (`AuthManager`) handles phone/code/2FA authentication flow with state machine
-4. `core/client.py` (`AccessGramClient`) wraps Telethon, manages event callbacks for messages/edits/deletes/reads
+4. `core/client.py` (`LinuxGramClient`) wraps Telethon, manages event callbacks for messages/edits/deletes/reads
 5. `ui/window.py` (`MainWindow`) contains the chat list and message view
 
 ### Key Patterns
@@ -49,7 +49,7 @@ def _on_event(self, event):
     GLib.idle_add(update_ui)
 ```
 
-**Telegram Event Handling**: Register callbacks via `AccessGramClient`:
+**Telegram Event Handling**: Register callbacks via `LinuxGramClient`:
 ```python
 self._client.on_new_message(self._on_new_message_event)
 self._client.on_message_read(self._on_message_read_event)
@@ -62,9 +62,9 @@ self._client.on_message_read(self._on_message_read_event)
 
 ### Data Flow
 
-- Config stored in `~/.config/accessgram/config.json`
-- Session file in `~/.local/share/accessgram/`
-- Downloads go to `~/.local/share/accessgram/downloads/`
+- Config stored in `~/.config/linuxgram/config.json`
+- Session file in `~/.local/share/linuxgram/`
+- Downloads go to `~/.local/share/linuxgram/downloads/`
 
 ## UI Structure
 
