@@ -1657,7 +1657,21 @@ class MainWindow(Gtk.ApplicationWindow):
     def _setup_shortcuts(self) -> None:
         """Set up keyboard shortcuts."""
         controller = Gtk.ShortcutController()
+        controller.set_scope(Gtk.ShortcutScope.GLOBAL)
         self.add_controller(controller)
+
+        # Ctrl+0: Open Saved Messages; Ctrl+1: all chats;
+        # Ctrl+2..8: custom folders in Telegram order; Ctrl+9: archive.
+        for key in range(10):
+            controller.add_shortcut(
+                Gtk.Shortcut(
+                    trigger=Gtk.ShortcutTrigger.parse_string(f"<Control>{key}"),
+                    action=Gtk.CallbackAction.new(
+                        lambda *args, shortcut_key=key:
+                            self._on_folder_number_shortcut(shortcut_key)
+                    ),
+                )
+            )
 
         # Alt+1: Focus the conversations list
         controller.add_shortcut(
@@ -2255,6 +2269,90 @@ class MainWindow(Gtk.ApplicationWindow):
             self._dialog_rows[dialog.id] = row
 
         self._update_folder_counts()
+
+    def _on_folder_number_shortcut(self, key: int) -> bool:
+        """Switch directly to a folder using Ctrl+number shortcuts."""
+        if key == 0:
+            saved_dialog = next(
+                (
+                    dialog for dialog in self._all_dialogs
+                    if getattr(dialog.entity, "is_self", False)
+                ),
+                None,
+            )
+            if saved_dialog is None:
+                self._announcer.announce("Saved Messages not found")
+                return True
+
+            row = self._dialog_rows.get(saved_dialog.id)
+            if row is None:
+                # Saved Messages may be hidden by the currently selected folder.
+                self._selected_folder_id = 0
+                self._render_dialog_list()
+                row = self._dialog_rows.get(saved_dialog.id)
+            if row is not None:
+                self._folder_listbox.set_visible(False)
+                self._chat_filter.set_visible(True)
+                self._chat_listbox.set_visible(True)
+                self._chat_listbox.select_row(row)
+                self._on_chat_activated(self._chat_listbox, row)
+            else:
+                self._announcer.announce("Saved Messages not found in chat list")
+            return True
+
+        if key == 1:
+            folder_id = 0
+        elif key == 9:
+            folder_id = 1
+        else:
+            folder_index = key - 2
+            custom_folders = [
+                folder for folder in self._folder_filters
+                if hasattr(folder, "id") and int(folder.id) not in (0, 1)
+            ]
+            if folder_index >= len(custom_folders):
+                self._announcer.announce(f"Folder shortcut Ctrl+{key} is not assigned")
+                return True
+            folder_id = int(custom_folders[folder_index].id)
+
+        self._switch_to_folder(folder_id)
+        return True
+
+    def _switch_to_folder(self, folder_id: int) -> None:
+        """Display a folder and focus its first chat without opening it."""
+        self._selected_folder_id = folder_id
+        self._render_dialog_list()
+        self._folder_listbox.set_visible(False)
+        self._chat_listbox.set_visible(True)
+        self._chat_filter.set_visible(True)
+
+        first_row = self._chat_listbox.get_row_at_index(0)
+        if first_row is not None:
+            self._chat_listbox.select_row(first_row)
+            first_row.grab_focus()
+            first_dialog = getattr(first_row, "dialog", None)
+            name = getattr(first_dialog, "name", "") or "chat"
+            self._announcer.announce(
+                f"{self._folder_display_name(folder_id)}, {len(self._dialogs)} chats. "
+                f"First chat: {name}"
+            )
+        else:
+            self._chat_listbox.unselect_all()
+            self._chat_listbox.grab_focus()
+            self._announcer.announce(
+                f"{self._folder_display_name(folder_id)}, no chats"
+            )
+
+    def _folder_display_name(self, folder_id: int) -> str:
+        if folder_id == 0:
+            return "All chats"
+        if folder_id == 1:
+            return "Archive"
+        folder = next(
+            (item for item in self._folder_filters if getattr(item, "id", None) == folder_id),
+            None,
+        )
+        return self._folder_title(folder) if folder is not None else "Folder"
 
     def _on_focus_folder_list_shortcut(self, *args) -> bool:
         """Show and focus the folder list."""
