@@ -41,8 +41,8 @@ dev = [
 ]
 
 [project.scripts]
-linuxgram = "accessgram.__main__:main"
-accessgram = "accessgram.__main__:main"
+linuxgram = "linuxgram.__main__:main"
+linuxgram = "linuxgram.__main__:main"
 
 [build-system]
 requires = ["setuptools>=61.0", "wheel"]
@@ -50,10 +50,10 @@ build-backend = "setuptools.build_meta"
 
 [tool.setuptools.packages.find]
 where = ["."]
-include = ["accessgram*"]
+include = ["linuxgram*"]
 
 [tool.setuptools.package-data]
-"accessgram.audio" = ["sounds/*.m4a", "sounds/*.mp3"]
+"linuxgram.audio" = ["sounds/*.m4a", "sounds/*.mp3"]
 
 [tool.black]
 line-length = 100
