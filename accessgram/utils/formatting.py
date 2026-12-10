@@ -1,4 +1,4 @@
-"""Text formatting utilities for AccessGram.
+"""Text formatting utilities for LinuxGram.
 
 Provides utilities for formatting messages, timestamps, and other
 text content for display.
