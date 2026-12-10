@@ -18,6 +18,7 @@ import gi
 gi.require_version("Gtk", "4.0")
 
 from gi.repository import Gdk, Gio, GLib, GObject, Gtk
+from telethon import utils as tl_utils
 from telethon.tl import types as tl_types
 
 from linuxgram.accessibility.announcer import ScreenReaderAnnouncer
@@ -754,6 +755,10 @@ class MainWindow(Gtk.ApplicationWindow):
         self._user_name = user_name
         self._current_dialog = None
         self._dialogs: list[Any] = []
+        self._all_dialogs: list[Any] = []
+        self._folder_filters: list[Any] = []
+        self._selected_folder_id: int = 0
+        self._folder_rows: dict[int, Gtk.ListBoxRow] = {}
         self._dialog_rows: dict[int, ChatRow] = {}
         self._message_rows: dict[int, MessageRow] = {}  # Track message rows by ID
         self._muted_chats: set[int] = set()  # Track muted chat IDs locally
@@ -859,6 +864,18 @@ class MainWindow(Gtk.ApplicationWindow):
         )
         self._chat_filter.connect("search-changed", self._on_filter_changed)
         left_box.append(self._chat_filter)
+
+        # Folder list (shown with Alt+4)
+        self._folder_listbox = Gtk.ListBox()
+        self._folder_listbox.set_selection_mode(Gtk.SelectionMode.SINGLE)
+        self._folder_listbox.set_activate_on_single_click(True)
+        self._folder_listbox.update_property(
+            [Gtk.AccessibleProperty.LABEL],
+            ["Chat folders"],
+        )
+        self._folder_listbox.connect("row-activated", self._on_folder_activated)
+        self._folder_listbox.set_visible(False)
+        left_box.append(self._folder_listbox)
 
         # Chat list
         scrolled = Gtk.ScrolledWindow()
@@ -1650,6 +1667,14 @@ class MainWindow(Gtk.ApplicationWindow):
             )
         )
 
+        # Alt+4: Open the folder list
+        controller.add_shortcut(
+            Gtk.Shortcut(
+                trigger=Gtk.ShortcutTrigger.parse_string("<Alt>4"),
+                action=Gtk.CallbackAction.new(self._on_focus_folder_list_shortcut),
+            )
+        )
+
         # Alt+2: Focus the latest message in the current chat
         controller.add_shortcut(
             Gtk.Shortcut(
@@ -2015,28 +2040,19 @@ class MainWindow(Gtk.ApplicationWindow):
     # =========================================================================
 
     async def load_dialogs(self) -> None:
-        """Load the chat list."""
+        """Load dialogs and the user's Telegram folders."""
         import time
 
         logger.info("Loading dialogs...")
-        self._dialogs = await self._client.get_dialogs(limit=None)
-
-        # Clear existing rows
-        while True:
-            row = self._chat_listbox.get_first_child()
-            if row is None:
-                break
-            self._chat_listbox.remove(row)
-        self._dialog_rows.clear()
+        self._all_dialogs = await self._client.get_dialogs(limit=None)
+        self._folder_filters = await self._client.get_dialog_filters()
         self._muted_chats.clear()
 
-        # Check mute status from Telegram's notify_settings
         current_time = time.time()
-        for dialog in self._dialogs:
+        for dialog in self._all_dialogs:
             try:
                 notify_settings = dialog.dialog.notify_settings
                 if notify_settings and notify_settings.mute_until:
-                    # mute_until could be datetime or timestamp
                     mute_until = notify_settings.mute_until
                     if hasattr(mute_until, "timestamp"):
                         mute_until = mute_until.timestamp()
@@ -2045,16 +2061,230 @@ class MainWindow(Gtk.ApplicationWindow):
             except (AttributeError, TypeError):
                 pass
 
-        # Add dialog rows
+        self._build_folder_rows()
+        self._render_dialog_list()
+        logger.info(
+            "Loaded %d dialogs and %d folders",
+            len(self._all_dialogs),
+            len(self._folder_filters),
+        )
+        if self._chat_listbox.get_first_child() is not None:
+            self._announcer.announce("done")
+
+    def _folder_title(self, folder: Any) -> str:
+        title = getattr(folder, "title", "")
+        if hasattr(title, "text"):
+            title = title.text
+        return str(title or "Folder")
+
+    def _build_folder_rows(self) -> None:
+        while True:
+            row = self._folder_listbox.get_first_child()
+            if row is None:
+                break
+            self._folder_listbox.remove(row)
+        self._folder_rows.clear()
+
+        folders: list[tuple[int, str, Any]] = [(0, "All chats", None)]
+        folders.extend(
+            (int(folder.id), self._folder_title(folder), folder)
+            for folder in self._folder_filters
+            if hasattr(folder, "id")
+        )
+        folders.append((1, "Archive", None))
+
+        for folder_id, title, folder in folders:
+            row = Gtk.ListBoxRow()
+            label = Gtk.Label()
+            label.set_xalign(0)
+            label.set_margin_start(12)
+            label.set_margin_end(12)
+            label.set_margin_top(8)
+            label.set_margin_bottom(8)
+            row._linuxgram_folder_id = folder_id
+            row._linuxgram_folder = folder
+            row._linuxgram_folder_label = label
+            row.set_child(label)
+            row.update_property(
+                [Gtk.AccessibleProperty.LABEL],
+                [f"{title}, 0 unread chats"],
+            )
+            self._folder_listbox.append(row)
+            self._folder_rows[folder_id] = row
+
+        self._update_folder_counts()
+
+    def _dialog_matches_folder(self, dialog: Any, folder_id: int, folder: Any) -> bool:
+        """Apply Telegram dialog-filter rules to a loaded dialog."""
+        dialog_folder_id = getattr(getattr(dialog, "dialog", None), "folder_id", 0) or 0
+        if folder_id == 0:
+            return dialog_folder_id != 1
+        if folder_id == 1:
+            return dialog_folder_id == 1
+        if folder is None:
+            return False
+
+        entity = getattr(dialog, "entity", None)
+        try:
+            peer_id = tl_utils.get_peer_id(entity)
+        except (TypeError, ValueError):
+            peer_id = None
+
+        included = set()
+        excluded = set()
+        pinned = set()
+        for peer in getattr(folder, "include_peers", []) or []:
+            try:
+                included.add(tl_utils.get_peer_id(peer))
+            except (TypeError, ValueError):
+                pass
+        for peer in getattr(folder, "exclude_peers", []) or []:
+            try:
+                excluded.add(tl_utils.get_peer_id(peer))
+            except (TypeError, ValueError):
+                pass
+        for peer in getattr(folder, "pinned_peers", []) or []:
+            try:
+                pinned.add(tl_utils.get_peer_id(peer))
+            except (TypeError, ValueError):
+                pass
+
+        if peer_id in excluded:
+            return False
+        if getattr(folder, "exclude_archived", False) and dialog_folder_id == 1:
+            return False
+        if getattr(folder, "exclude_muted", False) and dialog.id in self._muted_chats:
+            return False
+        if getattr(folder, "exclude_read", False) and not getattr(dialog, "unread_count", 0):
+            return False
+
+        if peer_id in included or peer_id in pinned:
+            return True
+
+        from telethon.tl.types import User, Chat, Channel
+
+        is_user = isinstance(entity, User)
+        is_bot = bool(getattr(entity, "bot", False))
+        is_contact = bool(getattr(entity, "contact", False))
+        is_group = isinstance(entity, Chat) or (
+            isinstance(entity, Channel) and bool(getattr(entity, "megagroup", False))
+        )
+        is_broadcast = isinstance(entity, Channel) and bool(getattr(entity, "broadcast", False))
+
+        categories = []
+        if is_user and is_contact and not is_bot and getattr(folder, "contacts", False):
+            categories.append(True)
+        if is_user and not is_contact and not is_bot and getattr(folder, "non_contacts", False):
+            categories.append(True)
+        if is_group and getattr(folder, "groups", False):
+            categories.append(True)
+        if is_broadcast and getattr(folder, "broadcasts", False):
+            categories.append(True)
+        if is_bot and getattr(folder, "bots", False):
+            categories.append(True)
+
+        return bool(categories)
+
+    def _get_dialogs_for_folder(self, folder_id: int) -> list[Any]:
+        folder = next(
+            (item for item in self._folder_filters if getattr(item, "id", None) == folder_id),
+            None,
+        )
+        if folder_id not in (0, 1) and folder is None:
+            return []
+        dialogs = [
+            dialog for dialog in self._all_dialogs
+            if self._dialog_matches_folder(dialog, folder_id, folder)
+        ]
+        if folder is not None:
+            pinned_order = {}
+            for index, peer in enumerate(getattr(folder, "pinned_peers", []) or []):
+                try:
+                    pinned_order[tl_utils.get_peer_id(peer)] = index
+                except (TypeError, ValueError):
+                    pass
+            if pinned_order:
+                dialogs.sort(
+                    key=lambda item: (
+                        0 if self._dialog_peer_id(item) in pinned_order else 1,
+                        pinned_order.get(self._dialog_peer_id(item), 0),
+                    )
+                )
+        return dialogs
+
+    @staticmethod
+    def _dialog_peer_id(dialog: Any) -> int | None:
+        try:
+            return tl_utils.get_peer_id(dialog.entity)
+        except (AttributeError, TypeError, ValueError):
+            return None
+
+    def _update_folder_counts(self) -> None:
+        for folder_id, row in self._folder_rows.items():
+            title = "All chats" if folder_id == 0 else (
+                "Archive" if folder_id == 1 else self._folder_title(row._linuxgram_folder)
+            )
+            dialogs = self._get_dialogs_for_folder(folder_id)
+            unread_chats = sum(1 for dialog in dialogs if getattr(dialog, "unread_count", 0) > 0)
+            label_text = f"{title}, {unread_chats} unread chats"
+            row._linuxgram_folder_label.set_label(
+                f"{title} ({unread_chats})" if unread_chats else title
+            )
+            row.update_property([Gtk.AccessibleProperty.LABEL], [label_text])
+
+    def _render_dialog_list(self) -> None:
+        """Rebuild the visible chat list for the currently selected folder."""
+        self._dialogs = self._get_dialogs_for_folder(self._selected_folder_id)
+        while True:
+            row = self._chat_listbox.get_first_child()
+            if row is None:
+                break
+            self._chat_listbox.remove(row)
+        self._dialog_rows.clear()
+
+        filter_text = self._chat_filter.get_text().lower().strip()
         for dialog in self._dialogs:
-            muted = dialog.id in self._muted_chats
-            row = ChatRow(dialog, muted=muted, client=self._client)
+            row = ChatRow(
+                dialog,
+                muted=dialog.id in self._muted_chats,
+                client=self._client,
+            )
+            if filter_text:
+                row.set_visible(filter_text in (dialog.name or "").lower())
             self._chat_listbox.append(row)
             self._dialog_rows[dialog.id] = row
 
-        logger.info("Loaded %d dialogs", len(self._dialogs))
-        if self._chat_listbox.get_first_child() is not None:
-            self._announcer.announce("done")
+        self._update_folder_counts()
+
+    def _on_focus_folder_list_shortcut(self, *args) -> bool:
+        """Show and focus the folder list."""
+        if not self._folder_rows:
+            self._announcer.announce("No chat folders available")
+            return True
+        self._folder_listbox.set_visible(True)
+        self._chat_listbox.set_visible(False)
+        self._chat_filter.set_visible(False)
+        row = self._folder_rows.get(self._selected_folder_id)
+        if row is None:
+            row = self._folder_listbox.get_row_at_index(0)
+        if row is not None:
+            self._folder_listbox.select_row(row)
+            row.grab_focus()
+        self._announcer.announce("Chat folders")
+        return True
+
+    def _on_folder_activated(self, listbox: Gtk.ListBox, row: Gtk.ListBoxRow) -> None:
+        folder_id = getattr(row, "_linuxgram_folder_id", 0)
+        self._selected_folder_id = folder_id
+        self._render_dialog_list()
+        self._folder_listbox.set_visible(False)
+        self._chat_listbox.set_visible(True)
+        self._chat_filter.set_visible(True)
+        title = "All chats" if folder_id == 0 else (
+            "Archive" if folder_id == 1 else self._folder_title(row._linuxgram_folder)
+        )
+        self._announcer.announce(f"{title}, {len(self._dialogs)} chats")
+        self._chat_listbox.grab_focus()
 
     def _create_dialog_stub(
         self,
@@ -2073,44 +2303,22 @@ class MainWindow(Gtk.ApplicationWindow):
         )
 
     def _upsert_dialog(self, dialog: Any, move_to_top: bool = False) -> None:
-        """Insert or update a dialog row in the chat list."""
+        """Update the master dialog cache and refresh the active folder."""
         dialog_id = getattr(dialog, "id", None)
         if dialog_id is None:
             return
 
-        row = self._dialog_rows.get(dialog_id)
-        replaced = False
-        for index, existing_dialog in enumerate(self._dialogs):
-            if existing_dialog.id == dialog_id:
-                self._dialogs[index] = dialog
-                replaced = True
+        for index, existing in enumerate(self._all_dialogs):
+            if existing.id == dialog_id:
+                self._all_dialogs[index] = dialog
                 break
-
-        if row:
-            row.update_dialog(dialog)
         else:
-            muted = dialog_id in self._muted_chats
-            row = ChatRow(dialog, muted=muted, client=self._client)
-
-            filter_text = self._chat_filter.get_text().lower().strip()
-            if filter_text:
-                row.set_visible(filter_text in (dialog.name or "").lower())
-
-            if move_to_top:
-                self._chat_listbox.prepend(row)
-            else:
-                self._chat_listbox.append(row)
-            self._dialog_rows[dialog_id] = row
-
-        if not replaced:
-            if move_to_top:
-                self._dialogs.insert(0, dialog)
-            else:
-                self._dialogs.append(dialog)
+            self._all_dialogs.insert(0, dialog) if move_to_top else self._all_dialogs.append(dialog)
 
         if self._current_dialog and getattr(self._current_dialog, "id", None) == dialog_id:
             self._current_dialog = dialog
 
+        self._render_dialog_list()
         if move_to_top:
             self._move_dialog_to_top(dialog_id)
 
