@@ -1,4 +1,4 @@
-"""Media operations for AccessGram.
+"""Media operations for LinuxGram.
 
 Handles file uploads, downloads, and voice message processing.
 """
@@ -12,7 +12,7 @@ from typing import Any
 
 from telethon.tl.types import DocumentAttributeAudio, Message
 
-from accessgram.utils.config import get_cache_dir, get_downloads_dir
+from linuxgram.utils.config import get_cache_dir, get_downloads_dir
 
 logger = logging.getLogger(__name__)
 
@@ -24,7 +24,7 @@ class MediaManager:
         """Initialize the media manager.
 
         Args:
-            client: The AccessGramClient instance.
+            client: The LinuxGramClient instance.
         """
         self._client = client
         self._download_tasks: dict[int, asyncio.Task] = {}
