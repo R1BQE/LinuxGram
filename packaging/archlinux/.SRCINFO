@@ -21,7 +21,7 @@ pkgbase = linuxgram-git
 	provides = linuxgram
 	conflicts = linuxgram
 	source = git+https://github.com/R1BQE/LinuxGram.git
-	source = accessgram.desktop
+	source = linuxgram.desktop
 	sha256sums = SKIP
 	sha256sums = 4cf36a2f38ff27352e20e7e435d25d722ed76980fb9db20744833e9b79a48581
 
