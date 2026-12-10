@@ -4,6 +4,7 @@ This module contains the main window with the chat list sidebar
 and message view area.
 """
 
+import asyncio
 import logging
 import re
 import time
@@ -1733,24 +1734,109 @@ class MainWindow(Gtk.ApplicationWindow):
             if row is None:
                 self._announcer.announce("No messages in this chat")
                 return True
+            self._focus_message_row(row)
         else:
-            row = next(
-                (
-                    candidate
-                    for candidate in sorted(
-                        self._message_rows.values(),
-                        key=lambda item: getattr(item.message, "id", 0),
-                    )
-                    if not candidate.message.out
-                    and getattr(candidate.message, "id", 0)
-                    > self._chat_read_inbox_max_id
-                ),
-                None,
-            )
-            if row is None:
-                self._announcer.announce("No unread messages in this chat")
-                return True
+            # The first unread message may be older than the initially loaded
+            # page. Search backwards through history until it is found.
+            run_async(self._navigate_to_first_unread_message())
+        return True
 
+    def _find_first_unread_message_row(self) -> MessageRow | None:
+        """Return the oldest loaded incoming message that is still unread."""
+        for row in sorted(
+            self._message_rows.values(),
+            key=lambda item: getattr(item.message, "id", 0),
+        ):
+            message = row.message
+            message_id = getattr(message, "id", 0) or 0
+            if (
+                message_id > self._chat_read_inbox_max_id
+                and not getattr(message, "out", False)
+            ):
+                return row
+        return None
+
+    async def _navigate_to_first_unread_message(self) -> None:
+        """Load older history as needed and focus the first unread message."""
+        dialog = self._current_dialog
+        if dialog is None:
+            return
+
+        session_token = self._chat_session_token
+        chat_id = dialog.id
+        row = self._find_first_unread_message_row()
+
+        while (
+            row is None
+            and not self._history_exhausted
+            and self._oldest_loaded_message_id is not None
+        ):
+            try:
+                messages = await self._client.get_messages(
+                    dialog.entity,
+                    limit=self._config.max_messages_to_load,
+                    offset_id=self._oldest_loaded_message_id,
+                )
+            except Exception:
+                logger.exception("Could not load older messages for unread navigation")
+                self._announcer.announce_error(
+                    "Could not load older messages to find the first unread message"
+                )
+                return
+
+            if (
+                self._chat_session_token != session_token
+                or self._current_dialog is None
+                or self._current_dialog.id != chat_id
+            ):
+                return
+
+            if not messages:
+                self._history_exhausted = True
+                break
+
+            message_ids = [
+                message.id for message in messages
+                if getattr(message, "id", None)
+            ]
+            if message_ids:
+                new_oldest_id = min(message_ids)
+                if new_oldest_id >= self._oldest_loaded_message_id:
+                    # Avoid an endless loop if the API returns a duplicate page.
+                    self._history_exhausted = True
+                else:
+                    self._oldest_loaded_message_id = new_oldest_id
+
+            if len(messages) < self._config.max_messages_to_load:
+                self._history_exhausted = True
+
+            insert_index = 0
+            for message in reversed(messages):
+                message_id = getattr(message, "id", None)
+                if not (message.text or message.media) or message_id in self._message_rows:
+                    continue
+                row_to_add = MessageRow(message, self._media_manager, self._client)
+                self._messages_listbox.insert(row_to_add, insert_index)
+                self._track_message_row(row_to_add, message)
+                insert_index += 1
+
+            row = self._find_first_unread_message_row()
+
+        if (
+            self._chat_session_token != session_token
+            or self._current_dialog is None
+            or self._current_dialog.id != chat_id
+        ):
+            return
+
+        if row is None:
+            self._announcer.announce("No unread messages in this chat")
+            return
+
+        self._focus_message_row(row)
+
+    def _focus_message_row(self, row: MessageRow) -> None:
+        """Select, scroll to, and focus a message row."""
         self._messages_listbox.select_row(row)
 
         # Keep the focused row visible in the messages scroller.
@@ -1772,7 +1858,6 @@ class MainWindow(Gtk.ApplicationWindow):
             max(adjustment.get_lower(), min(target_value, max_value))
         )
         row.grab_focus()
-        return True
 
     def _setup_event_handlers(self) -> None:
         """Set up Telegram event handlers."""
@@ -1843,11 +1928,10 @@ class MainWindow(Gtk.ApplicationWindow):
         self._load_older_button.set_sensitive(bool(can_load_more))
 
     def _track_message_row(self, row: MessageRow, message: Any) -> None:
-        """Track message rows that need later updates."""
-        if message.out and message.id:
-            self._message_rows[message.id] = row
-        elif message.id and hasattr(message, "buttons") and message.buttons:
-            self._message_rows[message.id] = row
+        """Track every message row by ID for navigation and later updates."""
+        message_id = getattr(message, "id", None)
+        if message_id:
+            self._message_rows[message_id] = row
 
     # =========================================================================
     # Dialog Loading
