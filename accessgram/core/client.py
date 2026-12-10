@@ -1,4 +1,4 @@
-"""Telegram client wrapper for AccessGram.
+"""Telegram client wrapper for LinuxGram.
 
 This module wraps Telethon's TelegramClient to provide a clean interface
 for the UI layer, handling connection management and event dispatching.
@@ -23,13 +23,13 @@ from telethon.tl.types import (
     UserStatusRecently,
 )
 
-from accessgram.utils.config import Config, get_session_path
-from accessgram.utils.formatting import to_local_datetime
+from linuxgram.utils.config import Config, get_session_path
+from linuxgram.utils.formatting import to_local_datetime
 
 logger = logging.getLogger(__name__)
 
 
-class AccessGramClient:
+class LinuxGramClient:
     """Wrapper around Telethon's TelegramClient.
 
     Provides async methods for Telegram operations and manages
