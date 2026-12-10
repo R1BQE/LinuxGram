@@ -191,17 +191,133 @@ class InlineButtonWidget(Gtk.Box):
     def _on_callback_clicked(
         self, button: Gtk.Button, msg_button: Any, text: str
     ) -> None:
-        """Handle callback button click.
+        """Handle a Telegram button, asking before sharing private data."""
+        raw = getattr(msg_button, "button", None)
+        raw_type = type(raw).__name__ if raw is not None else "unknown"
 
-        Args:
-            button: The clicked button.
-            msg_button: The Telethon MessageButton object.
-            text: The button text for announcements.
-        """
-        # Disable button to prevent double-clicks
+        if raw_type == "KeyboardButtonRequestPhone":
+            self._confirm_sensitive_action(
+                button, msg_button, text,
+                "Этот бот запрашивает ваш номер телефона. "
+                "Номер будет отправлен этому боту. Разрешить отправку?",
+                {"share_phone": True},
+            )
+            return
+
+        if raw_type == "KeyboardButtonRequestGeoLocation":
+            self._request_location(button, msg_button, text)
+            return
+
+        if raw_type == "KeyboardButtonRequestPoll":
+            self._announce(
+                "Эта кнопка просит создать опрос. Создание опросов "
+                "через клавиатуру LinuxGram пока не реализовано."
+            )
+            logger.info("Poll creation requested by button %r", text)
+            return
+
+        self._execute_button(button, msg_button, text)
+
+    def _confirm_sensitive_action(
+        self,
+        button: Gtk.Button,
+        msg_button: Any,
+        text: str,
+        prompt: str,
+        click_kwargs: dict[str, Any],
+    ) -> None:
+        """Show an explicit, keyboard-accessible consent dialog."""
+        root = self.get_root()
+        dialog = Gtk.MessageDialog.new(
+            root if isinstance(root, Gtk.Window) else None,
+            Gtk.DialogFlags.MODAL,
+            Gtk.MessageType.WARNING,
+            Gtk.ButtonsType.OK_CANCEL,
+            "%s",
+            prompt,
+        )
+        dialog.set_title("Подтверждение отправки данных")
+        dialog.set_default_response(Gtk.ResponseType.CANCEL)
+
+        def on_response(dlg: Gtk.MessageDialog, response: int) -> None:
+            dlg.destroy()
+            if response == Gtk.ResponseType.OK:
+                self._execute_button(button, msg_button, text, **click_kwargs)
+            else:
+                self._announce("Отправка данных отменена")
+
+        dialog.connect("response", on_response)
+        dialog.present()
+
+    def _request_location(
+        self, button: Gtk.Button, msg_button: Any, text: str
+    ) -> None:
+        """Ask permission and request coordinates instead of guessing location."""
+        root = self.get_root()
+        dialog = Gtk.Dialog()
+        dialog.set_title("Передача местоположения")
+        dialog.set_modal(True)
+        if isinstance(root, Gtk.Window):
+            dialog.set_transient_for(root)
+        dialog.add_button("Отмена", Gtk.ResponseType.CANCEL)
+        dialog.add_button("Передать координаты", Gtk.ResponseType.OK)
+        dialog.set_default_response(Gtk.ResponseType.CANCEL)
+
+        content = dialog.get_content_area()
+        content.set_spacing(8)
+        content.set_margin_top(12)
+        content.set_margin_bottom(12)
+        content.set_margin_start(12)
+        content.set_margin_end(12)
+        description = Gtk.Label(
+            label="Бот запрашивает ваше местоположение. "
+                  "Введите координаты вручную. Они будут отправлены боту."
+        )
+        description.set_wrap(True)
+        description.set_xalign(0)
+        content.append(description)
+
+        latitude = Gtk.Entry()
+        latitude.set_placeholder_text("Широта, например 55.7558")
+        latitude.set_input_purpose(Gtk.InputPurpose.NUMBER)
+        content.append(latitude)
+
+        longitude = Gtk.Entry()
+        longitude.set_placeholder_text("Долгота, например 37.6173")
+        longitude.set_input_purpose(Gtk.InputPurpose.NUMBER)
+        content.append(longitude)
+
+        def on_response(dlg: Gtk.Dialog, response: int) -> None:
+            if response != Gtk.ResponseType.OK:
+                dlg.destroy()
+                self._announce("Передача местоположения отменена")
+                return
+            try:
+                lat = float(latitude.get_text().strip().replace(",", "."))
+                lon = float(longitude.get_text().strip().replace(",", "."))
+                if not (-90 <= lat <= 90 and -180 <= lon <= 180):
+                    raise ValueError("Координаты вне допустимого диапазона")
+            except ValueError:
+                self._announce("Некорректные координаты. Передача не выполнена.")
+                return
+            dlg.destroy()
+            self._execute_button(
+                button, msg_button, text, share_geo=(lon, lat)
+            )
+
+        dialog.connect("response", on_response)
+        dialog.present()
+        latitude.grab_focus()
+
+    def _execute_button(
+        self,
+        button: Gtk.Button,
+        msg_button: Any,
+        text: str,
+        **click_kwargs: Any,
+    ) -> None:
+        """Run the Telethon action and expose its busy state to assistive tech."""
         button.set_sensitive(False)
-
-        # Show loading state
         original_child = button.get_child()
         if original_child:
             button.set_child(None)
@@ -213,26 +329,17 @@ class InlineButtonWidget(Gtk.Box):
         loading_box.append(spinner)
         loading_box.append(Gtk.Label(label=text))
         button.set_child(loading_box)
+        self._announce(f"Выполняется действие: {text}")
 
-        self._announce(f"Pressing {text}")
-
-        # Execute the callback asynchronously
         create_task_with_callback(
-            self._click_button(msg_button),
+            self._click_button(msg_button, **click_kwargs),
             lambda result: self._on_callback_done(button, text, result, original_child),
             lambda error: self._on_callback_error(button, text, error, original_child),
         )
 
-    async def _click_button(self, msg_button: Any) -> Any:
-        """Click an inline button and return the result.
-
-        Args:
-            msg_button: The Telethon MessageButton to click.
-
-        Returns:
-            The callback query result from Telegram.
-        """
-        return await msg_button.click(open_url=True)
+    async def _click_button(self, msg_button: Any, **click_kwargs: Any) -> Any:
+        """Delegate button semantics to Telethon."""
+        return await msg_button.click(open_url=True, **click_kwargs)
 
     def _on_callback_done(
         self,
