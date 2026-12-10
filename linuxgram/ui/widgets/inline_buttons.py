@@ -62,36 +62,37 @@ class InlineButtonWidget(Gtk.Box):
         # Make this container non-focusable so focus goes to children
         self.set_focusable(False)
 
-        # Determine max columns from button rows
-        max_cols = max(len(row) for row in buttons if row) if buttons else 1
+        # A non-focusable Grid keeps Tab traversal on the actual buttons.
+        # FlowBox can take focus itself and trap keyboard navigation in GTK.
+        self._grid = Gtk.Grid()
+        self._grid.set_row_spacing(4)
+        self._grid.set_column_spacing(4)
+        self._grid.set_column_homogeneous(True)
+        self._grid.set_focusable(False)
 
-        # Use FlowBox for proper keyboard navigation
-        # FlowBox is designed for navigable collections of widgets
-        self._flowbox = Gtk.FlowBox()
-        self._flowbox.set_selection_mode(Gtk.SelectionMode.NONE)
-        self._flowbox.set_homogeneous(True)
-        self._flowbox.set_min_children_per_line(max_cols)
-        self._flowbox.set_max_children_per_line(max_cols)
-        self._flowbox.set_row_spacing(4)
-        self._flowbox.set_column_spacing(4)
-        self._flowbox.set_focusable(True)  # FlowBox should be focusable
-        self._flowbox.set_can_focus(True)
+        self._button_positions: list[tuple[int, int]] = []
+        total = sum(len(row) for row in buttons if row)
+        index = 0
 
-        # Flatten button rows and add to flowbox
-        for row_buttons in buttons:
+        for row_index, row_buttons in enumerate(buttons):
             if not row_buttons:
                 continue
 
-            for msg_button in row_buttons:
+            for column_index, msg_button in enumerate(row_buttons):
                 button = self._create_button(msg_button)
                 if button:
+                    index += 1
                     button.set_hexpand(True)
-                    # FlowBox wraps children in FlowBoxChild automatically
-                    self._flowbox.append(button)
+                    button.update_property(
+                        [Gtk.AccessibleProperty.LABEL],
+                        [f"{msg_button.text or 'Button'}, button {index} of {total}"],
+                    )
+                    self._grid.attach(button, column_index, row_index, 1, 1)
                     self._buttons.append(button)
+                    self._button_positions.append((row_index, column_index))
 
-        if self._buttons:  # Only add flowbox if it has buttons
-            self.append(self._flowbox)
+        if self._buttons:
+            self.append(self._grid)
 
     def _create_button(self, msg_button: Any) -> Gtk.Button | None:
         """Create a GTK button for a Telegram inline button.
@@ -476,6 +477,23 @@ class InlineButtonWidget(Gtk.Box):
             [Gtk.AccessibleProperty.LABEL],
             [label],
         )
+
+    def focus_first_button(self) -> bool:
+        """Focus the first inline button, if this message has any."""
+        if not self._buttons:
+            return False
+        self._buttons[0].grab_focus()
+        self._announce(f"Button 1 of {len(self._buttons)}: {self._buttons[0].get_label()}")
+        return True
+
+    def focus_button_at(self, index: int) -> bool:
+        """Focus a button by its zero-based position."""
+        if index < 0 or index >= len(self._buttons):
+            return False
+        self._buttons[index].grab_focus()
+        label = self._buttons[index].get_label()
+        self._announce(f"Button {index + 1} of {len(self._buttons)}: {label}")
+        return True
 
     def update_buttons(self, message: Any) -> None:
         """Update buttons when message is edited.
