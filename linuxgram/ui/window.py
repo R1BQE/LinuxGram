@@ -300,6 +300,7 @@ class MessageRow(Gtk.ListBoxRow):
             client: Optional LinuxGramClient for inline button interactions.
         """
         super().__init__()
+        self.set_focusable(True)
         self.message = message
         self._media_manager = media_manager
         self._client = client
@@ -763,6 +764,10 @@ class MainWindow(Gtk.ApplicationWindow):
         self._history_exhausted = False
         self._loading_older_messages = False
         self._chat_session_token = 0
+        self._messages_loading = False
+        self._initial_focus_pending = False
+        self._pending_message_navigation: str | None = None
+        self._chat_read_inbox_max_id = 0
         self._typing_activity_state: dict[int, dict[int, tuple[str, str, float]]] = {}
         self._last_typing_summary: dict[int, str] = {}
         self._pending_attachments: list[Path] = []
@@ -916,9 +921,9 @@ class MainWindow(Gtk.ApplicationWindow):
         self._chat_view.append(self._load_older_button)
 
         # Messages list
-        msg_scrolled = Gtk.ScrolledWindow()
-        msg_scrolled.set_vexpand(True)
-        msg_scrolled.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        self._messages_scrolled = Gtk.ScrolledWindow()
+        self._messages_scrolled.set_vexpand(True)
+        self._messages_scrolled.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
 
         self._messages_listbox = Gtk.ListBox()
         self._messages_listbox.set_selection_mode(Gtk.SelectionMode.SINGLE)
@@ -930,8 +935,8 @@ class MainWindow(Gtk.ApplicationWindow):
         self._messages_listbox.connect("row-activated", self._on_message_activated)
         self._setup_messages_list_tab_behavior()
         self._setup_message_context_menu()
-        msg_scrolled.set_child(self._messages_listbox)
-        self._chat_view.append(msg_scrolled)
+        self._messages_scrolled.set_child(self._messages_listbox)
+        self._chat_view.append(self._messages_scrolled)
 
         # Reply indicator (hidden by default)
         self._reply_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
@@ -1635,6 +1640,34 @@ class MainWindow(Gtk.ApplicationWindow):
         controller = Gtk.ShortcutController()
         self.add_controller(controller)
 
+        # Alt+1: Focus the conversations list
+        controller.add_shortcut(
+            Gtk.Shortcut(
+                trigger=Gtk.ShortcutTrigger.parse_string("<Alt>1"),
+                action=Gtk.CallbackAction.new(self._on_focus_chat_list_shortcut),
+            )
+        )
+
+        # Alt+2: Focus the latest message in the current chat
+        controller.add_shortcut(
+            Gtk.Shortcut(
+                trigger=Gtk.ShortcutTrigger.parse_string("<Alt>2"),
+                action=Gtk.CallbackAction.new(
+                    lambda *args: self._navigate_to_message_shortcut("last")
+                ),
+            )
+        )
+
+        # Alt+3: Focus the first unread incoming message in the current chat
+        controller.add_shortcut(
+            Gtk.Shortcut(
+                trigger=Gtk.ShortcutTrigger.parse_string("<Alt>3"),
+                action=Gtk.CallbackAction.new(
+                    lambda *args: self._navigate_to_message_shortcut("unread")
+                ),
+            )
+        )
+
         # Ctrl+N: New chat / search
         controller.add_shortcut(
             Gtk.Shortcut(
@@ -1674,6 +1707,72 @@ class MainWindow(Gtk.ApplicationWindow):
                 action=Gtk.CallbackAction.new(self._on_voice_recording_shortcut),
             )
         )
+
+    def _on_focus_chat_list_shortcut(self, *args) -> bool:
+        """Move keyboard focus to the conversations list."""
+        if self._messages_loading or self._initial_focus_pending:
+            self._pending_message_navigation = "chat_list"
+        else:
+            self._chat_listbox.grab_focus()
+        return True
+
+    def _navigate_to_message_shortcut(self, target: str) -> bool:
+        """Navigate to the latest or first unread message in the current chat."""
+        if not self._current_dialog:
+            self._announcer.announce("No chat selected")
+            return True
+
+        if self._messages_loading or self._initial_focus_pending:
+            # The initial history request and its deferred focus restoration
+            # are asynchronous. Preserve the most recent navigation request.
+            self._pending_message_navigation = target
+            return True
+
+        if target == "last":
+            row = self._messages_listbox.get_last_child()
+            if row is None:
+                self._announcer.announce("No messages in this chat")
+                return True
+        else:
+            row = next(
+                (
+                    candidate
+                    for candidate in sorted(
+                        self._message_rows.values(),
+                        key=lambda item: getattr(item.message, "id", 0),
+                    )
+                    if not candidate.message.out
+                    and getattr(candidate.message, "id", 0)
+                    > self._chat_read_inbox_max_id
+                ),
+                None,
+            )
+            if row is None:
+                self._announcer.announce("No unread messages in this chat")
+                return True
+
+        self._messages_listbox.select_row(row)
+
+        # Keep the focused row visible in the messages scroller.
+        adjustment = self._messages_scrolled.get_vadjustment()
+        allocation = row.get_allocation()
+        current_value = adjustment.get_value()
+        page_size = adjustment.get_page_size()
+        target_value = current_value
+        if allocation.y < current_value:
+            target_value = allocation.y
+        elif allocation.y + allocation.height > current_value + page_size:
+            target_value = allocation.y + allocation.height - page_size
+
+        max_value = max(
+            adjustment.get_lower(),
+            adjustment.get_upper() - page_size,
+        )
+        adjustment.set_value(
+            max(adjustment.get_lower(), min(target_value, max_value))
+        )
+        row.grab_focus()
+        return True
 
     def _setup_event_handlers(self) -> None:
         """Set up Telegram event handlers."""
@@ -1903,6 +2002,9 @@ class MainWindow(Gtk.ApplicationWindow):
         """Handle chat selection."""
         self._current_dialog = row.dialog
         self._chat_session_token += 1
+        self._messages_loading = True
+        self._initial_focus_pending = True
+        self._pending_message_navigation = None
         self._show_chat_view()
         run_async(self._load_messages())
 
@@ -1922,6 +2024,10 @@ class MainWindow(Gtk.ApplicationWindow):
         """Return the window to its no-chat-selected state."""
         self._chat_session_token += 1
         self._current_dialog = None
+        self._messages_loading = False
+        self._initial_focus_pending = False
+        self._pending_message_navigation = None
+        self._chat_read_inbox_max_id = 0
         self._clear_reply()
         self._clear_edit()
         self._clear_pending_attachments()
@@ -1956,6 +2062,10 @@ class MainWindow(Gtk.ApplicationWindow):
         chat_id = dialog.id
         chat_entity = dialog.entity
         session_token = self._chat_session_token
+        self._messages_loading = True
+        self._chat_read_inbox_max_id = int(
+            getattr(getattr(dialog, "dialog", None), "read_inbox_max_id", 0) or 0
+        )
 
         try:
             # Clear existing messages
@@ -2027,14 +2137,26 @@ class MainWindow(Gtk.ApplicationWindow):
 
         finally:
             if self._chat_session_token == session_token and self._current_dialog and self._current_dialog.id == chat_id:
-                # Always focus message entry and announce (must be on main thread)
+                self._messages_loading = False
+
+                # Restore the normal entry focus unless the user requested
+                # message navigation while the initial history was loading.
                 def focus_and_announce():
                     if self._chat_session_token != session_token:
                         return False
                     if not self._current_dialog or self._current_dialog.id != chat_id:
                         return False
-                    self._message_entry.grab_focus()
+
                     self._announcer.announce(f"Opened chat with {chat_name}")
+                    self._initial_focus_pending = False
+                    pending_navigation = self._pending_message_navigation
+                    self._pending_message_navigation = None
+                    if pending_navigation == "chat_list":
+                        self._chat_listbox.grab_focus()
+                    elif pending_navigation:
+                        self._navigate_to_message_shortcut(pending_navigation)
+                    else:
+                        self._message_entry.grab_focus()
                     return False
 
                 GLib.idle_add(focus_and_announce)
