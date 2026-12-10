@@ -1,4 +1,4 @@
-"""GStreamer-based audio recorder for AccessGram.
+"""GStreamer-based audio recorder for LinuxGram.
 
 Handles recording voice messages in OGG/Opus format
 as required by Telegram.
