@@ -1,7 +1,7 @@
 pkgname=linuxgram-git
 _pkgname=linuxgram
 pkgver=r23.0f86022
-pkgrel=2
+pkgrel=3
 pkgdesc='An accessible Telegram client for Linux'
 arch=('any')
 url='https://github.com/R1BQE/LinuxGram'
@@ -42,12 +42,12 @@ pkgver() {
 }
 
 build() {
-  cd "${srcdir}/AccessGram"
+  cd "${srcdir}/LinuxGram"
   python -m build --wheel --no-isolation
 }
 
 package() {
-  cd "${srcdir}/AccessGram"
+  cd "${srcdir}/LinuxGram"
   python -m installer --destdir="${pkgdir}" dist/*.whl
 
   install -Dm644 README.md "${pkgdir}/usr/share/doc/${pkgname}/README.md"
