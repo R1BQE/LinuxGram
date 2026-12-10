@@ -1,4 +1,4 @@
-"""Login view for AccessGram.
+"""Login view for LinuxGram.
 
 Handles the authentication UI flow: phone number entry,
 verification code input, and two-factor authentication.
@@ -53,7 +53,7 @@ class LoginView(Gtk.Box):
     def _build_ui(self) -> None:
         """Build the login UI."""
         # Header
-        header = Gtk.Label(label="Welcome to AccessGram")
+        header = Gtk.Label(label="Welcome to LinuxGram")
         header.add_css_class("title-1")
         header.set_margin_top(30)
         header.set_margin_bottom(20)
