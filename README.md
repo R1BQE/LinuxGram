@@ -96,6 +96,9 @@ The current AppImage bundles LinuxGram and its Python Telegram client dependenci
 | `Ctrl+N` | Search |
 | `Ctrl+F` | Filter chat list |
 | `Ctrl+Q` | Quit |
+| `Alt+1` | Focus the conversations list |
+| `Alt+2` | Focus the latest message in the current chat |
+| `Alt+3` | Focus the first unread incoming message in the current chat |
 | `Ctrl+Shift+R` | Start/stop voice recording in the current chat |
 | `Page Up` | Load older messages in the current chat |
 | `Escape` | Go back / cancel active voice recording |
