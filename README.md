@@ -87,6 +87,8 @@ chmod 600 ~/.config/accessgram/credentials.json
 
 Never commit credentials or add them to a public issue. The generated release configuration is excluded from Git. Note that credentials embedded in a distributed application package can be extracted from that package; GitHub Secrets only prevent them from being published in the source repository.
 
+The current AppImage bundles LinuxGram and its Python Telegram client dependencies, but uses the host system's Python, GTK 4, PyGObject, and GStreamer runtime. It is not yet a fully self-contained image. The first automated release targets x86_64; additional architectures and distribution-specific package checks will be added after initial validation.
+
 ## Keyboard Shortcuts
 
 | Shortcut | Action |
