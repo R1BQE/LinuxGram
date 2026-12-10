@@ -765,6 +765,7 @@ class MainWindow(Gtk.ApplicationWindow):
         self._loading_older_messages = False
         self._chat_session_token = 0
         self._messages_loading = False
+        self._initial_focus_pending = False
         self._pending_message_navigation: str | None = None
         self._chat_read_inbox_max_id = 0
         self._typing_activity_state: dict[int, dict[int, tuple[str, str, float]]] = {}
@@ -1709,8 +1710,10 @@ class MainWindow(Gtk.ApplicationWindow):
 
     def _on_focus_chat_list_shortcut(self, *args) -> bool:
         """Move keyboard focus to the conversations list."""
-        self._pending_message_navigation = None
-        self._chat_listbox.grab_focus()
+        if self._messages_loading or self._initial_focus_pending:
+            self._pending_message_navigation = "chat_list"
+        else:
+            self._chat_listbox.grab_focus()
         return True
 
     def _navigate_to_message_shortcut(self, target: str) -> bool:
@@ -1719,9 +1722,9 @@ class MainWindow(Gtk.ApplicationWindow):
             self._announcer.announce("No chat selected")
             return True
 
-        if self._messages_loading and not self._message_rows:
-            # The initial history request is asynchronous. Remember the user's
-            # navigation request so _load_messages() does not steal focus later.
+        if self._messages_loading or self._initial_focus_pending:
+            # The initial history request and its deferred focus restoration
+            # are asynchronous. Preserve the most recent navigation request.
             self._pending_message_navigation = target
             return True
 
@@ -2000,6 +2003,7 @@ class MainWindow(Gtk.ApplicationWindow):
         self._current_dialog = row.dialog
         self._chat_session_token += 1
         self._messages_loading = True
+        self._initial_focus_pending = True
         self._pending_message_navigation = None
         self._show_chat_view()
         run_async(self._load_messages())
@@ -2021,6 +2025,7 @@ class MainWindow(Gtk.ApplicationWindow):
         self._chat_session_token += 1
         self._current_dialog = None
         self._messages_loading = False
+        self._initial_focus_pending = False
         self._pending_message_navigation = None
         self._chat_read_inbox_max_id = 0
         self._clear_reply()
@@ -2143,9 +2148,12 @@ class MainWindow(Gtk.ApplicationWindow):
                         return False
 
                     self._announcer.announce(f"Opened chat with {chat_name}")
+                    self._initial_focus_pending = False
                     pending_navigation = self._pending_message_navigation
                     self._pending_message_navigation = None
-                    if pending_navigation:
+                    if pending_navigation == "chat_list":
+                        self._chat_listbox.grab_focus()
+                    elif pending_navigation:
                         self._navigate_to_message_shortcut(pending_navigation)
                     else:
                         self._message_entry.grab_focus()
