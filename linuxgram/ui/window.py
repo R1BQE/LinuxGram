@@ -880,6 +880,13 @@ class MainWindow(Gtk.ApplicationWindow):
             ["Chat folders"],
         )
         self._folder_listbox.connect("row-activated", self._on_folder_activated)
+        folder_click = Gtk.GestureClick()
+        folder_click.set_button(Gdk.BUTTON_SECONDARY)
+        folder_click.connect("pressed", self._on_folder_context_menu_click)
+        self._folder_listbox.add_controller(folder_click)
+        folder_keys = Gtk.EventControllerKey()
+        folder_keys.connect("key-pressed", self._on_folder_context_menu_key)
+        self._folder_listbox.add_controller(folder_keys)
         self._folder_listbox.set_visible(False)
         left_box.append(self._folder_listbox)
 
@@ -1163,6 +1170,14 @@ class MainWindow(Gtk.ApplicationWindow):
         mark_read_action = Gio.SimpleAction.new("mark-as-read", None)
         mark_read_action.connect("activate", self._on_mark_as_read)
         self.add_action(mark_read_action)
+
+        mark_folder_read_action = Gio.SimpleAction.new("mark-folder-as-read", None)
+        mark_folder_read_action.connect("activate", self._on_mark_folder_as_read_action)
+        self.add_action(mark_folder_read_action)
+
+        delete_folder_action = Gio.SimpleAction.new("delete-folder", None)
+        delete_folder_action.connect("activate", self._on_delete_folder_action)
+        self.add_action(delete_folder_action)
 
         # Toggle mute action
         toggle_mute_action = Gio.SimpleAction.new("toggle-mute", None)
@@ -1484,7 +1499,9 @@ class MainWindow(Gtk.ApplicationWindow):
 
         # Track which dialog the context menu is targeting
         self._context_menu_dialog = None
+        self._context_menu_folder_id: int | None = None
         self._chat_context_menu = None
+        self._folder_context_menu = None
 
         # Right-click gesture
         click_gesture = Gtk.GestureClick()
@@ -1496,6 +1513,139 @@ class MainWindow(Gtk.ApplicationWindow):
         key_controller = Gtk.EventControllerKey()
         key_controller.connect("key-pressed", self._on_chat_context_menu_key)
         self._chat_listbox.add_controller(key_controller)
+
+
+    def _show_folder_context_menu(self, row: Gtk.ListBoxRow) -> None:
+        """Show actions for a Telegram chat folder."""
+        folder_id = getattr(row, "_linuxgram_folder_id", None)
+        if folder_id is None:
+            return
+        self._context_menu_folder_id = int(folder_id)
+        if self._folder_context_menu is not None:
+            self._folder_context_menu.unparent()
+        menu = Gio.Menu()
+        menu.append("Mark all as read", "win.mark-folder-as-read")
+        if folder_id not in (0, 1):
+            menu.append("Delete folder", "win.delete-folder")
+        self._folder_context_menu = Gtk.PopoverMenu.new_from_model(menu)
+        self._folder_context_menu.set_parent(row)
+        self._folder_context_menu.set_has_arrow(False)
+        self._folder_context_menu.popup()
+
+    def _on_folder_context_menu_click(self, gesture, n_press: int, x: float, y: float) -> None:
+        row = self._folder_listbox.get_row_at_y(int(y))
+        if row is not None:
+            self._folder_listbox.select_row(row)
+            self._show_folder_context_menu(row)
+
+    def _on_folder_context_menu_key(self, controller, keyval: int, keycode: int, state: int) -> bool:
+        if keyval in (Gdk.KEY_F10, Gdk.KEY_Menu):
+            row = self._folder_listbox.get_selected_row()
+            if row is not None:
+                self._show_folder_context_menu(row)
+                return True
+        return False
+
+    def _on_mark_folder_as_read_action(self, action, param) -> None:
+        folder_id = self._context_menu_folder_id
+        if folder_id is None:
+            row = self._folder_listbox.get_selected_row()
+            folder_id = getattr(row, "_linuxgram_folder_id", None)
+        if folder_id is not None:
+            self._mark_folder_as_read(int(folder_id))
+
+    def _mark_folder_as_read(self, folder_id: int) -> None:
+        dialogs = [d for d in self._get_dialogs_for_folder(folder_id) if getattr(d, "unread_count", 0) > 0]
+        if not dialogs:
+            self._announcer.announce("No unread chats in this folder")
+            return
+
+        async def mark_all() -> int:
+            completed = 0
+            for item in dialogs:
+                try:
+                    await self._client.mark_read(item.entity, item.message)
+                    item.unread_count = 0
+                    completed += 1
+                except Exception:
+                    logger.exception("Failed to mark folder chat as read: %s", item.name)
+            return completed
+
+        title = self._folder_display_name(folder_id)
+        create_task_with_callback(
+            mark_all(),
+            lambda count: self._on_folder_mark_read_complete(title, dialogs, count),
+            lambda error: self._announcer.announce(f"Failed to mark folder as read: {error}"),
+        )
+
+    def _on_folder_mark_read_complete(self, title: str, dialogs: list[Any], count: int) -> None:
+        for item in dialogs:
+            row = self._dialog_rows.get(item.id)
+            if row is not None:
+                row.update_dialog(item)
+        self._update_folder_counts()
+        self._announcer.announce(f"{title}: {count} chats marked as read")
+
+    def _on_delete_folder_action(self, action, param) -> None:
+        folder_id = self._context_menu_folder_id
+        if folder_id is None or folder_id in (0, 1):
+            return
+        folder = next((item for item in self._folder_filters if getattr(item, "id", None) == folder_id), None)
+        if folder is None:
+            return
+        title = self._folder_title(folder)
+        dialog = Gtk.MessageDialog(
+            transient_for=self,
+            modal=True,
+            message_type=Gtk.MessageType.QUESTION,
+            buttons=Gtk.ButtonsType.YES_NO,
+            text="Delete this folder?",
+        )
+        dialog.format_secondary_text(title)
+        dialog.connect("response", self._on_delete_folder_confirmation, folder_id, title)
+        dialog.present()
+
+    def _on_delete_folder_confirmation(self, dialog, response: int, folder_id: int, title: str) -> None:
+        dialog.destroy()
+        if response != Gtk.ResponseType.YES:
+            self._announcer.announce("Folder deletion cancelled")
+            return
+        create_task_with_callback(
+            self._client.delete_dialog_filter(folder_id),
+            lambda result: self._on_folder_deleted(folder_id, title),
+            lambda error: self._announcer.announce(f"Failed to delete folder: {error}"),
+        )
+
+    def _on_folder_deleted(self, folder_id: int, title: str) -> None:
+        self._folder_filters = [item for item in self._folder_filters if getattr(item, "id", None) != folder_id]
+        if self._selected_folder_id == folder_id:
+            self._selected_folder_id = 0
+        self._build_folder_rows()
+        self._render_dialog_list()
+        self._announcer.announce(f"Folder {title} deleted")
+
+    def _on_mark_read_shortcut(self, *args) -> bool:
+        """Mark the focused chat or folder as read."""
+        current = self.get_focus()
+        while current is not None:
+            if isinstance(current, Gtk.ListBoxRow):
+                folder_id = getattr(current, "_linuxgram_folder_id", None)
+                if folder_id is not None:
+                    self._mark_folder_as_read(int(folder_id))
+                    return True
+                item = getattr(current, "dialog", None)
+                if item is not None:
+                    self._context_menu_dialog = item
+                    self._on_mark_as_read(None, None)
+                    return True
+            current = current.get_parent()
+        selected = self._chat_listbox.get_selected_row()
+        if isinstance(selected, ChatRow):
+            self._context_menu_dialog = selected.dialog
+            self._on_mark_as_read(None, None)
+        else:
+            self._announcer.announce("Focus a chat or folder first")
+        return True
 
     def _build_chat_context_menu_model(self, dialog: Any) -> Gio.Menu:
         """Build context menu model for a specific dialog."""
@@ -1720,6 +1870,14 @@ class MainWindow(Gtk.ApplicationWindow):
             Gtk.Shortcut(
                 trigger=Gtk.ShortcutTrigger.parse_string("<Alt>b"),
                 action=Gtk.CallbackAction.new(self._on_focus_bot_buttons_shortcut),
+            )
+        )
+
+        # Alt+R: Mark the focused chat or folder as read
+        controller.add_shortcut(
+            Gtk.Shortcut(
+                trigger=Gtk.ShortcutTrigger.parse_string("<Alt>r"),
+                action=Gtk.CallbackAction.new(self._on_mark_read_shortcut),
             )
         )
 
@@ -2163,11 +2321,13 @@ class MainWindow(Gtk.ApplicationWindow):
 
         # Fall back to the folder ID exposed by the custom Dialog object,
         # then to the original Telegram Dialog object.
-        folder_id = getattr(dialog, "folder_id", None)
+        raw_dialog = getattr(dialog, "dialog", None)
+        folder_id = getattr(raw_dialog, "folder_id", None)
         if folder_id is None:
-            raw_dialog = getattr(dialog, "dialog", None)
-            folder_id = getattr(raw_dialog, "folder_id", None)
-        return folder_id == 1
+            folder_id = getattr(dialog, "folder_id", None)
+        if folder_id is not None:
+            return int(folder_id) == 1
+        return bool(getattr(dialog, "archived", False))
 
     def _dialog_matches_folder(self, dialog: Any, folder_id: int, folder: Any) -> bool:
         """Apply Telegram dialog-filter rules to a loaded dialog."""
