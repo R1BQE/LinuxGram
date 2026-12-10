@@ -306,6 +306,10 @@ class MessageRow(Gtk.ListBoxRow):
         self._media_manager = media_manager
         self._client = client
         self._inline_buttons_widget: InlineButtonWidget | None = None
+        self._media_widget: Gtk.Widget | None = None
+        self._reply_to_msg_id = getattr(
+            getattr(self.message, "reply_to", None), "reply_to_msg_id", None
+        )
         self._build_ui()
         self._update_accessibility()
 
@@ -506,6 +510,7 @@ class MessageRow(Gtk.ListBoxRow):
     def _build_content(self) -> Gtk.Widget:
         """Build the message content widget."""
         media_widget = self._build_media_content()
+        self._media_widget = media_widget
 
         if media_widget:
             if self.message.text:
@@ -536,6 +541,50 @@ class MessageRow(Gtk.ListBoxRow):
         label.set_xalign(0)
         label.add_css_class("dim-label")
         return label
+
+    def focus_first_media_action(self) -> bool:
+        """Focus the first actionable control belonging to this message's media."""
+        if self._media_widget is None:
+            return False
+
+        def find_button(widget: Gtk.Widget) -> Gtk.Button | None:
+            child = widget.get_first_child()
+            while child is not None:
+                if (
+                    isinstance(child, Gtk.Button)
+                    and child.get_focusable()
+                    and child.get_visible()
+                    and child.get_sensitive()
+                ):
+                    return child
+                nested = find_button(child)
+                if nested is not None:
+                    return nested
+                child = child.get_next_sibling()
+            return None
+
+        button = find_button(self._media_widget)
+        if button is None:
+            return False
+
+        focused = button.grab_focus()
+        root = self.get_root()
+        actual_focus = root.get_focus() if root is not None else None
+        current = actual_focus
+        while current is not None and current is not button:
+            current = current.get_parent()
+        if current is not button:
+            logger.warning(
+                "Could not focus media action for message %s: grabbed=%s "
+                "button=%r mapped=%s root_focus=%r",
+                getattr(self.message, "id", None),
+                focused,
+                button,
+                button.get_mapped(),
+                actual_focus,
+            )
+            return False
+        return True
 
     def _build_voice_widget(self) -> Gtk.Widget:
         """Build a widget for voice messages."""
@@ -603,10 +652,9 @@ class MessageRow(Gtk.ListBoxRow):
         root = self.get_root()
         focus_widget = root.get_focus() if root else None
         buttons = widget._buttons
-        if focus_widget not in buttons:
+        current = widget.button_index_for_focus(focus_widget)
+        if current is None:
             return False
-
-        current = buttons.index(focus_widget)
 
         if keyval == Gdk.KEY_Escape:
             self.grab_focus()
@@ -1394,80 +1442,170 @@ class MainWindow(Gtk.ApplicationWindow):
         widget.add_controller(controller)
 
     def _setup_messages_list_tab_behavior(self) -> None:
-        """Set up Tab key behavior for the messages listbox.
-
-        Handles Tab navigation with special support for inline buttons.
-        When a message has inline buttons, Tab focuses those buttons
-        before moving to the next widget.
-        """
+        """Set up message navigation and Tab behavior for the messages list."""
         controller = Gtk.EventControllerKey()
+        controller.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
 
         def on_key_pressed(ctrl, keyval, keycode, state):
             from gi.repository import Gdk
 
-            selected_row = self._messages_listbox.get_selected_row()
+            focus_widget = self.get_focus()
+            focused_row = self._get_focused_message_row(focus_widget)
 
-            # Check if selected row has inline buttons
-            if selected_row and isinstance(selected_row, MessageRow):
+            # Arrow navigation is deliberately handled only while the row
+            # itself has focus. Text labels and media/button controls retain
+            # their native cursor and control-key behavior.
+            if isinstance(focused_row, MessageRow) and focus_widget is focused_row:
+                if keyval == Gdk.KEY_Right:
+                    if focused_row.focus_first_media_action():
+                        return True
+                    self._announcer.announce("No media action in this message")
+                    return True
+
+                if keyval == Gdk.KEY_Left:
+                    move_focus = bool(state & Gdk.ModifierType.SHIFT_MASK)
+                    run_async(
+                        self._navigate_to_replied_message(focused_row, move_focus=move_focus)
+                    )
+                    return True
+
+            selected_row = self._messages_listbox.get_selected_row()
+            if isinstance(selected_row, MessageRow):
                 buttons_widget = selected_row._inline_buttons_widget
                 if buttons_widget and buttons_widget._buttons:
                     buttons = buttons_widget._buttons
+                    current_idx = buttons_widget.button_index_for_focus(focus_widget)
 
-                    # Get current focus
-                    focus_widget = self.get_focus()
-
-                    # Regular Tab
                     if keyval == Gdk.KEY_Tab:
-                        # If focus is not on a button, focus the first button
-                        if focus_widget not in buttons:
-                            buttons[0].grab_focus()
+                        if current_idx is None:
+                            buttons_widget.focus_button_at(0)
                             return True
-                        # If on a button but not the last, go to next button
-                        current_idx = buttons.index(focus_widget)
                         if current_idx < len(buttons) - 1:
-                            buttons[current_idx + 1].grab_focus()
+                            buttons_widget.focus_button_at(current_idx + 1)
                             return True
-                        # On last button, go to the compose box
                         next_widget = self._get_first_compose_focus_widget()
                         if next_widget:
                             next_widget.grab_focus()
                             return True
 
-                    # Shift+Tab
                     elif keyval == Gdk.KEY_ISO_Left_Tab:
-                        # If focus is on a button but not the first, go to previous button
-                        if focus_widget in buttons:
-                            current_idx = buttons.index(focus_widget)
+                        if current_idx is not None:
                             if current_idx > 0:
-                                buttons[current_idx - 1].grab_focus()
-                                return True
-                            # On first button, go back to listbox (select the row)
-                            self._messages_listbox.grab_focus()
+                                buttons_widget.focus_button_at(current_idx - 1)
+                            else:
+                                selected_row.grab_focus()
                             return True
-                        # If not on a button, move to the history button
                         if self._load_older_button.get_sensitive():
                             self._load_older_button.grab_focus()
                         else:
                             self._chat_listbox.grab_focus()
                         return True
 
-            # Default Tab behavior for rows without buttons
             if keyval == Gdk.KEY_ISO_Left_Tab:
                 if self._load_older_button.get_sensitive():
                     self._load_older_button.grab_focus()
                 else:
                     self._chat_listbox.grab_focus()
                 return True
-            elif keyval == Gdk.KEY_Tab:
+            if keyval == Gdk.KEY_Tab:
                 next_widget = self._get_first_compose_focus_widget()
                 if next_widget:
                     next_widget.grab_focus()
                     return True
-
             return False
 
         controller.connect("key-pressed", on_key_pressed)
         self._messages_listbox.add_controller(controller)
+
+    async def _navigate_to_replied_message(
+        self, row: MessageRow, move_focus: bool
+    ) -> None:
+        """Read the replied-to message or move focus to it."""
+        message = row.message
+        reply_id = getattr(row, "_reply_to_msg_id", None)
+        if reply_id is None:
+            self._announcer.announce("This message is not a reply")
+            return
+
+        session_token = self._chat_session_token
+        chat_id = self._current_dialog.id if self._current_dialog else None
+        reply_message = getattr(message, "reply_to_msg", None)
+
+        if reply_message is None:
+            try:
+                reply_message = await message.get_reply_message()
+            except Exception as error:
+                logger.warning("Could not load replied-to message %s: %s", reply_id, error)
+                reply_message = None
+
+        if (
+            self._chat_session_token != session_token
+            or self._current_dialog is None
+            or self._current_dialog.id != chat_id
+            or row.get_parent() is not self._messages_listbox
+        ):
+            return
+
+        if reply_message is None:
+            self._announcer.announce(
+                "The original message is unavailable; it may have been deleted"
+            )
+            return
+
+        if move_focus:
+            GLib.idle_add(
+                self._insert_and_focus_replied_message,
+                reply_message,
+                session_token,
+                chat_id,
+            )
+        else:
+            GLib.idle_add(self._announce_replied_message, reply_message)
+
+    def _announce_replied_message(self, message: Any) -> bool:
+        """Read the replied-to message without changing keyboard focus."""
+        sender = self._get_message_sender_name(message)
+        content = (getattr(message, "text", None) or "").strip()
+        if not content:
+            content = format_message_preview(message)
+        self._announcer.announce(f"Original message from {sender}: {content}")
+        return False
+
+    def _insert_and_focus_replied_message(
+        self, message: Any, session_token: int, chat_id: int
+    ) -> bool:
+        """Insert an unloaded replied-to message into the list and focus it."""
+        if (
+            self._chat_session_token != session_token
+            or self._current_dialog is None
+            or self._current_dialog.id != chat_id
+        ):
+            return False
+
+        message_id = getattr(message, "id", None)
+        if not message_id:
+            self._announcer.announce("The original message has no usable message ID")
+            return False
+
+        row = self._message_rows.get(message_id)
+        if row is None or row.get_parent() is not self._messages_listbox:
+            row = MessageRow(message, self._media_manager, self._client)
+            insert_index = 0
+            sibling = self._messages_listbox.get_first_child()
+            while sibling is not None:
+                sibling_message = getattr(sibling, "message", None)
+                sibling_id = getattr(sibling_message, "id", None)
+                if sibling_id is not None and sibling_id > message_id:
+                    break
+                insert_index += 1
+                sibling = sibling.get_next_sibling()
+            self._messages_listbox.insert(row, insert_index)
+            self._track_message_row(row, message)
+
+        self._focus_message_row(row)
+        sender = self._get_message_sender_name(message)
+        self._announcer.announce(f"Moved to original message from {sender}")
+        return False
 
     def _setup_load_older_button_tab_behavior(self) -> None:
         """Set up Tab behavior for the load-older button."""
