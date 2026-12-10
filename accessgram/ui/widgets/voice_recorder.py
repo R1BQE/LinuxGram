@@ -1,4 +1,4 @@
-"""Voice message recording widget for AccessGram.
+"""Voice message recording widget for LinuxGram.
 
 Provides an accessible voice recording interface with
 recording controls, duration display, and level indicator.
@@ -14,7 +14,7 @@ gi.require_version("Gtk", "4.0")
 
 from gi.repository import GLib, Gtk
 
-from accessgram.audio.recorder import RecorderState, get_recorder
+from linuxgram.audio.recorder import RecorderState, get_recorder
 
 logger = logging.getLogger(__name__)
 
