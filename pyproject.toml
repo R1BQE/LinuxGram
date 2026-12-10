@@ -42,7 +42,6 @@ dev = [
 
 [project.scripts]
 linuxgram = "linuxgram.__main__:main"
-linuxgram = "linuxgram.__main__:main"
 
 [build-system]
 requires = ["setuptools>=61.0", "wheel"]
