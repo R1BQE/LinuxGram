@@ -1,4 +1,4 @@
-"""Focus management utilities for AccessGram.
+"""Focus management utilities for LinuxGram.
 
 Provides utilities for managing keyboard focus in the UI
 to ensure a good screen reader experience.
