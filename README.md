@@ -87,7 +87,7 @@ The Debian package list is not intended for other distributions. Install the equ
 
 ## Telegram API credentials
 
-Official release packages may include the project's generated Telegram API configuration. A checkout cloned from GitHub does not contain those credentials and must be configured using the private `~/.config/linuxgram/credentials.json` file described above. Environment variables `TELEGRAM_API_ID` and `TELEGRAM_API_HASH` can also be used.
+Official release packages may include the project's generated Telegram API configuration. A checkout cloned from GitHub does not contain those credentials and must be configured using the private `~/.config/linuxgram/credentials.json` file described above.
 
 Credentials embedded in a distributed application package can be extracted from that package. Never commit API credentials or send them in public bug reports.
 
