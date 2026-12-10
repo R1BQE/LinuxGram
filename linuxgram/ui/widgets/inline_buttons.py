@@ -91,117 +91,22 @@ class InlineButtonWidget(Gtk.Box):
                 self.append(row_box)
 
     def _create_button(self, msg_button: Any) -> Gtk.Button | None:
-        """Create a GTK button for a Telegram inline button.
+        """Create an accessible GTK button backed by Telethon's button handler.
 
-        Args:
-            msg_button: The Telethon MessageButton object.
-
-        Returns:
-            A GTK Button configured for the button type, or None if unsupported.
+        Telethon's MessageButton.click() understands the concrete Telegram
+        button constructor, including newer KeyboardInlineButton wrappers.
+        Avoid guessing the action from a partial set of attributes here.
         """
         button = Gtk.Button()
-        button.set_focusable(True)  # Ensure button can receive focus
-
-        # Get button text
+        button.set_focusable(True)
         text = msg_button.text or "Button"
         button.set_label(text)
-
-        # Add CSS class for styling
         button.add_css_class("inline-button")
-
-        # Determine button type and configure accordingly
-        button_type = self._get_button_type(msg_button)
-
-        if button_type == "url":
-            # URL button - opens a link
-            url = msg_button.url
-            button.add_css_class("inline-button-url")
-
-            # Add link icon to indicate it opens externally
-            content_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=4)
-            content_box.set_halign(Gtk.Align.CENTER)
-
-            label = Gtk.Label(label=text)
-            content_box.append(label)
-
-            link_icon = Gtk.Image.new_from_icon_name("external-link-symbolic")
-            link_icon.set_pixel_size(12)
-            content_box.append(link_icon)
-
-            button.set_child(content_box)
-
-            button.update_property(
-                [Gtk.AccessibleProperty.LABEL],
-                [f"{text}, opens link"],
-            )
-            button.connect("clicked", self._on_url_clicked, url, text)
-
-        elif button_type == "callback":
-            # Callback button - sends data to bot
-            button.update_property(
-                [Gtk.AccessibleProperty.LABEL],
-                [f"{text}, button"],
-            )
-            button.connect("clicked", self._on_callback_clicked, msg_button, text)
-
-        elif button_type == "switch_inline":
-            # Switch inline button - starts inline query
-            query = msg_button.query or ""
-            button.add_css_class("inline-button-switch")
-            button.update_property(
-                [Gtk.AccessibleProperty.LABEL],
-                [f"{text}, inline query"],
-            )
-            button.connect("clicked", self._on_switch_inline_clicked, query, text)
-
-        elif button_type == "switch_inline_self":
-            # Switch inline in current chat
-            query = getattr(msg_button, "same_peer", False)
-            button.add_css_class("inline-button-switch")
-            button.update_property(
-                [Gtk.AccessibleProperty.LABEL],
-                [f"{text}, inline query in this chat"],
-            )
-            button.connect("clicked", self._on_switch_inline_self_clicked, msg_button, text)
-
-        elif button_type == "game":
-            # Game button
-            button.update_property(
-                [Gtk.AccessibleProperty.LABEL],
-                [f"{text}, play game"],
-            )
-            button.connect("clicked", self._on_game_clicked, msg_button, text)
-
-        elif button_type == "webview":
-            # Web view button
-            button.add_css_class("inline-button-url")
-            button.update_property(
-                [Gtk.AccessibleProperty.LABEL],
-                [f"{text}, opens web app"],
-            )
-            button.connect("clicked", self._on_webview_clicked, msg_button, text)
-
-        else:
-            # Keep unknown Telegram button types keyboard-focusable. Disabling
-            # them makes the entire bot keyboard partly unreachable to screen
-            # reader users. Until an action is implemented, announce the
-            # limitation when the user activates the button.
-            button.update_property(
-                [Gtk.AccessibleProperty.LABEL],
-                [f"{text}, unsupported button action"],
-            )
-            button.connect(
-                "clicked", self._on_unsupported_clicked, msg_button, text
-            )
-            raw_button = getattr(msg_button, "button", None)
-            logger.warning(
-                "Unsupported Telegram inline button: text=%r wrapper_type=%s "
-                "raw_type=%s",
-                text,
-                type(msg_button).__name__,
-                type(raw_button).__name__ if raw_button is not None else "None",
-            )
-
+        button.update_property(
+            [Gtk.AccessibleProperty.LABEL],
+            [f"{text}, Telegram button"],
+        )
+        button.connect("clicked", self._on_callback_clicked, msg_button, text)
         return button
 
     def _on_unsupported_clicked(
@@ -327,7 +232,7 @@ class InlineButtonWidget(Gtk.Box):
         Returns:
             The callback query result from Telegram.
         """
-        return await msg_button.click()
+        return await msg_button.click(open_url=True)
 
     def _on_callback_done(
         self,
