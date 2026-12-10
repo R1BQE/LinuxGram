@@ -26,10 +26,12 @@ classifiers = [
 dependencies = [
     "Telethon>=1.42.0",
     "PyGObject>=3.50.0",
-    "cryptg>=0.4",
 ]
 
 [project.optional-dependencies]
+speedups = [
+    "cryptg>=0.4",
+]
 dev = [
     "pytest>=7.0",
     "pytest-asyncio>=0.21",
@@ -39,6 +41,7 @@ dev = [
 ]
 
 [project.scripts]
+linuxgram = "accessgram.__main__:main"
 accessgram = "accessgram.__main__:main"
 
 [build-system]
