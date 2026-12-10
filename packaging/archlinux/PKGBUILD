@@ -1,10 +1,10 @@
-pkgname=accessgram-git
-_pkgname=accessgram
+pkgname=linuxgram-git
+_pkgname=linuxgram
 pkgver=r23.0f86022
 pkgrel=2
 pkgdesc='An accessible Telegram client for Linux'
 arch=('any')
-url='https://github.com/destructatron/AccessGram'
+url='https://github.com/R1BQE/LinuxGram'
 license=('MIT')
 depends=(
   'python'
@@ -37,7 +37,7 @@ sha256sums=(
 )
 
 pkgver() {
-  cd "${srcdir}/AccessGram"
+  cd "${srcdir}/LinuxGram"
   printf 'r%s.%s' "$(git rev-list --count HEAD)" "$(git rev-parse --short HEAD)"
 }
 
@@ -53,5 +53,5 @@ package() {
   install -Dm644 README.md "${pkgdir}/usr/share/doc/${pkgname}/README.md"
   install -Dm644 LICENSE "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE"
   install -Dm644 "${srcdir}/accessgram.desktop" \
-    "${pkgdir}/usr/share/applications/accessgram.desktop"
+    "${pkgdir}/usr/share/applications/linuxgram.desktop"
 }
