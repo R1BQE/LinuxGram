@@ -186,10 +186,12 @@ class MediaDownloadWidget(Gtk.Box):
             if total > 0:
                 fraction = current / total
                 self._progress_bar.set_fraction(fraction)
-                percent = int(fraction * 100)
+                # Gtk.AccessibleProperty.VALUE_NOW is a double-valued
+                # property. Report the same 0.0..1.0 fraction used by the
+                # progress bar instead of an integer percentage.
                 self._progress_bar.update_property(
                     [Gtk.AccessibleProperty.VALUE_NOW],
-                    [percent],
+                    [float(fraction)],
                 )
             return False
 
