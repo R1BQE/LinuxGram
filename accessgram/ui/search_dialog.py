@@ -1,4 +1,4 @@
-"""Search dialog for AccessGram.
+"""Search dialog for LinuxGram.
 
 Provides a dialog to search for users, groups, and channels
 to start new conversations.
@@ -14,8 +14,8 @@ gi.require_version("Gtk", "4.0")
 
 from gi.repository import Gio, GLib, Gtk
 
-from accessgram.core.client import AccessGramClient
-from accessgram.utils.async_bridge import create_task_with_callback
+from linuxgram.core.client import LinuxGramClient
+from linuxgram.utils.async_bridge import create_task_with_callback
 
 logger = logging.getLogger(__name__)
 
@@ -127,7 +127,7 @@ class SearchDialog(Gtk.Window):
     def __init__(
         self,
         parent: Gtk.Window,
-        client: AccessGramClient,
+        client: LinuxGramClient,
         on_select: Callable[[Any], None],
         on_view_profile: Callable[[Any], None] | None = None,
     ) -> None:
