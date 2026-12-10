@@ -1598,10 +1598,13 @@ class MainWindow(Gtk.ApplicationWindow):
             transient_for=self,
             modal=True,
             message_type=Gtk.MessageType.QUESTION,
-            buttons=Gtk.ButtonsType.YES_NO,
-            text="Delete this folder?",
+            buttons=Gtk.ButtonsType.NONE,
+            text="Удалить эту папку?",
         )
         dialog.format_secondary_text(title)
+        dialog.add_button("Нет", Gtk.ResponseType.NO)
+        dialog.add_button("Да", Gtk.ResponseType.YES)
+        dialog.set_default_response(Gtk.ResponseType.NO)
         dialog.connect("response", self._on_delete_folder_confirmation, folder_id, title)
         dialog.present()
 
