@@ -132,6 +132,19 @@ class LinuxGramClient:
             return []
         return await self._client.get_dialogs(limit=limit)
 
+    async def get_dialog_filters(self) -> list[Any]:
+        """Get the user's Telegram chat folders (dialog filters)."""
+        if not self._client:
+            return []
+        from telethon.tl.functions.messages import GetDialogFiltersRequest
+
+        try:
+            result = await self._client(GetDialogFiltersRequest())
+            return list(getattr(result, "filters", []) or [])
+        except Exception:
+            logger.exception("Failed to load Telegram dialog filters")
+            return []
+
     async def iter_dialogs(self, limit: int | None = None) -> AsyncIterator[Dialog]:
         """Iterate over all dialogs.
 
