@@ -1,4 +1,4 @@
-"""Voice message player widget for AccessGram.
+"""Voice message player widget for LinuxGram.
 
 Provides an accessible audio player for Telegram voice messages
 with play/pause controls and progress display.
@@ -14,10 +14,10 @@ gi.require_version("Gtk", "4.0")
 
 from gi.repository import GLib, Gtk
 
-from accessgram.audio.player import AudioPlayer, PlayerState, get_player
-from accessgram.core.media import MediaManager
-from accessgram.utils.async_bridge import create_task_with_callback
-from accessgram.utils.formatting import get_voice_message_duration
+from linuxgram.audio.player import AudioPlayer, PlayerState, get_player
+from linuxgram.core.media import MediaManager
+from linuxgram.utils.async_bridge import create_task_with_callback
+from linuxgram.utils.formatting import get_voice_message_duration
 
 logger = logging.getLogger(__name__)
 
