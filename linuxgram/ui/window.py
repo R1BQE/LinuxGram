@@ -2276,7 +2276,12 @@ class MainWindow(Gtk.ApplicationWindow):
             saved_dialog = next(
                 (
                     dialog for dialog in self._all_dialogs
-                    if getattr(dialog.entity, "is_self", False)
+                    if (
+                        getattr(getattr(dialog, "entity", None), "is_self", False)
+                        or getattr(getattr(dialog, "entity", None), "self", False)
+                        or (getattr(dialog, "name", "") or "").lower()
+                        in ("saved messages", "избранное")
+                    )
                 ),
                 None,
             )
