@@ -99,13 +99,17 @@ The current AppImage bundles LinuxGram and its Python Telegram client dependenci
 | `Alt+1` | Focus the conversations list |
 | `Alt+2` | Focus the latest message in the current chat |
 | `Alt+3` | Focus the first unread incoming message in the current chat |
-| `Ctrl+Shift+R` | Start/stop voice recording in the current chat |
+| `Alt+B` | Focus the inline bot keyboard on the focused message |
+| `Left Arrow` | Read the original message when the focused message is a reply |
+| `Shift+Left Arrow` | Move focus to the original message when the focused message is a reply |
+| `Right Arrow` | Focus the first media action (download/play) on the focused message |
 | `Page Up` | Load older messages in the current chat |
 | `Escape` | Go back / cancel active voice recording |
 | `Enter` | Send message / activate |
 | `Shift+Enter` | Insert a new line in the message composer |
 | `Tab` | Navigate between areas |
-| `Arrow Keys` | Navigate within lists |
+| `Arrow Keys` | Navigate within lists and move between focused inline bot buttons |
+| `Escape` (on a bot button) | Return focus to its message |
 
 ## Accessibility and Preferences Notes
 
