@@ -15,6 +15,14 @@ jobs:
       - name: Check out source
         uses: actions/checkout@v4
 
+      - name: Verify release commit belongs to main
+        run: |
+          git fetch --no-tags origin main:refs/remotes/origin/main
+          git merge-base --is-ancestor "$GITHUB_SHA" refs/remotes/origin/main || {
+            echo "Refusing to release a commit that is not on main"
+            exit 1
+          }
+
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
