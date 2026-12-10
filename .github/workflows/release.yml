@@ -1,0 +1,153 @@
+name: Build Linux packages
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  packages:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install packaging tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ruby-full rpm
+          sudo gem install --no-document fpm
+          python -m pip install --upgrade pip
+
+      - name: Generate release-only Telegram API configuration
+        env:
+          TELEGRAM_API_ID: ${{ secrets.TELEGRAM_API_ID }}
+          TELEGRAM_API_HASH: ${{ secrets.TELEGRAM_API_HASH }}
+        run: |
+          python - <<'PY'
+          import os
+          from pathlib import Path
+
+          api_id = os.environ.get("TELEGRAM_API_ID", "").strip()
+          api_hash = os.environ.get("TELEGRAM_API_HASH", "").strip()
+          if not api_id or not api_hash:
+              raise SystemExit("Required Telegram API secrets are not configured")
+          try:
+              api_id = int(api_id)
+          except ValueError as error:
+              raise SystemExit("TELEGRAM_API_ID must be numeric") from error
+
+          target = Path("accessgram/_build_config.py")
+          target.write_text(
+              f"API_ID = {api_id}\nAPI_HASH = {api_hash!r}\n",
+              encoding="utf-8",
+          )
+          PY
+
+      - name: Stage application and Python dependencies
+        run: |
+          mkdir -p package-root/opt/linuxgram/app
+          mkdir -p package-root/opt/linuxgram/vendor
+          mkdir -p package-root/usr/bin
+          mkdir -p package-root/usr/share/applications
+          mkdir -p package-root/usr/share/icons/hicolor/scalable/apps
+
+          cp -a accessgram package-root/opt/linuxgram/app/
+          python -m pip install --no-compile --no-warn-script-location \
+            --target package-root/opt/linuxgram/vendor "Telethon>=1.42.0"
+
+          cat > package-root/usr/bin/linuxgram <<'SH'
+          #!/bin/sh
+          export PYTHONPATH="/opt/linuxgram/app:/opt/linuxgram/vendor${PYTHONPATH:+:$PYTHONPATH}"
+          exec python3 -m accessgram "$@"
+          SH
+          chmod 755 package-root/usr/bin/linuxgram
+
+          cat > package-root/usr/share/applications/linuxgram.desktop <<'DESKTOP'
+          [Desktop Entry]
+          Type=Application
+          Name=LinuxGram
+          Comment=Accessible Telegram client for Linux
+          Exec=linuxgram
+          Icon=linuxgram
+          Terminal=false
+          Categories=Network;InstantMessaging;
+          DESKTOP
+
+          cat > package-root/usr/share/icons/hicolor/scalable/apps/linuxgram.svg <<'SVG'
+          <svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+            <rect x="4" y="4" width="120" height="120" rx="28" fill="#229ED9"/>
+            <path d="M27 61 98 32 83 99 61 78 49 91 48 69Z" fill="#fff"/>
+            <path d="m48 69 37-24-24 33" fill="#c8e8f7"/>
+          </svg>
+          SVG
+
+      - name: Build Debian package
+        env:
+          VERSION: ${{ github.ref_name }}
+        run: |
+          VERSION="${VERSION#v}"
+          mkdir -p dist
+          fpm -s dir -t deb -C package-root \
+            -n linuxgram -v "$VERSION" --architecture all \
+            --license MIT --url https://github.com/R1BQE/LinuxGram \
+            --description "Accessible Telegram client for Linux" \
+            --depends python3 --depends python3-gi --depends gir1.2-gtk-4.0 \
+            --depends gstreamer1.0-plugins-base \
+            --depends gstreamer1.0-plugins-good \
+            --depends gstreamer1.0-plugins-bad \
+            --package "dist/linuxgram_${VERSION}_all.deb" .
+
+      - name: Build Fedora and RPM-family package
+        env:
+          VERSION: ${{ github.ref_name }}
+        run: |
+          VERSION="${VERSION#v}"
+          fpm -s dir -t rpm -C package-root \
+            -n linuxgram -v "$VERSION" --architecture noarch \
+            --license MIT --url https://github.com/R1BQE/LinuxGram \
+            --description "Accessible Telegram client for Linux" \
+            --depends python3 --depends python3-gobject --depends gtk4 \
+            --depends gstreamer1-plugins-base \
+            --depends gstreamer1-plugins-good \
+            --depends gstreamer1-plugins-bad-free \
+            --package "dist/linuxgram-${VERSION}-1.noarch.rpm" .
+
+      - name: Assemble AppImage
+        run: |
+          mkdir -p LinuxGram.AppDir
+          cp -a package-root/. LinuxGram.AppDir/
+          cp package-root/usr/share/applications/linuxgram.desktop LinuxGram.AppDir/linuxgram.desktop
+          cp package-root/usr/share/icons/hicolor/scalable/apps/linuxgram.svg LinuxGram.AppDir/linuxgram.svg
+
+          cat > LinuxGram.AppDir/AppRun <<'SH'
+          #!/bin/sh
+          HERE="$(dirname "$(readlink -f "$0")")"
+          export PYTHONPATH="$HERE/opt/linuxgram/app:$HERE/opt/linuxgram/vendor${PYTHONPATH:+:$PYTHONPATH}"
+          exec python3 -m accessgram "$@"
+          SH
+          chmod 755 LinuxGram.AppDir/AppRun
+
+          wget -q \
+            https://github.com/AppImage/AppImageKit/releases/download/continuous/appimagetool-x86_64.AppImage \
+            -O appimagetool
+          chmod +x appimagetool
+          VERSION="${GITHUB_REF_NAME#v}"
+          ARCH=x86_64 APPIMAGE_EXTRACT_AND_RUN=1 ./appimagetool \
+            LinuxGram.AppDir "dist/LinuxGram-${VERSION}-x86_64.AppImage"
+
+      - name: Publish release assets
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/*.deb
+            dist/*.rpm
+            dist/*.AppImage
