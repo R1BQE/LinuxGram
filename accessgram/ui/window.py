@@ -1,4 +1,4 @@
-"""Main application window for AccessGram.
+"""Main application window for LinuxGram.
 
 This module contains the main window with the chat list sidebar
 and message view area.
@@ -22,7 +22,7 @@ from telethon.tl import types as tl_types
 
 from accessgram.accessibility.announcer import ScreenReaderAnnouncer
 from accessgram.audio.sound_effects import SoundEvent, get_sound_effects
-from accessgram.core.client import AccessGramClient
+from accessgram.core.client import LinuxGramClient
 from accessgram.core.media import MediaManager
 from accessgram.ui.profile_dialog import ProfileDialog
 from accessgram.ui.search_dialog import SearchDialog
@@ -42,7 +42,7 @@ class ChatRow(Gtk.ListBoxRow):
     """A row in the chat list representing a dialog."""
 
     def __init__(
-        self, dialog: Any, muted: bool = False, client: AccessGramClient | None = None
+        self, dialog: Any, muted: bool = False, client: LinuxGramClient | None = None
     ) -> None:
         """Initialize a chat row.
 
@@ -297,7 +297,7 @@ class MessageRow(Gtk.ListBoxRow):
         Args:
             message: The Telethon Message object.
             media_manager: Optional MediaManager for downloading media.
-            client: Optional AccessGramClient for inline button interactions.
+            client: Optional LinuxGramClient for inline button interactions.
         """
         super().__init__()
         self.message = message
@@ -729,7 +729,7 @@ class MainWindow(Gtk.ApplicationWindow):
     def __init__(
         self,
         application: Gtk.Application,
-        client: AccessGramClient,
+        client: LinuxGramClient,
         config: Config,
         user_name: str,
     ) -> None:
@@ -743,7 +743,7 @@ class MainWindow(Gtk.ApplicationWindow):
         """
         super().__init__(
             application=application,
-            title=f"AccessGram - {user_name}",
+            title=f"LinuxGram - {user_name}",
             default_width=900,
             default_height=600,
         )
@@ -795,7 +795,7 @@ class MainWindow(Gtk.ApplicationWindow):
         # Set up accessibility
         self.update_property(
             [Gtk.AccessibleProperty.LABEL],
-            [f"AccessGram main window, logged in as {user_name}"],
+            [f"LinuxGram main window, logged in as {user_name}"],
         )
 
     def _build_ui(self) -> None:
