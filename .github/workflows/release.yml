@@ -101,6 +101,7 @@ jobs:
             --license MIT --url https://github.com/R1BQE/LinuxGram \
             --description "Accessible Telegram client for Linux" \
             --depends python3 --depends python3-gi --depends gir1.2-gtk-4.0 \
+            --depends gir1.2-gstreamer-1.0 \
             --depends gstreamer1.0-plugins-base \
             --depends gstreamer1.0-plugins-good \
             --depends gstreamer1.0-plugins-bad \
@@ -115,7 +116,7 @@ jobs:
             -n linuxgram -v "$VERSION" --architecture noarch \
             --license MIT --url https://github.com/R1BQE/LinuxGram \
             --description "Accessible Telegram client for Linux" \
-            --depends python3 --depends python3-gobject --depends gtk4 \
+            --depends python3 --depends python3-gobject --depends gtk4 --depends gstreamer1 \
             --depends gstreamer1-plugins-base \
             --depends gstreamer1-plugins-good \
             --depends gstreamer1-plugins-bad-free \
