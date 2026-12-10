@@ -1,4 +1,4 @@
-"""Profile dialog for AccessGram.
+"""Profile dialog for LinuxGram.
 
 Displays user profile information including bio, phone number,
 and provides actions like messaging the user.
@@ -14,8 +14,8 @@ gi.require_version("Gtk", "4.0")
 
 from gi.repository import Gtk
 
-from accessgram.core.client import AccessGramClient
-from accessgram.utils.async_bridge import create_task_with_callback
+from linuxgram.core.client import LinuxGramClient
+from linuxgram.utils.async_bridge import create_task_with_callback
 
 logger = logging.getLogger(__name__)
 
@@ -26,7 +26,7 @@ class ProfileDialog(Gtk.Window):
     def __init__(
         self,
         parent: Gtk.Window,
-        client: AccessGramClient,
+        client: LinuxGramClient,
         user: Any,
         on_message: Callable[[Any], None] | None = None,
     ) -> None:
