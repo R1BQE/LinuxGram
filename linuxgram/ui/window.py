@@ -2154,13 +2154,28 @@ class MainWindow(Gtk.ApplicationWindow):
 
         self._update_folder_counts()
 
+    @staticmethod
+    def _is_dialog_archived(dialog: Any) -> bool:
+        """Return whether a Telethon dialog belongs to the archive."""
+        archived = getattr(dialog, "archived", None)
+        if archived is not None:
+            return bool(archived)
+
+        # Fall back to the folder ID exposed by the custom Dialog object,
+        # then to the original Telegram Dialog object.
+        folder_id = getattr(dialog, "folder_id", None)
+        if folder_id is None:
+            raw_dialog = getattr(dialog, "dialog", None)
+            folder_id = getattr(raw_dialog, "folder_id", None)
+        return folder_id == 1
+
     def _dialog_matches_folder(self, dialog: Any, folder_id: int, folder: Any) -> bool:
         """Apply Telegram dialog-filter rules to a loaded dialog."""
-        dialog_folder_id = getattr(getattr(dialog, "dialog", None), "folder_id", 0) or 0
+        is_archived = self._is_dialog_archived(dialog)
         if folder_id == 0:
-            return dialog_folder_id != 1
+            return not is_archived
         if folder_id == 1:
-            return dialog_folder_id == 1
+            return is_archived
         if folder is None:
             return False
 
@@ -2191,7 +2206,7 @@ class MainWindow(Gtk.ApplicationWindow):
 
         if peer_id in excluded:
             return False
-        if getattr(folder, "exclude_archived", False) and dialog_folder_id == 1:
+        if getattr(folder, "exclude_archived", False) and is_archived:
             return False
         if getattr(folder, "exclude_muted", False) and dialog.id in self._muted_chats:
             return False
