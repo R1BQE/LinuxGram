@@ -1,4 +1,4 @@
-# AccessGram
+# LinuxGram
 
 An accessible Telegram client for Linux, designed to work well with screen readers like Orca.
 
@@ -54,9 +54,38 @@ pip install -e .
 
 ## Setup
 
-1. Get API credentials from https://my.telegram.org
-2. Run `python -m accessgram`
-3. Enter your API credentials on first run
+Official release packages include the LinuxGram Telegram API configuration. Users do not need to register an application or enter API credentials.
+
+Run the application:
+
+```bash
+linuxgram
+```
+
+### Developer setup
+
+Forks and local source builds must use their own Telegram API credentials. Credentials are read in this order:
+
+1. `TELEGRAM_API_ID` and `TELEGRAM_API_HASH` environment variables.
+2. A private file at `~/.config/accessgram/credentials.json`.
+3. A generated `accessgram/_build_config.py` file used only during official release packaging.
+
+Example private credentials file:
+
+```json
+{
+  "api_id": 123456,
+  "api_hash": "your_api_hash"
+}
+```
+
+Restrict the file permissions:
+
+```bash
+chmod 600 ~/.config/accessgram/credentials.json
+```
+
+Never commit credentials or add them to a public issue. The generated release configuration is excluded from Git. Note that credentials embedded in a distributed application package can be extracted from that package; GitHub Secrets only prevent them from being published in the source repository.
 
 ## Keyboard Shortcuts
 
