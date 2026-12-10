@@ -70,7 +70,7 @@ EOF
 chmod 600 "$HOME/.config/linuxgram/credentials.json"
 ```
 
-Replace `123456` and `PUT_YOUR_API_HASH_HERE` with your own values. Keep this file private. Do not commit it to Git or publish it in an issue.
+Replace `123456` and `PUT_YOUR_API_HASH_HERE` with your own values. Keep this file secret. Do not commit it to Git or publish it in an issue.
 
 **5. Run LinuxGram:**
 
