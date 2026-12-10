@@ -125,7 +125,7 @@ class LinuxGramApplication(Gtk.Application):
             program_name="LinuxGram",
             version="0.1.0",
             comments="An accessible Telegram client for Linux",
-            website="https://github.com/destructatron/LinuxGram",
+            website="https://github.com/R1BQE/LinuxGram",
             license_type=Gtk.License.MIT_X11,
             authors=["LinuxGram Contributors"],
         )
