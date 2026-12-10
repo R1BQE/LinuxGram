@@ -761,6 +761,8 @@ class MainWindow(Gtk.ApplicationWindow):
         self._current_dialog = None
         self._dialogs: list[Any] = []
         self._all_dialogs: list[Any] = []
+        # Archive membership survives partial dialog objects produced by live updates.
+        self._archived_dialog_ids: set[int] = set()
         self._folder_filters: list[Any] = []
         self._selected_folder_id: int = 0
         self._folder_rows: dict[int, Gtk.ListBoxRow] = {}
@@ -2260,7 +2262,15 @@ class MainWindow(Gtk.ApplicationWindow):
 
         logger.info("Loading dialogs...")
         self._all_dialogs = await self._client.get_dialogs(limit=None)
+        self._archived_dialog_ids = {
+            int(dialog.id) for dialog in self._all_dialogs
+            if self._is_dialog_archived(dialog)
+        }
         self._folder_filters = await self._client.get_dialog_filters()
+        logger.info(
+            "Loaded %d archived dialogs out of %d",
+            len(self._archived_dialog_ids), len(self._all_dialogs),
+        )
         self._muted_chats.clear()
 
         current_time = time.time()
@@ -2330,21 +2340,28 @@ class MainWindow(Gtk.ApplicationWindow):
         self._update_folder_counts()
 
     @staticmethod
-    def _is_dialog_archived(dialog: Any) -> bool:
-        """Return whether a Telethon dialog belongs to the archive."""
-        archived = getattr(dialog, "archived", None)
-        if archived is not None:
-            return bool(archived)
-
-        # Fall back to the folder ID exposed by the custom Dialog object,
-        # then to the original Telegram Dialog object.
+    def _dialog_folder_id(dialog: Any) -> int | None:
+        """Return the explicit Telegram folder ID when it is available."""
         raw_dialog = getattr(dialog, "dialog", None)
         folder_id = getattr(raw_dialog, "folder_id", None)
         if folder_id is None:
             folder_id = getattr(dialog, "folder_id", None)
+        return int(folder_id) if folder_id is not None else None
+
+    def _is_dialog_archived(self, dialog: Any) -> bool:
+        """Return archive membership, including cached membership for partial updates."""
+        folder_id = self._dialog_folder_id(dialog)
         if folder_id is not None:
-            return int(folder_id) == 1
-        return bool(getattr(dialog, "archived", False))
+            return folder_id == 1
+
+        # Telethon's convenience property is useful when the underlying TL
+        # Dialog does not expose folder_id, but it may be absent on update stubs.
+        archived = getattr(dialog, "archived", None)
+        if archived:
+            return True
+
+        dialog_id = getattr(dialog, "id", None)
+        return dialog_id is not None and int(dialog_id) in self._archived_dialog_ids
 
     def _dialog_matches_folder(self, dialog: Any, folder_id: int, folder: Any) -> bool:
         """Apply Telegram dialog-filter rules to a loaded dialog."""
@@ -2628,6 +2645,17 @@ class MainWindow(Gtk.ApplicationWindow):
         dialog_id = getattr(dialog, "id", None)
         if dialog_id is None:
             return
+
+        # Preserve folder membership when an update supplies a lightweight
+        # dialog object without the original TL Dialog/folder_id fields.
+        incoming_folder_id = self._dialog_folder_id(dialog)
+        if incoming_folder_id is not None:
+            if incoming_folder_id == 1:
+                self._archived_dialog_ids.add(int(dialog_id))
+            else:
+                self._archived_dialog_ids.discard(int(dialog_id))
+        elif getattr(dialog, "archived", False):
+            self._archived_dialog_ids.add(int(dialog_id))
 
         for index, existing in enumerate(self._all_dialogs):
             if existing.id == dialog_id:
