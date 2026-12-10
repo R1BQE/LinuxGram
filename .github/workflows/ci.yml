@@ -27,7 +27,7 @@ jobs:
           python -m pip install build pytest
 
       - name: Compile Python sources
-        run: python -m compileall -q accessgram tests
+        run: python -m compileall -q linuxgram tests
 
       - name: Run configuration tests
         run: python -m pytest -q
