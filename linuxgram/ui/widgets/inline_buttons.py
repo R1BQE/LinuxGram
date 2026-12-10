@@ -405,6 +405,25 @@ class InlineButtonWidget(Gtk.Box):
         try:
             # STREET accuracy is sufficient for sharing a useful location
             # without requesting the most precise available position.
+            # GeoClue requires the desktop file ID for authorization.
+            connection.call_sync(
+                bus_name,
+                client_path,
+                properties_iface,
+                "Set",
+                GLib.Variant(
+                    "(ssv)",
+                    (
+                        client_iface,
+                        "DesktopId",
+                        GLib.Variant("s", "linuxgram.desktop"),
+                    ),
+                ),
+                None,
+                Gio.DBusCallFlags.NONE,
+                10000,
+                None,
+            )
             connection.call_sync(
                 bus_name,
                 client_path,
