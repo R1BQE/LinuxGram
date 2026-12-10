@@ -1,7 +1,7 @@
 import json
 from pathlib import Path
 
-from accessgram.utils.config import Config
+from linuxgram.utils.config import Config
 
 
 def test_credentials_are_loaded_from_environment(monkeypatch, tmp_path):
