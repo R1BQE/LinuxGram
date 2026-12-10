@@ -1,5 +1,5 @@
 [project]
-name = "accessgram"
+name = "linuxgram"
 version = "0.1.0"
 description = "An accessible Telegram client for Linux"
 readme = "README.md"
