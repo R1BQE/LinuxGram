@@ -46,7 +46,7 @@ sudo dnf install python3-gobject gtk4 gstreamer1-plugins-base \
 sudo pacman -S python-gobject gtk4 gst-plugins-base gst-plugins-good gst-plugins-bad
 ```
 
-### Install AccessGram
+### Install LinuxGram
 
 ```bash
 pip install -e .
@@ -64,11 +64,11 @@ linuxgram
 
 ### Developer setup
 
-Forks and local source builds must use their own Telegram API credentials. Credentials are read in this order:
+Forks and local source builds must use their own Telegram API credentials. Install the project with `pip install -e .` and run it with `linuxgram`. Credentials are read in this order:
 
 1. `TELEGRAM_API_ID` and `TELEGRAM_API_HASH` environment variables.
-2. A private file at `~/.config/accessgram/credentials.json`.
-3. A generated `accessgram/_build_config.py` file used only during official release packaging.
+2. A generated `accessgram/_build_config.py` file in official release packages.
+3. A private file at `~/.config/accessgram/credentials.json`.
 
 Example private credentials file:
 
