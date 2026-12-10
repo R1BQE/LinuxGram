@@ -1,4 +1,4 @@
-"""Configuration management for AccessGram.
+"""Configuration management for LinuxGram.
 
 Handles user configuration, API credentials, and session paths
 following XDG Base Directory specification.
@@ -25,7 +25,7 @@ def _load_api_credentials() -> tuple[int, str]:
             logger.warning("TELEGRAM_API_ID must be an integer")
 
     try:
-        from accessgram._build_config import API_ID, API_HASH
+        from linuxgram._build_config import API_ID, API_HASH
         if API_ID and API_HASH:
             return int(API_ID), str(API_HASH)
     except (ImportError, AttributeError, TypeError, ValueError):
@@ -48,14 +48,14 @@ def _load_api_credentials() -> tuple[int, str]:
 
 
 # Application name for XDG directories
-APP_NAME = "accessgram"
+APP_NAME = "linuxgram"
 
 
 def get_data_dir() -> Path:
-    """Get XDG data directory for AccessGram.
+    """Get XDG data directory for LinuxGram.
 
     Returns:
-        Path to ~/.local/share/accessgram/
+        Path to ~/.local/share/linuxgram/
     """
     xdg_data_home = os.environ.get("XDG_DATA_HOME", "")
     if xdg_data_home:
@@ -69,10 +69,10 @@ def get_data_dir() -> Path:
 
 
 def get_config_dir() -> Path:
-    """Get XDG config directory for AccessGram.
+    """Get XDG config directory for LinuxGram.
 
     Returns:
-        Path to ~/.config/accessgram/
+        Path to ~/.config/linuxgram/
     """
     xdg_config_home = os.environ.get("XDG_CONFIG_HOME", "")
     if xdg_config_home:
@@ -86,10 +86,10 @@ def get_config_dir() -> Path:
 
 
 def get_cache_dir() -> Path:
-    """Get XDG cache directory for AccessGram.
+    """Get XDG cache directory for LinuxGram.
 
     Returns:
-        Path to ~/.cache/accessgram/
+        Path to ~/.cache/linuxgram/
     """
     xdg_cache_home = os.environ.get("XDG_CACHE_HOME", "")
     if xdg_cache_home:
