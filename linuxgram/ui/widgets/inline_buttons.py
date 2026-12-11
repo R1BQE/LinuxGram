@@ -440,7 +440,12 @@ class InlineButtonWidget(Gtk.Box):
                 10000,
                 None,
             )
-            return result.unpack()[0]
+            value = result.unpack()[0]
+            # PyGObject may already unwrap the variant payload to a Python
+            # scalar (str/float/int). Unwrap only if a GLib.Variant remains.
+            while isinstance(value, GLib.Variant):
+                value = value.unpack()
+            return value
 
         manager = make_proxy(manager_path, manager_iface)
         result = manager.call_sync(
@@ -498,7 +503,7 @@ class InlineButtonWidget(Gtk.Box):
                 location_variant = get_property(
                     client, client_iface, "Location"
                 )
-                location_path = location_variant.unpack()
+                location_path = location_variant
                 if location_path != "/":
                     break
                 import time
