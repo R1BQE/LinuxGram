@@ -559,6 +559,7 @@ class InlineButtonWidget(Gtk.Box):
         button.set_child(loading_box)
         self._announce(f"Выполняется действие: {text}")
 
+        self._last_failed_msg_button = msg_button
         create_task_with_callback(
             self._click_button(msg_button, **click_kwargs),
             lambda result: self._on_callback_done(button, text, result, original_child),
@@ -644,6 +645,23 @@ class InlineButtonWidget(Gtk.Box):
             button.set_child(original_child)
         else:
             button.set_label(text)
+
+        # Defensive fallback: Telethon itself is authoritative about the
+        # button constructor. If it identifies a geo button but the earlier
+        # wrapper inspection did not, its click() raises before sending
+        # anything. Recover here by obtaining coordinates and asking the user
+        # for consent, then retry with share_geo.
+        if (
+            isinstance(error, ValueError)
+            and "cannot click on geo buttons unless share_geo=" in str(error)
+        ):
+            logger.warning(
+                "Telethon identified %r as a location button; "
+                "starting the GeoClue consent flow",
+                text,
+            )
+            self._request_location(button, self._last_failed_msg_button, text)
+            return
 
         logger.exception("Button callback error: %s", error)
         self._announce(f"Failed to press {text}")
