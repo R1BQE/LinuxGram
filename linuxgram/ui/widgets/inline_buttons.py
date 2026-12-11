@@ -523,21 +523,21 @@ class InlineButtonWidget(Gtk.Box):
                     location_proxy,
                     "org.freedesktop.GeoClue2.Location",
                     "Latitude",
-                ).unpack()
+                )
             )
             longitude = float(
                 get_property(
                     location_proxy,
                     "org.freedesktop.GeoClue2.Location",
                     "Longitude",
-                ).unpack()
+                )
             )
             accuracy = float(
                 get_property(
                     location_proxy,
                     "org.freedesktop.GeoClue2.Location",
                     "Accuracy",
-                ).unpack()
+                )
             )
             if not (-90 <= latitude <= 90 and -180 <= longitude <= 180):
                 raise RuntimeError("GeoClue returned invalid coordinates")
