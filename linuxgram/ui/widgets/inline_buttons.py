@@ -190,29 +190,58 @@ class InlineButtonWidget(Gtk.Box):
             self._announce(f"Failed to open link: {text}")
 
     @staticmethod
-    def _unwrap_telegram_button(msg_button: Any) -> Any:
-        """Return the underlying TL button across Telethon wrapper layers."""
-        raw = getattr(msg_button, "button", None)
+    def _telegram_button_chain(msg_button: Any) -> list[Any]:
+        """Collect button wrappers and their nested TL constructors."""
+        chain: list[Any] = []
+        current = msg_button
         seen: set[int] = set()
-        while raw is not None and id(raw) not in seen:
-            seen.add(id(raw))
-            nested = getattr(raw, "button", None)
-            if nested is None or nested is raw:
-                break
-            raw = nested
-        return raw
+        while current is not None and id(current) not in seen:
+            seen.add(id(current))
+            chain.append(current)
+            current = getattr(current, "button", None)
+        return chain
+
+    @classmethod
+    def _unwrap_telegram_button(cls, msg_button: Any) -> Any:
+        """Return the deepest TL button while retaining wrapper inspection."""
+        return cls._telegram_button_chain(msg_button)[-1]
 
     def _on_callback_clicked(
         self, button: Gtk.Button, msg_button: Any, text: str
     ) -> None:
         """Handle a Telegram button, asking before sharing private data."""
-        raw = self._unwrap_telegram_button(msg_button)
+        button_chain = self._telegram_button_chain(msg_button)
+        raw = button_chain[-1]
+        chain_types = [type(item).__name__ for item in button_chain]
         raw_type = type(raw).__name__ if raw is not None else "unknown"
         logger.debug(
-            "Activated Telegram button %r: constructor=%s",
+            "Activated Telegram button %r: wrapper chain=%s",
             text,
-            raw_type,
+            " -> ".join(chain_types),
         )
+
+        # Some Telethon/custom-button wrappers expose the actionable TL
+        # constructor on an outer object. Inspect every layer, not only the
+        # deepest .button value, before falling back to MessageButton.click().
+        button_types = set(chain_types)
+        if "KeyboardButtonUrl" in button_types:
+            raw = next(
+                item for item in button_chain
+                if type(item).__name__ == "KeyboardButtonUrl"
+            )
+            raw_type = "KeyboardButtonUrl"
+        elif "KeyboardButtonRequestPhone" in button_types:
+            raw = next(
+                item for item in button_chain
+                if type(item).__name__ == "KeyboardButtonRequestPhone"
+            )
+            raw_type = "KeyboardButtonRequestPhone"
+        elif "KeyboardButtonRequestGeoLocation" in button_types:
+            raw = next(
+                item for item in button_chain
+                if type(item).__name__ == "KeyboardButtonRequestGeoLocation"
+            )
+            raw_type = "KeyboardButtonRequestGeoLocation"
 
         if raw_type == "KeyboardButtonUrl":
             url = getattr(raw, "url", None) or getattr(msg_button, "url", None)
