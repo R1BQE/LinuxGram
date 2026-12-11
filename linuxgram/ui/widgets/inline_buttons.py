@@ -559,11 +559,12 @@ class InlineButtonWidget(Gtk.Box):
         button.set_child(loading_box)
         self._announce(f"Выполняется действие: {text}")
 
-        self._last_failed_msg_button = msg_button
         create_task_with_callback(
             self._click_button(msg_button, **click_kwargs),
             lambda result: self._on_callback_done(button, text, result, original_child),
-            lambda error: self._on_callback_error(button, text, error, original_child),
+            lambda error: self._on_callback_error(
+                button, msg_button, text, error, original_child
+            ),
         )
 
     async def _click_button(self, msg_button: Any, **click_kwargs: Any) -> Any:
@@ -627,6 +628,7 @@ class InlineButtonWidget(Gtk.Box):
     def _on_callback_error(
         self,
         button: Gtk.Button,
+        msg_button: Any,
         text: str,
         error: Exception,
         original_child: Gtk.Widget | None,
@@ -660,7 +662,7 @@ class InlineButtonWidget(Gtk.Box):
                 "starting the GeoClue consent flow",
                 text,
             )
-            self._request_location(button, self._last_failed_msg_button, text)
+            self._request_location(button, msg_button, text)
             return
 
         logger.exception("Button callback error: %s", error)
