@@ -452,41 +452,167 @@ class MessageRow(Gtk.ListBoxRow):
         """Return whether this message contains an actual attached document."""
         return isinstance(getattr(self.message, "media", None), tl_types.MessageMediaDocument)
 
-    def _linkify_text(self, text: str) -> str:
-        """Convert plain URLs in message text to GTK label links."""
-        parts: list[str] = []
-        last_end = 0
+    @staticmethod
+    def _utf16_offset_to_index(text: str, offset: int) -> int:
+        """Convert Telegram's UTF-16 entity offset to a Python string index."""
+        units = 0
+        for index, character in enumerate(text):
+            if units >= offset:
+                return index
+            units += 2 if ord(character) > 0xFFFF else 1
+        return len(text)
 
-        for match in URL_PATTERN.finditer(text):
-            start, end = match.span()
-            url = match.group(0)
-            parts.append(GLib.markup_escape_text(text[last_end:start]))
-            escaped_url = GLib.markup_escape_text(url)
-            parts.append(f'<a href="{escaped_url}">{escaped_url}</a>')
-            last_end = end
+    def _copy_message_text(self, value: str, description: str) -> None:
+        """Copy an entity's exact text to the system clipboard."""
+        display = Gdk.Display.get_default()
+        if display is None:
+            self._announce("Не удалось получить системный буфер обмена.")
+            return
+        display.get_clipboard().set(value)
+        self._announce(f"{description} скопировано в буфер обмена: {value}")
 
-        parts.append(GLib.markup_escape_text(text[last_end:]))
-        return "".join(parts)
+    def _confirm_and_open_url(self, url: str) -> None:
+        """Ask for confirmation before opening a URL from a message."""
+        root = self.get_root()
+        parent = root if isinstance(root, Gtk.Window) else None
+        dialog = Gtk.MessageDialog(
+            transient_for=parent,
+            modal=True,
+            message_type=Gtk.MessageType.WARNING,
+            buttons=Gtk.ButtonsType.OK_CANCEL,
+            text="Открыть ссылку?",
+        )
+        dialog.set_secondary_text(
+            f"Ссылка из сообщения:\n{url}\n\nОткрывать её только если вы доверяете источнику."
+        )
 
-    def _on_label_activate_link(self, label: Gtk.Label, uri: str) -> bool:
-        """Open an activated link from message text."""
-        try:
-            Gio.AppInfo.launch_default_for_uri(uri, None)
-            return True
-        except Exception as error:
-            logger.exception("Failed to open URI %s: %s", uri, error)
-            return False
+        def on_response(current_dialog: Gtk.MessageDialog, response: int) -> None:
+            current_dialog.destroy()
+            if response != Gtk.ResponseType.OK:
+                self._announce("Открытие ссылки отменено.")
+                return
+            try:
+                Gio.AppInfo.launch_default_for_uri(url, None)
+                self._announce(f"Открыта ссылка: {url}")
+            except Exception as error:
+                logger.exception("Failed to open URI %s: %s", url, error)
+                self._announce("Не удалось открыть ссылку.")
 
-    def _build_text_label(self, text: str) -> Gtk.Label:
-        """Build a wrapped selectable text label."""
-        label = Gtk.Label()
-        label.set_markup(self._linkify_text(text))
-        label.connect("activate-link", self._on_label_activate_link)
-        label.set_xalign(0)
-        label.set_wrap(True)
-        label.set_wrap_mode(True)
-        label.set_selectable(True)
-        return label
+        dialog.connect("response", on_response)
+        dialog.present()
+
+    def _activate_message_entity(self, action: str, value: str) -> None:
+        """Perform an action associated with an interactive message entity."""
+        if action == "url":
+            self._confirm_and_open_url(value)
+        elif action == "command":
+            if self._client is None:
+                self._announce("Нет подключения к Telegram.")
+                return
+            peer = getattr(self.message, "peer_id", None)
+            if peer is None:
+                self._announce("Не удалось определить чат для команды.")
+                return
+            self._announce(f"Отправляю команду {value}")
+            create_task_with_callback(
+                self._client.send_message(peer, value),
+                lambda _result: self._announce(f"Команда {value} отправлена."),
+                lambda error: self._announce(f"Не удалось отправить команду: {error}"),
+            )
+        else:
+            self._copy_message_text(value, action)
+
+    def _build_text_label(self, text: str) -> Gtk.Widget:
+        """Build message text with keyboard-focusable Telegram entities."""
+        flow = Gtk.FlowBox()
+        flow.set_selection_mode(Gtk.SelectionMode.NONE)
+        flow.set_activate_on_single_click(False)
+        flow.set_homogeneous(False)
+        flow.set_row_spacing(2)
+        flow.set_column_spacing(2)
+        flow.set_max_children_per_line(12)
+        flow.set_min_children_per_line(1)
+        flow.set_halign(Gtk.Align.START)
+        flow.set_hexpand(True)
+
+        entities = []
+        actionable = {
+            "MessageEntityUrl": ("url", "Ссылка"),
+            "MessageEntityTextUrl": ("url", "Ссылка"),
+            "MessageEntityBotCommand": ("command", "Команда"),
+            "MessageEntityPhone": ("copy", "Телефон, копировать"),
+            "MessageEntityCode": ("copy", "Код, копировать"),
+            "MessageEntityPre": ("copy", "Блок кода, копировать"),
+            "MessageEntityBankCard": ("copy", "Номер карты, копировать"),
+            "MessageEntityEmail": ("copy", "Адрес электронной почты, копировать"),
+        }
+        for entity in getattr(self.message, "entities", None) or []:
+            kind = type(entity).__name__
+            if kind not in actionable:
+                continue
+            start = self._utf16_offset_to_index(text, int(entity.offset))
+            end = self._utf16_offset_to_index(
+                text, int(entity.offset) + int(entity.length)
+            )
+            if end > start:
+                action, description = actionable[kind]
+                value = text[start:end]
+                if kind == "MessageEntityTextUrl":
+                    value = getattr(entity, "url", None) or value
+                entities.append((start, end, action, description, value))
+
+        # Some messages may arrive without URL entities; preserve URL access
+        # as a fallback without creating duplicate controls.
+        if not any(item[2] == "url" for item in entities):
+            for match in URL_PATTERN.finditer(text):
+                entities.append(
+                    (match.start(), match.end(), "url", "Ссылка", match.group(0))
+                )
+
+        entities.sort(key=lambda item: (item[0], -(item[1] - item[0])))
+        cursor = 0
+        accepted = []
+        for item in entities:
+            start, end = item[0], item[1]
+            if start < cursor:
+                continue
+            accepted.append(item)
+            cursor = end
+
+        def add_text(value: str) -> None:
+            if not value:
+                return
+            label = Gtk.Label(label=value)
+            label.set_xalign(0)
+            label.set_wrap(True)
+            label.set_selectable(True)
+            label.set_hexpand(False)
+            flow.insert(label, -1)
+
+        cursor = 0
+        for start, end, action, description, value in accepted:
+            add_text(text[cursor:start])
+            visible_text = text[start:end]
+            button_label = (
+                f"{description}: {visible_text}"
+                if action != "command"
+                else f"Команда {visible_text}"
+            )
+            button = Gtk.Button(label=button_label)
+            button.set_tooltip_text(
+                f"{description}. Нажмите Enter для выполнения действия."
+            )
+            button.connect(
+                "clicked",
+                lambda _button, selected_action=action, selected_value=value,
+                selected_description=description: self._activate_message_entity(
+                    selected_action, selected_value
+                ),
+            )
+            flow.insert(button, -1)
+            cursor = end
+        add_text(text[cursor:])
+        return flow
 
     def _build_media_content(self) -> Gtk.Widget | None:
         """Build the media portion of a message, if any."""
