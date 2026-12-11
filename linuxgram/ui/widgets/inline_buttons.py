@@ -189,16 +189,30 @@ class InlineButtonWidget(Gtk.Box):
             logger.exception("Failed to open URL: %s", e)
             self._announce(f"Failed to open link: {text}")
 
+    @staticmethod
+    def _unwrap_telegram_button(msg_button: Any) -> Any:
+        """Return the underlying TL button across Telethon wrapper layers."""
+        raw = getattr(msg_button, "button", None)
+        seen: set[int] = set()
+        while raw is not None and id(raw) not in seen:
+            seen.add(id(raw))
+            nested = getattr(raw, "button", None)
+            if nested is None or nested is raw:
+                break
+            raw = nested
+        return raw
+
     def _on_callback_clicked(
         self, button: Gtk.Button, msg_button: Any, text: str
     ) -> None:
         """Handle a Telegram button, asking before sharing private data."""
-        raw = getattr(msg_button, "button", None)
-        # Newer Telethon versions wrap inline TL buttons in
-        # KeyboardInlineButton; inspect the enclosed constructor as well.
-        if type(raw).__name__ == "KeyboardInlineButton":
-            raw = getattr(raw, "button", raw)
+        raw = self._unwrap_telegram_button(msg_button)
         raw_type = type(raw).__name__ if raw is not None else "unknown"
+        logger.debug(
+            "Activated Telegram button %r: constructor=%s",
+            text,
+            raw_type,
+        )
 
         if raw_type == "KeyboardButtonUrl":
             url = getattr(raw, "url", None) or getattr(msg_button, "url", None)
