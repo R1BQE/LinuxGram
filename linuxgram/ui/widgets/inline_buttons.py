@@ -425,9 +425,17 @@ class InlineButtonWidget(Gtk.Box):
             )
 
         def get_property(proxy: Gio.DBusProxy, interface: str, name: str):
-            result = proxy.call_sync(
+            # org.freedesktop.DBus.Properties.Get is a method on the
+            # Properties interface, not on the GeoClue Client/Location
+            # interface represented by `proxy`. Call it explicitly through
+            # the bus connection to avoid UnknownMethod("Get").
+            result = connection.call_sync(
+                bus_name,
+                proxy.get_object_path(),
+                properties_iface,
                 "Get",
                 GLib.Variant("(ss)", (interface, name)),
+                None,
                 Gio.DBusCallFlags.NONE,
                 10000,
                 None,
