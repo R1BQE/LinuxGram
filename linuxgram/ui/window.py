@@ -1786,6 +1786,33 @@ class MainWindow(Gtk.ApplicationWindow):
             # Prefer the row that actually contains focus; selection is only a
             # fallback when focus is on the list row itself.
             selected_row = focused_row or self._messages_listbox.get_selected_row()
+            if isinstance(focused_row, MessageRow) and focus_widget is focused_row:
+                message = focused_row.message
+
+                # Enter replies to the message that currently owns focus.
+                if keyval in (Gdk.KEY_Return, Gdk.KEY_KP_Enter):
+                    self._on_message_activated(self._messages_listbox, focused_row)
+                    return True
+
+                # Delete removes the message only from this account.
+                # Shift+Delete asks Telegram to revoke it for everyone.
+                if keyval == Gdk.KEY_Delete:
+                    revoke = bool(state & Gdk.ModifierType.SHIFT_MASK)
+                    self._delete_message(message, revoke=revoke)
+                    return True
+
+                # Alt+Backspace edits only the user's own text messages.
+                if (
+                    keyval == Gdk.KEY_BackSpace
+                    and state & Gdk.ModifierType.ALT_MASK
+                ):
+                    if not message.out:
+                        self._announcer.announce("You can only edit your own messages")
+                        return True
+                    self._context_menu_message = message
+                    self._on_edit_message(None, None)
+                    return True
+
             if isinstance(selected_row, MessageRow):
                 entity_buttons = selected_row._entity_action_buttons
                 entity_index = next(
@@ -2418,13 +2445,24 @@ class MainWindow(Gtk.ApplicationWindow):
             )
         )
 
-        # Ctrl+Shift+R: toggle voice recording for the current chat
-        controller.add_shortcut(
-            Gtk.Shortcut(
-                trigger=Gtk.ShortcutTrigger.parse_string("<Control><Shift>r"),
-                action=Gtk.CallbackAction.new(self._on_voice_recording_shortcut),
+        # Voice recording uses a physical-key event instead of a keyval shortcut.
+        # This keeps Ctrl+R bound to the same physical R key in every layout.
+        voice_controller = Gtk.EventControllerKey()
+        voice_controller.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
+
+        def on_voice_recording_key(ctrl, keyval, keycode, state):
+            control = bool(state & Gdk.ModifierType.CONTROL_MASK)
+            alt_or_super = bool(
+                state & (Gdk.ModifierType.ALT_MASK | Gdk.ModifierType.SUPER_MASK)
             )
-        )
+            # Linux XKB hardware keycode 27 is the physical R key (evdev 19).
+            # keyval is intentionally ignored because it changes with layout.
+            if keycode == 27 and control and not alt_or_super:
+                return self._on_voice_recording_shortcut()
+            return False
+
+        voice_controller.connect("key-pressed", on_voice_recording_key)
+        self.add_controller(voice_controller)
 
     def _on_focus_chat_list_shortcut(self, *args) -> bool:
         """Move keyboard focus to the conversations list."""
@@ -2688,7 +2726,7 @@ class MainWindow(Gtk.ApplicationWindow):
         return True
 
     def _on_voice_recording_shortcut(self, *args) -> bool:
-        """Handle Ctrl+Shift+R for voice recording."""
+        """Handle Ctrl+R for voice recording in any keyboard layout."""
         if not self._current_dialog:
             self._announcer.announce("No chat selected")
             return True
@@ -3935,6 +3973,11 @@ class MainWindow(Gtk.ApplicationWindow):
         # Clear reply state
         self._clear_reply()
 
+        # Preserve and then clear the reply target for voice messages too.
+        if self._reply_to_message:
+            message.reply_to_msg = self._reply_to_message
+        self._clear_reply()
+
         # Add message to list
         row = MessageRow(message, self._media_manager, self._client)
         self._messages_listbox.append(row)
@@ -4668,11 +4711,13 @@ class MainWindow(Gtk.ApplicationWindow):
         self._set_compose_controls_sensitive(False)
         self._announcer.announce("Sending voice message")
 
+        reply_to = self._reply_to_message.id if self._reply_to_message else None
         create_task_with_callback(
             self._media_manager.send_voice(
                 self._current_dialog.entity,
                 voice_path,
                 duration_seconds=duration_seconds,
+                reply_to=reply_to,
             ),
             self._on_voice_sent,
             self._on_voice_send_error,
