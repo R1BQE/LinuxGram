@@ -80,6 +80,7 @@ class ChatRow(Gtk.ListBoxRow):
         name_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
         self._name_label = Gtk.Label(label=self.dialog.name or "Unknown")
         self._name_label.set_xalign(0)
+        self._name_label.set_hexpand(True)
         self._name_label.set_ellipsize(True)
         self._name_label.add_css_class("heading")
         name_row.append(self._name_label)
@@ -4078,6 +4079,10 @@ class MainWindow(Gtk.ApplicationWindow):
         self._back_to_topics_button.set_visible(False)
         self._reply_box.set_visible(False)
         self._edit_box.set_visible(False)
+        self._clear_reply()
+        self._clear_edit()
+        self._clear_pending_attachments()
+        self._set_message_entry_text("")
         while True:
             row = self._topics_listbox.get_first_child()
             if row is None:
@@ -4110,6 +4115,8 @@ class MainWindow(Gtk.ApplicationWindow):
                     self._topics_listbox.remove(row)
 
                 for topic in topics:
+                    if not hasattr(topic, "title"):
+                        continue
                     title = getattr(topic, "title", None) or f"Topic {topic.id}"
                     unread_count = int(getattr(topic, "unread_count", 0) or 0)
                     row = Gtk.ListBoxRow()
@@ -4146,14 +4153,16 @@ class MainWindow(Gtk.ApplicationWindow):
                         self._topics_listbox.select_row(first)
                         first.grab_focus()
                 self._messages_loading = False
+                self._initial_focus_pending = False
                 return False
 
             GLib.idle_add(render_topics)
         except Exception as error:
             logger.exception("Could not load forum topics: %s", error)
-            def announce_error() -> bool:
+            def announce_error(error: Exception = error) -> bool:
                 self._announcer.announce(f"Failed to load forum topics: {error}")
                 self._messages_loading = False
+                self._initial_focus_pending = False
                 return False
             GLib.idle_add(announce_error)
 
@@ -4806,6 +4815,9 @@ class MainWindow(Gtk.ApplicationWindow):
     def _on_send_message(self, widget: Gtk.Widget) -> None:
         """Handle send message action."""
         if not self._current_dialog:
+            return
+        if not self._compose_box.get_visible():
+            self._announcer.announce("This channel does not allow you to post messages")
             return
 
         text = self._get_message_entry_text().strip()
