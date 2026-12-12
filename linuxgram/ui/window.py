@@ -33,7 +33,12 @@ from linuxgram.ui.widgets.voice_player import VoicePlayerWidget
 from linuxgram.ui.widgets.voice_recorder import VoiceRecorderWidget
 from linuxgram.utils.async_bridge import create_task_with_callback, run_async
 from linuxgram.utils.config import Config, get_cache_dir
-from linuxgram.utils.formatting import format_message_preview, to_local_datetime, truncate_text
+from linuxgram.utils.formatting import (
+    format_message_preview,
+    get_media_duration,
+    to_local_datetime,
+    truncate_text,
+)
 
 logger = logging.getLogger(__name__)
 URL_PATTERN = re.compile(r"https?://[^\s<>()]+")
@@ -865,19 +870,48 @@ class MessageRow(Gtk.ListBoxRow):
 
         return container
 
+    def _is_audio_file_message(self) -> bool:
+        """Detect Telegram audio documents, including files sent as generic documents."""
+        if not self._is_real_document_message():
+            return False
+        if self.message.voice:
+            return False
+        if self.message.audio:
+            return True
+
+        document = self.message.document
+        mime_type = (getattr(document, "mime_type", "") or "").lower()
+        if mime_type.startswith("audio/"):
+            return True
+
+        audio_extensions = {
+            ".mp3", ".m4a", ".ogg", ".oga", ".opus", ".flac",
+            ".wav", ".aac", ".wma", ".aiff", ".ape",
+        }
+        for attribute in getattr(document, "attributes", []) or []:
+            filename = getattr(attribute, "file_name", None)
+            if filename and Path(filename).suffix.lower() in audio_extensions:
+                return True
+        return False
+
     def _build_media_content(self) -> Gtk.Widget | None:
         """Build the media portion of a message, if any."""
         if self.message.voice and self._is_real_document_message():
-            return self._build_voice_widget()
+            return self._build_voice_widget(is_voice=True)
 
         if self._is_real_photo_message():
             return MediaDownloadWidget(self.message, self._media_manager, "photo")
 
         if self.message.video and self._is_real_document_message():
-            return MediaDownloadWidget(self.message, self._media_manager, "video")
+            return MediaDownloadWidget(
+                self.message,
+                self._media_manager,
+                "video",
+                on_announce=self._announce,
+            )
 
-        if self.message.audio and self._is_real_document_message():
-            return MediaDownloadWidget(self.message, self._media_manager, "audio")
+        if self._is_audio_file_message():
+            return self._build_voice_widget(is_voice=False)
 
         if self.message.document and self._is_real_document_message():
             return MediaDownloadWidget(self.message, self._media_manager, "document")
@@ -965,9 +999,32 @@ class MessageRow(Gtk.ListBoxRow):
             return False
         return True
 
-    def _build_voice_widget(self) -> Gtk.Widget:
-        """Build a widget for voice messages."""
-        return VoicePlayerWidget(self.message, self._media_manager)
+    def _build_voice_widget(self, *, is_voice: bool) -> Gtk.Widget:
+        """Build the in-app player for voice messages and audio files."""
+        return VoicePlayerWidget(
+            self.message,
+            self._media_manager,
+            is_voice=is_voice,
+            on_announce=self._announce,
+        )
+
+    def toggle_media_playback(self) -> bool:
+        """Play/pause this message's audio or download/open its video."""
+        if isinstance(self._media_widget, VoicePlayerWidget):
+            return self._media_widget.toggle_playback()
+        if isinstance(self._media_widget, MediaDownloadWidget):
+            return self._media_widget.start_or_open_external()
+        return False
+
+    def seek_media_by(self, seconds: float) -> bool:
+        if isinstance(self._media_widget, VoicePlayerWidget):
+            return self._media_widget.seek_by(seconds)
+        return False
+
+    def cycle_media_speed(self) -> bool:
+        if isinstance(self._media_widget, VoicePlayerWidget):
+            return self._media_widget.cycle_speed()
+        return False
 
     def _build_inline_buttons(self) -> Gtk.Widget | None:
         """Build inline buttons widget if message has buttons.
@@ -1089,10 +1146,15 @@ class MessageRow(Gtk.ListBoxRow):
             media_description = "Photo"
         elif self.message.video and self._is_real_document_message():
             media_description = "Video"
-        elif self.message.audio and self._is_real_document_message():
+        elif self._is_audio_file_message():
             media_description = "Audio"
         elif self.message.document and self._is_real_document_message():
             media_description = "Document"
+
+        if media_description in ("Voice message", "Audio"):
+            duration = get_media_duration(self.message)
+            if duration > 0:
+                media_description = f"{media_description}, {duration // 60}:{duration % 60:02d}"
         elif self.message.sticker:
             media_description = "Sticker"
 
@@ -1211,6 +1273,7 @@ class MainWindow(Gtk.ApplicationWindow):
         self._chat_read_inbox_max_id = 0
         self._typing_activity_state: dict[int, dict[int, tuple[str, str, float]]] = {}
         self._last_typing_summary: dict[int, str] = {}
+        self._last_chat_user_status: dict[int, str] = {}
         self._pending_attachments: list[Path] = []
 
         # Media manager for downloads/uploads
@@ -2505,6 +2568,23 @@ class MainWindow(Gtk.ApplicationWindow):
             )
         )
 
+        # Media playback controls act on the message that currently owns focus.
+        for trigger, callback in (
+            ("<Alt>p", self._on_media_play_shortcut),
+            ("space", self._on_media_space_shortcut),
+            ("<Control><Alt>Left", lambda *args: self._on_media_seek_shortcut(-5)),
+            ("<Control><Alt>Right", lambda *args: self._on_media_seek_shortcut(5)),
+            ("<Alt>s", self._on_media_speed_shortcut),
+            ("<Alt>t", self._on_announce_chat_status_shortcut),
+            ("<Alt><Shift>t", self._on_toggle_chat_status_announcements_shortcut),
+        ):
+            controller.add_shortcut(
+                Gtk.Shortcut(
+                    trigger=Gtk.ShortcutTrigger.parse_string(trigger),
+                    action=Gtk.CallbackAction.new(callback),
+                )
+            )
+
         # Ctrl+N: New chat / search
         controller.add_shortcut(
             Gtk.Shortcut(
@@ -2555,6 +2635,93 @@ class MainWindow(Gtk.ApplicationWindow):
 
         voice_controller.connect("key-pressed", on_voice_recording_key)
         self.add_controller(voice_controller)
+
+    def _get_media_shortcut_row(self, *, require_row_focus: bool = False) -> MessageRow | None:
+        """Return the focused message row, without falling back to an unrelated selection."""
+        focus = self.get_focus()
+        if not self._is_widget_inside(focus, self._messages_listbox):
+            return None
+        row = self._get_focused_message_row(focus)
+        if not isinstance(row, MessageRow):
+            return None
+        if require_row_focus and focus is not row:
+            return None
+        return row
+
+    def _on_media_play_shortcut(self, *args) -> bool:
+        row = self._get_media_shortcut_row()
+        return row.toggle_media_playback() if row else False
+
+    def _on_media_space_shortcut(self, *args) -> bool:
+        # Space is reserved for a message row itself. When a child button owns
+        # focus, GTK keeps its native Space-to-click behaviour.
+        row = self._get_media_shortcut_row(require_row_focus=True)
+        return row.toggle_media_playback() if row else False
+
+    def _on_media_seek_shortcut(self, seconds: float) -> bool:
+        row = self._get_media_shortcut_row()
+        return row.seek_media_by(seconds) if row else False
+
+    def _on_media_speed_shortcut(self, *args) -> bool:
+        row = self._get_media_shortcut_row()
+        if row and row.cycle_media_speed():
+            return True
+        self._announcer.announce("No audio is playing")
+        return True
+
+    def _on_announce_chat_status_shortcut(self, *args) -> bool:
+        if not self._current_dialog:
+            self._announcer.announce("No chat selected")
+            return True
+
+        dialog = self._current_dialog
+        name = dialog.name or "Chat"
+        entity = getattr(dialog, "entity", None)
+        from telethon.tl.types import User
+
+        if isinstance(entity, User):
+            if getattr(entity, "bot", False):
+                status = "bot"
+            else:
+                status = self._client.format_user_status(entity)
+        else:
+            status = "group or channel"
+
+        chat_id = getattr(dialog, "id", None)
+        activities = self._typing_activity_state.get(chat_id, {})
+        now = time.monotonic()
+        active = {
+            user_id: value
+            for user_id, value in activities.items()
+            if value[2] > now
+        }
+        activity = self._format_typing_summary(active)
+        announcement = f"{name}. {status}"
+        if activity:
+            announcement = f"{announcement}. {activity}"
+        self._announcer.announce(announcement)
+        return True
+
+    def _on_toggle_chat_status_announcements_shortcut(self, *args) -> bool:
+        enabled = not self._config.typing_announcements_enabled
+        self._config.typing_announcements_enabled = enabled
+        self._config.save()
+        self._announcer.announce(
+            "Automatic chat status announcements enabled"
+            if enabled
+            else "Automatic chat status announcements disabled"
+        )
+        return True
+
+    def _remember_current_chat_user_status(self) -> None:
+        dialog = self._current_dialog
+        if not dialog:
+            return
+        from telethon.tl.types import User
+
+        entity = getattr(dialog, "entity", None)
+        if isinstance(entity, User) and not getattr(entity, "bot", False):
+            self._last_chat_user_status[dialog.id] = self._client.format_user_status(entity)
 
     def _on_focus_chat_list_shortcut(self, *args) -> bool:
         """Move keyboard focus to the conversations list."""
@@ -3369,6 +3536,7 @@ class MainWindow(Gtk.ApplicationWindow):
     def _on_chat_activated(self, listbox: Gtk.ListBox, row: ChatRow) -> None:
         """Handle chat selection."""
         self._current_dialog = row.dialog
+        self._remember_current_chat_user_status()
         self._chat_session_token += 1
         self._message_entry_return_row = None
         self._message_entry_return_session_token = None
@@ -4457,12 +4625,41 @@ class MainWindow(Gtk.ApplicationWindow):
     def _apply_user_update_event(self, event, user: Any) -> bool:
         """Apply user update changes on the GTK main thread."""
         user_id = getattr(user, "id", None)
+        current_chat = self._current_dialog
+        is_current_chat_user = bool(
+            current_chat
+            and getattr(current_chat, "id", None) == user_id
+        )
+        previous_status = (
+            self._last_chat_user_status.get(current_chat.id)
+            if is_current_chat_user
+            else None
+        )
+
         if user_id:
-            for dialog_id, row in self._dialog_rows.items():
+            for row in self._dialog_rows.values():
                 entity = getattr(row.dialog, "entity", None)
                 if entity and getattr(entity, "id", None) == user_id:
                     row.update_user_status(user)
                     break
+
+        if is_current_chat_user:
+            from telethon.tl.types import User
+
+            entity = getattr(current_chat, "entity", None)
+            if isinstance(entity, User) and not getattr(entity, "bot", False):
+                if hasattr(user, "status"):
+                    entity.status = user.status
+                new_status = self._client.format_user_status(entity)
+                if previous_status is None:
+                    previous_status = new_status
+                self._last_chat_user_status[current_chat.id] = new_status
+                if (
+                    self._config.typing_announcements_enabled
+                    and previous_status != new_status
+                ):
+                    chat_name = current_chat.name or self._get_entity_name(entity)
+                    self._announcer.announce_polite(f"{chat_name}: {new_status}")
 
         self._maybe_announce_typing_event(event, user)
         return False
