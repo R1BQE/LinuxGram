@@ -1662,6 +1662,18 @@ class MainWindow(Gtk.ApplicationWindow):
         mark_read_action.connect("activate", self._on_mark_as_read)
         self.add_action(mark_read_action)
 
+        mark_unread_action = Gio.SimpleAction.new("mark-as-unread", None)
+        mark_unread_action.connect("activate", self._on_mark_chat_unread)
+        self.add_action(mark_unread_action)
+
+        toggle_pin_dialog_action = Gio.SimpleAction.new("toggle-pin-dialog", None)
+        toggle_pin_dialog_action.connect("activate", self._on_toggle_pin_dialog)
+        self.add_action(toggle_pin_dialog_action)
+
+        toggle_archive_dialog_action = Gio.SimpleAction.new("toggle-archive-dialog", None)
+        toggle_archive_dialog_action.connect("activate", self._on_toggle_archive_dialog)
+        self.add_action(toggle_archive_dialog_action)
+
         mark_folder_read_action = Gio.SimpleAction.new("mark-folder-as-read", None)
         mark_folder_read_action.connect("activate", self._on_mark_folder_as_read_action)
         self.add_action(mark_folder_read_action)
@@ -1712,6 +1724,26 @@ class MainWindow(Gtk.ApplicationWindow):
         delete_for_me_action = Gio.SimpleAction.new("delete-message-for-me", None)
         delete_for_me_action.connect("activate", self._on_delete_message_for_me)
         self.add_action(delete_for_me_action)
+
+        copy_message_text_action = Gio.SimpleAction.new("copy-message-text", None)
+        copy_message_text_action.connect("activate", self._on_copy_context_message_text)
+        self.add_action(copy_message_text_action)
+
+        copy_message_link_action = Gio.SimpleAction.new("copy-message-link", None)
+        copy_message_link_action.connect("activate", self._on_copy_context_message_link)
+        self.add_action(copy_message_link_action)
+
+        forward_message_action = Gio.SimpleAction.new("forward-message", None)
+        forward_message_action.connect("activate", self._on_forward_context_message)
+        self.add_action(forward_message_action)
+
+        save_message_media_action = Gio.SimpleAction.new("save-message-media", None)
+        save_message_media_action.connect("activate", self._on_save_context_message_media)
+        self.add_action(save_message_media_action)
+
+        toggle_pin_message_action = Gio.SimpleAction.new("toggle-pin-message", None)
+        toggle_pin_message_action.connect("activate", self._on_toggle_pin_context_message)
+        self.add_action(toggle_pin_message_action)
 
     def _setup_list_tab_behavior(
         self,
@@ -2327,24 +2359,35 @@ class MainWindow(Gtk.ApplicationWindow):
         return True
 
     def _build_chat_context_menu_model(self, dialog: Any) -> Gio.Menu:
-        """Build context menu model for a specific dialog."""
+        """Build Telegram-style context actions for a dialog."""
         menu = Gio.Menu()
         menu.append("Mark as read", "win.mark-as-read")
+        menu.append("Mark as unread", "win.mark-as-unread")
 
-        # Show mute or unmute based on current state
+        menu.append(
+            "Unpin from top" if getattr(dialog, "pinned", False) else "Pin to top",
+            "win.toggle-pin-dialog",
+        )
+        menu.append(
+            "Unarchive" if self._is_dialog_archived(dialog) else "Archive",
+            "win.toggle-archive-dialog",
+        )
+
         if dialog.id in self._muted_chats:
-            menu.append("Unmute chat", "win.toggle-mute")
+            menu.append("Unmute notifications", "win.toggle-mute")
         else:
-            menu.append("Mute chat", "win.toggle-mute")
+            menu.append("Mute notifications", "win.toggle-mute")
 
-        menu.append("Leave chat", "win.leave-chat")
+        entity = getattr(dialog, "entity", None)
+        is_group_or_channel = isinstance(entity, (tl_types.Chat, tl_types.Channel))
+        if is_group_or_channel:
+            menu.append("Leave group" if isinstance(entity, tl_types.Chat) else "Leave channel", "win.leave-chat")
 
-        # Delete submenu with options for me/both
         delete_submenu = Gio.Menu()
         delete_submenu.append("Delete just for me", "win.delete-chat-for-me")
-        delete_submenu.append("Delete for both", "win.delete-chat-for-both")
+        if isinstance(entity, tl_types.User):
+            delete_submenu.append("Delete for both", "win.delete-chat-for-both")
         menu.append_submenu("Delete chat", delete_submenu)
-
         return menu
 
     def _show_chat_context_menu(self, row: Gtk.ListBoxRow) -> None:
@@ -2424,27 +2467,40 @@ class MainWindow(Gtk.ApplicationWindow):
         self._messages_listbox.add_controller(key_controller)
 
     def _build_message_context_menu_model(self, message: Any) -> Gio.Menu:
-        """Build context menu model for a message."""
+        """Build context actions according to message content and peer type."""
         menu = Gio.Menu()
         menu.append("Reply", "win.reply-to-message")
 
-        # Only show "View profile" for messages from other users
+        if message.text:
+            menu.append("Copy text", "win.copy-message-text")
+
+        entity = getattr(self, "_context_menu_message_chat", None)
+        if entity is not None and (
+            getattr(entity, "username", None)
+            or isinstance(entity, tl_types.Channel)
+        ):
+            menu.append("Copy message link", "win.copy-message-link")
+
+        menu.append("Forward", "win.forward-message")
+
+        if getattr(message, "media", None) is not None:
+            menu.append("Save media as...", "win.save-message-media")
+
+        if isinstance(entity, (tl_types.Chat, tl_types.Channel)):
+            menu.append(
+                "Unpin message" if getattr(message, "pinned", False) else "Pin message",
+                "win.toggle-pin-message",
+            )
+
         if not message.out and message.sender:
             menu.append("View sender profile", "win.view-sender-profile")
 
-        # Edit option for own text messages only
         if message.out and message.text:
             menu.append("Edit", "win.edit-message")
 
-        # Delete options
         if message.out:
-            # Own messages can be deleted for everyone
             menu.append("Delete for everyone", "win.delete-message-for-all")
-            menu.append("Delete for me", "win.delete-message-for-me")
-        else:
-            # Others' messages can only be deleted for self
-            menu.append("Delete for me", "win.delete-message-for-me")
-
+        menu.append("Delete for me", "win.delete-message-for-me")
         return menu
 
     def _show_message_context_menu(self, row: Gtk.ListBoxRow) -> None:
@@ -2454,6 +2510,9 @@ class MainWindow(Gtk.ApplicationWindow):
 
         # Store the target message for actions
         self._context_menu_message = row.message
+        self._context_menu_message_chat = (
+            self._current_dialog.entity if self._current_dialog else None
+        )
 
         # Clean up previous popover if it exists
         if self._message_context_menu is not None:
@@ -5183,6 +5242,82 @@ class MainWindow(Gtk.ApplicationWindow):
             lambda error: self._on_mark_read_error(error, chat_name),
         )
 
+    def _on_mark_chat_unread(self, action: Gio.SimpleAction, param: None) -> None:
+        """Mark the context-menu chat as unread."""
+        target = self._get_context_menu_target()
+        if target is None:
+            return
+        name = target.name or "chat"
+
+        def completed(success: Any) -> None:
+            if success:
+                target.unread_count = max(1, int(getattr(target, "unread_count", 0)))
+                row = self._dialog_rows.get(target.id)
+                if row is not None:
+                    row.update_dialog(target)
+                self._announcer.announce(f"{name} marked as unread")
+            else:
+                self._announcer.announce(f"Could not mark {name} as unread")
+
+        create_task_with_callback(
+            self._client.mark_dialog_unread(target.entity, unread=True),
+            completed,
+            lambda error: self._announcer.announce(f"Failed to mark chat unread: {error}"),
+        )
+
+    def _on_toggle_pin_dialog(self, action: Gio.SimpleAction, param: None) -> None:
+        """Pin or unpin the target conversation."""
+        target = self._get_context_menu_target()
+        if target is None:
+            return
+        pinned = not bool(getattr(target, "pinned", False))
+        name = target.name or "chat"
+
+        def completed(success: Any) -> None:
+            if success:
+                target.pinned = pinned
+                self._all_dialogs.sort(key=lambda item: not bool(getattr(item, "pinned", False)))
+                self._render_dialog_list()
+                self._announcer.announce(
+                    f"{name} {'pinned to top' if pinned else 'unpinned'}"
+                )
+            else:
+                self._announcer.announce(f"Could not change pin state for {name}")
+
+        create_task_with_callback(
+            self._client.set_dialog_pinned(target.entity, pinned),
+            completed,
+            lambda error: self._announcer.announce(f"Failed to pin chat: {error}"),
+        )
+
+    def _on_toggle_archive_dialog(self, action: Gio.SimpleAction, param: None) -> None:
+        """Archive or unarchive the target conversation."""
+        target = self._get_context_menu_target()
+        if target is None:
+            return
+        archived = not self._is_dialog_archived(target)
+        name = target.name or "chat"
+
+        def completed(_result: Any) -> None:
+            if archived:
+                self._archived_dialog_ids.add(target.id)
+            else:
+                self._archived_dialog_ids.discard(target.id)
+            raw_dialog = getattr(target, "dialog", None)
+            if raw_dialog is not None and hasattr(raw_dialog, "folder_id"):
+                raw_dialog.folder_id = 1 if archived else 0
+            self._build_folder_rows()
+            self._render_dialog_list()
+            self._announcer.announce(
+                f"{name} {'archived' if archived else 'moved out of Archive'}"
+            )
+
+        create_task_with_callback(
+            self._client.archive_dialog(target.entity, archived=archived),
+            completed,
+            lambda error: self._announcer.announce(f"Failed to archive chat: {error}"),
+        )
+
     def _on_mark_read_complete(
         self, result: Any, chat_name: str, chat_id: int, dialog: Any
     ) -> None:
@@ -5430,6 +5565,111 @@ class MainWindow(Gtk.ApplicationWindow):
         self._delete_chat_revoke = False
         self._announcer.announce(f"Failed to delete chat: {error}")
         logger.exception("Failed to delete chat: %s", error)
+
+    def _get_context_message_and_chat(self) -> tuple[Any, Any]:
+        return (
+            getattr(self, "_context_menu_message", None),
+            getattr(self, "_context_menu_message_chat", None),
+        )
+
+    def _on_copy_context_message_text(self, action: Gio.SimpleAction, param: None) -> None:
+        message, _chat = self._get_context_message_and_chat()
+        if message is None or not getattr(message, "text", None):
+            return
+        display = Gdk.Display.get_default()
+        if display is None:
+            self._announcer.announce("System clipboard is unavailable")
+            return
+        display.get_clipboard().set(message.text)
+        self._announcer.announce("Message text copied to clipboard")
+
+    def _on_copy_context_message_link(self, action: Gio.SimpleAction, param: None) -> None:
+        message, entity = self._get_context_message_and_chat()
+        if message is None or entity is None:
+            return
+        username = getattr(entity, "username", None)
+        if username:
+            url = f"https://t.me/{username}/{message.id}"
+        elif isinstance(entity, tl_types.Channel):
+            url = f"https://t.me/c/{entity.id}/{message.id}"
+        else:
+            self._announcer.announce("A message link is not available for this chat")
+            return
+        display = Gdk.Display.get_default()
+        if display is None:
+            self._announcer.announce("System clipboard is unavailable")
+            return
+        display.get_clipboard().set(url)
+        self._announcer.announce(f"Message link copied: {url}")
+
+    def _on_forward_context_message(self, action: Gio.SimpleAction, param: None) -> None:
+        message, source = self._get_context_message_and_chat()
+        if message is None or source is None:
+            return
+        dialog = SearchDialog(
+            parent=self,
+            client=self._client,
+            on_select=lambda destination: self._forward_context_message_to(
+                destination, message, source
+            ),
+        )
+        dialog.set_title("Forward message to")
+        dialog.present()
+
+    def _forward_context_message_to(self, destination: Any, message: Any, source: Any) -> None:
+        destination_name = getattr(destination, "title", None) or getattr(
+            destination, "first_name", None
+        ) or "chat"
+        create_task_with_callback(
+            self._client.forward_messages(destination, message, source),
+            lambda _result: self._announcer.announce(
+                f"Message forwarded to {destination_name}"
+            ),
+            lambda error: self._announcer.announce(f"Failed to forward message: {error}"),
+        )
+
+    def _on_save_context_message_media(self, action: Gio.SimpleAction, param: None) -> None:
+        message, _chat = self._get_context_message_and_chat()
+        if message is None or getattr(message, "media", None) is None:
+            return
+        file_dialog = Gtk.FileDialog()
+        media_name = getattr(getattr(message, "file", None), "name", None)
+        file_dialog.set_initial_name(media_name or f"telegram-media-{message.id}")
+        file_dialog.save(self, None, self._on_save_context_message_media_response)
+
+    def _on_save_context_message_media_response(self, dialog: Gtk.FileDialog, result: Any) -> None:
+        try:
+            file = dialog.save_finish(result)
+            path = file.get_path()
+            if not path:
+                raise RuntimeError("The selected destination is not a local file")
+        except GLib.Error as error:
+            logger.info("Saving message media cancelled or failed: %s", error)
+            return
+        message, _chat = self._get_context_message_and_chat()
+        if message is None:
+            return
+        destination = Path(path)
+        create_task_with_callback(
+            self._client.download_media(message, destination),
+            lambda saved: self._announcer.announce(
+                f"Media saved to {saved or destination}"
+            ),
+            lambda error: self._announcer.announce(f"Failed to save media: {error}"),
+        )
+
+    def _on_toggle_pin_context_message(self, action: Gio.SimpleAction, param: None) -> None:
+        message, chat = self._get_context_message_and_chat()
+        if message is None or chat is None:
+            return
+        pinned = not bool(getattr(message, "pinned", False))
+        create_task_with_callback(
+            self._client.pin_message(chat, message, pinned=pinned),
+            lambda _result: self._announcer.announce(
+                "Message pinned" if pinned else "Message unpinned"
+            ),
+            lambda error: self._announcer.announce(f"Failed to change message pin: {error}"),
+        )
 
     def _on_reply_to_message(self, action: Gio.SimpleAction, param: None) -> None:
         """Reply to the selected message from context menu."""
