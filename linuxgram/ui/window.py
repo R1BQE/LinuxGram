@@ -523,17 +523,15 @@ class MessageRow(Gtk.ListBoxRow):
             self._copy_message_text(value, action)
 
     def _build_text_label(self, text: str) -> Gtk.Widget:
-        """Build message text with keyboard-focusable Telegram entities."""
-        flow = Gtk.FlowBox()
-        flow.set_selection_mode(Gtk.SelectionMode.NONE)
-        flow.set_activate_on_single_click(False)
-        flow.set_homogeneous(False)
-        flow.set_row_spacing(2)
-        flow.set_column_spacing(2)
-        flow.set_max_children_per_line(12)
-        flow.set_min_children_per_line(1)
-        flow.set_halign(Gtk.Align.START)
-        flow.set_hexpand(True)
+        """Build message text and a reliably keyboard-focusable entity action list."""
+        container = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+        label = Gtk.Label(label=text)
+        label.set_xalign(0)
+        label.set_yalign(0)
+        label.set_wrap(True)
+        label.set_selectable(True)
+        label.set_hexpand(True)
+        container.append(label)
 
         entities = []
         actionable = {
@@ -553,6 +551,7 @@ class MessageRow(Gtk.ListBoxRow):
             "MessageEntityMentionName": ("copy", "ID пользователя, копировать"),
             "MessageEntityInputMentionName": ("copy", "ID пользователя, копировать"),
         }
+
         for entity in getattr(self.message, "entities", None) or []:
             kind = type(entity).__name__
             if kind not in actionable:
@@ -561,22 +560,35 @@ class MessageRow(Gtk.ListBoxRow):
             end = self._utf16_offset_to_index(
                 text, int(entity.offset) + int(entity.length)
             )
-            if end > start:
-                action, description = actionable[kind]
-                value = text[start:end]
-                if kind == "MessageEntityTextUrl":
-                    value = getattr(entity, "url", None) or value
-                elif kind in {"MessageEntityMentionName", "MessageEntityInputMentionName"}:
-                    user_id = getattr(entity, "user_id", None)
-                    if user_id is None:
-                        continue
-                    value = str(user_id)
-                entities.append((start, end, action, description, value))
+            if end <= start:
+                continue
+            action, description = actionable[kind]
+            value = text[start:end]
+            if kind == "MessageEntityTextUrl":
+                value = getattr(entity, "url", None) or value
+            elif kind in {"MessageEntityMentionName", "MessageEntityInputMentionName"}:
+                user_id = getattr(entity, "user_id", None)
+                if user_id is None:
+                    continue
+                value = str(user_id)
+            entities.append((start, end, action, description, value))
 
-        # Some messages may arrive without URL entities; preserve URL access
-        # as a fallback without creating duplicate controls.
-        if not any(item[2] == "url" for item in entities):
-            for match in URL_PATTERN.finditer(text):
+        # Telegram may render command-like text without attaching a BotCommand
+        # entity (for example, commands mentioned in a bot's explanatory text).
+        command_pattern = re.compile(r"(?<![\\w/])/[A-Za-z0-9_]{1,32}(?:@[A-Za-z0-9_]{1,32})?")
+        known_ranges = {(item[0], item[1]) for item in entities}
+        for match in command_pattern.finditer(text):
+            if (match.start(), match.end()) not in known_ranges:
+                entities.append(
+                    (match.start(), match.end(), "command", "Команда", match.group(0))
+                )
+
+        # Always discover plain URLs too; skip exact duplicates from Telegram.
+        known_url_ranges = {
+            (item[0], item[1]) for item in entities if item[2] == "url"
+        }
+        for match in URL_PATTERN.finditer(text):
+            if (match.start(), match.end()) not in known_url_ranges:
                 entities.append(
                     (match.start(), match.end(), "url", "Ссылка", match.group(0))
                 )
@@ -591,48 +603,48 @@ class MessageRow(Gtk.ListBoxRow):
             accepted.append(item)
             cursor = end
 
-        def add_text(value: str) -> None:
-            if not value:
-                return
-            label = Gtk.Label(label=value)
-            label.set_xalign(0)
-            label.set_wrap(True)
-            label.set_selectable(True)
-            label.set_hexpand(False)
-            flow.insert(label, -1)
+        if accepted:
+            actions_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+            actions_label = Gtk.Label(label="Действия в сообщении")
+            actions_label.set_xalign(0)
+            actions_label.add_css_class("heading")
+            actions_box.append(actions_label)
 
-        cursor = 0
-        for start, end, action, description, value in accepted:
-            add_text(text[cursor:start])
-            visible_text = text[start:end]
-            if action == "command":
-                button_label = f"Команда {visible_text}"
-            elif description.startswith("ID пользователя"):
-                button_label = f"{description}: {value}"
-            else:
-                button_label = f"{description}: {visible_text}"
-            button = Gtk.Button(label=button_label)
-            button.set_tooltip_text(
-                f"{description}. Нажмите Enter для выполнения действия."
-            )
-            button.connect(
-                "clicked",
-                lambda selected_button, selected_action=action,
-                selected_value=value, selected_description=description,
-                selected_text=visible_text: (
-                    selected_button.set_label(f"Спойлер: {selected_text}"),
-                    selected_button.set_sensitive(False),
-                    self._announce(f"Спойлер раскрыт: {selected_text}"),
+            for start, end, action, description, value in accepted:
+                visible_text = text[start:end]
+                if action == "command":
+                    button_label = f"Команда {visible_text}"
+                elif description.startswith("ID пользователя"):
+                    button_label = f"{description}: {value}"
+                elif action == "reveal":
+                    button_label = f"Показать спойлер: {visible_text}"
+                else:
+                    button_label = f"{description}: {visible_text}"
+
+                button = Gtk.Button(label=button_label)
+                button.set_halign(Gtk.Align.START)
+                button.set_hexpand(False)
+                button.set_focusable(True)
+                button.set_tooltip_text(
+                    f"{description}. Нажмите Enter для выполнения действия."
                 )
-                if selected_action == "reveal"
-                else self._activate_message_entity(
-                    selected_action, selected_value
-                ),
-            )
-            flow.insert(button, -1)
-            cursor = end
-        add_text(text[cursor:])
-        return flow
+                button.connect(
+                    "clicked",
+                    lambda selected_button, selected_action=action,
+                    selected_value=value, selected_text=visible_text: (
+                        selected_button.set_label(f"Спойлер: {selected_text}"),
+                        selected_button.set_sensitive(False),
+                        self._announce(f"Спойлер раскрыт: {selected_text}"),
+                    )
+                    if selected_action == "reveal"
+                    else self._activate_message_entity(
+                        selected_action, selected_value
+                    ),
+                )
+                actions_box.append(button)
+            container.append(actions_box)
+
+        return container
 
     def _build_media_content(self) -> Gtk.Widget | None:
         """Build the media portion of a message, if any."""
