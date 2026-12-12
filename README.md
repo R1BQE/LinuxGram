@@ -112,10 +112,11 @@ The current AppImage bundles LinuxGram and its Python Telegram client dependenci
 | `Alt+C` (on a message) | Open the complete message text in a separate reading window |
 | `Alt+P` | Play/pause audio on the focused media message; download and open video externally |
 | `Space` (on a focused voice/audio message) | Play or pause the message |
-| `Ctrl+Alt+Left` / `Ctrl+Alt+Right` | Seek 5 seconds backward / forward in the focused audio message |
+| `Ctrl+Shift+Left` / `Ctrl+Shift+Right` | Seek 5 seconds backward / forward in the focused audio message |
 | `Alt+S` | Cycle audio speed: 1x, 1.5x, 2x, 0.5x |
 | `Alt+T` | Announce the current chat's contact/status and active typing or upload activity |
-| `Alt+Shift+T` | Toggle automatic status and activity announcements for the current chat |
+|  | All shortcuts above can be reassigned in Preferences → Keyboard shortcuts |
+| `Ctrl+Shift+T` | Toggle automatic status and activity announcements for the current chat |
 | `Left Arrow` | Read the original message when the focused message is a reply |
 | `Shift+Left` | Move focus to the original message when the focused message is a reply |
 | `Right Arrow` | Focus the first media action (download/play) on the focused message |
