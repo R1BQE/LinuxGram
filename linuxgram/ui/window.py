@@ -306,7 +306,7 @@ class MessageRow(Gtk.ListBoxRow):
         self._media_manager = media_manager
         self._client = client
         self._inline_buttons_widget: InlineButtonWidget | None = None
-        self._entity_action_buttons: list[Gtk.Button] = []
+        self._entity_action_buttons: list[Gtk.Widget] = []
         self._media_widget: Gtk.Widget | None = None
         self._reply_to_msg_id = getattr(
             getattr(self.message, "reply_to", None), "reply_to_msg_id", None
@@ -502,7 +502,9 @@ class MessageRow(Gtk.ListBoxRow):
         dialog.connect("response", on_response)
         dialog.present()
 
-    def _activate_message_entity(self, action: str, value: str) -> None:
+    def _activate_message_entity(
+        self, action: str, value: str, description: str = "Фрагмент"
+    ) -> None:
         """Perform an action associated with an interactive message entity."""
         if action == "url":
             self._confirm_and_open_url(value)
@@ -521,10 +523,10 @@ class MessageRow(Gtk.ListBoxRow):
                 lambda error: self._announce(f"Не удалось отправить команду: {error}"),
             )
         else:
-            self._copy_message_text(value, action)
+            self._copy_message_text(value, description)
 
     def _build_text_label(self, text: str) -> Gtk.Widget:
-        """Build message text and a reliably keyboard-focusable entity action list."""
+        """Build message text and keyboard-focusable, non-button actions."""
         container = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
         label = Gtk.Label(label=text)
         label.set_xalign(0)
@@ -534,26 +536,47 @@ class MessageRow(Gtk.ListBoxRow):
         label.set_hexpand(True)
         container.append(label)
 
+        message_entities = getattr(self.message, "entities", None) or []
+        code_ranges = []
+        for entity in message_entities:
+            if type(entity).__name__ not in {
+                "MessageEntityCode",
+                "MessageEntityPre",
+            }:
+                continue
+            code_start = self._utf16_offset_to_index(text, int(entity.offset))
+            code_end = self._utf16_offset_to_index(
+                text, int(entity.offset) + int(entity.length)
+            )
+            if code_end > code_start:
+                code_ranges.append((code_start, code_end))
+
+        def is_inside_code(start: int, end: int) -> bool:
+            return any(
+                start >= code_start and end <= code_end
+                for code_start, code_end in code_ranges
+            )
+
         entities = []
         actionable = {
             "MessageEntityUrl": ("url", "Ссылка"),
             "MessageEntityTextUrl": ("url", "Скрытая ссылка"),
             "MessageEntityBotCommand": ("command", "Команда"),
-            "MessageEntityMention": ("copy", "Имя пользователя, копировать"),
-            "MessageEntityHashtag": ("copy", "Хештег, копировать"),
-            "MessageEntityCashtag": ("copy", "Тикер, копировать"),
-            "MessageEntityPhone": ("copy", "Телефон, копировать"),
-            "MessageEntityCode": ("copy", "Код, копировать"),
-            "MessageEntityPre": ("copy", "Блок кода, копировать"),
-            "MessageEntityBankCard": ("copy", "Номер карты, копировать"),
-            "MessageEntityEmail": ("copy", "Адрес электронной почты, копировать"),
-            "MessageEntitySpoiler": ("reveal", "Спойлер, показать"),
-            "MessageEntityCustomEmoji": ("copy", "Эмодзи, копировать"),
-            "MessageEntityMentionName": ("copy", "ID пользователя, копировать"),
-            "MessageEntityInputMentionName": ("copy", "ID пользователя, копировать"),
+            "MessageEntityMention": ("copy", "Имя пользователя"),
+            "MessageEntityHashtag": ("copy", "Хештег"),
+            "MessageEntityCashtag": ("copy", "Тикер"),
+            "MessageEntityPhone": ("copy", "Телефон"),
+            "MessageEntityCode": ("copy", "Код"),
+            "MessageEntityPre": ("copy", "Блок кода"),
+            "MessageEntityBankCard": ("copy", "Номер карты"),
+            "MessageEntityEmail": ("copy", "Адрес электронной почты"),
+            "MessageEntitySpoiler": ("reveal", "Спойлер"),
+            "MessageEntityCustomEmoji": ("copy", "Эмодзи"),
+            "MessageEntityMentionName": ("copy", "ID пользователя"),
+            "MessageEntityInputMentionName": ("copy", "ID пользователя"),
         }
 
-        for entity in getattr(self.message, "entities", None) or []:
+        for entity in message_entities:
             kind = type(entity).__name__
             if kind not in actionable:
                 continue
@@ -563,6 +586,14 @@ class MessageRow(Gtk.ListBoxRow):
             )
             if end <= start:
                 continue
+
+            # Code/pre content is always copy-only. Ignore any overlapping
+            # command or link entity rather than treating code as an action.
+            if kind not in {"MessageEntityCode", "MessageEntityPre"} and is_inside_code(
+                start, end
+            ):
+                continue
+
             action, description = actionable[kind]
             value = text[start:end]
             if kind == "MessageEntityTextUrl":
@@ -574,25 +605,34 @@ class MessageRow(Gtk.ListBoxRow):
                 value = str(user_id)
             entities.append((start, end, action, description, value))
 
-        # Telegram may render command-like text without attaching a BotCommand
-        # entity (for example, commands mentioned in a bot's explanatory text).
-        command_pattern = re.compile(r"(?<![\w/])/[A-Za-z_][A-Za-z0-9_]{0,31}(?:@[A-Za-z0-9_]{1,32})?")
-        known_ranges = {(item[0], item[1]) for item in entities}
+        # Detect commands that Telegram did not mark as MessageEntityBotCommand.
+        # Markdown code/pre ranges take precedence: commands inside them are
+        # examples to copy, never commands to send to the chat.
+        command_pattern = re.compile(
+            r"(?<![\\w/])/[A-Za-z_][A-Za-z0-9_]{0,31}(?:@[A-Za-z0-9_]{1,32})?"
+        )
+        known_command_ranges = {
+            (item[0], item[1]) for item in entities if item[2] == "command"
+        }
         for match in command_pattern.finditer(text):
-            if (match.start(), match.end()) not in known_ranges:
-                entities.append(
-                    (match.start(), match.end(), "command", "Команда", match.group(0))
-                )
+            match_range = (match.start(), match.end())
+            if match_range in known_command_ranges or is_inside_code(*match_range):
+                continue
+            entities.append(
+                (match.start(), match.end(), "command", "Команда", match.group(0))
+            )
 
-        # Always discover plain URLs too; skip exact duplicates from Telegram.
+        # Discover plain URLs, but do not turn URLs inside code blocks into links.
         known_url_ranges = {
             (item[0], item[1]) for item in entities if item[2] == "url"
         }
         for match in URL_PATTERN.finditer(text):
-            if (match.start(), match.end()) not in known_url_ranges:
-                entities.append(
-                    (match.start(), match.end(), "url", "Ссылка", match.group(0))
-                )
+            match_range = (match.start(), match.end())
+            if match_range in known_url_ranges or is_inside_code(*match_range):
+                continue
+            entities.append(
+                (match.start(), match.end(), "url", "Ссылка", match.group(0))
+            )
 
         entities.sort(key=lambda item: (item[0], -(item[1] - item[0])))
         cursor = 0
@@ -613,66 +653,72 @@ class MessageRow(Gtk.ListBoxRow):
 
             for start, end, action, description, value in accepted:
                 visible_text = text[start:end]
-                if action == "command":
-                    # Keep the spoken button name identical to the command.
-                    button_label = visible_text
-                elif description.startswith("ID пользователя"):
-                    button_label = f"{description}: {value}"
-                elif action == "reveal":
-                    button_label = f"Показать спойлер: {visible_text}"
-                else:
-                    button_label = f"{description}: {visible_text}"
-
-                button = Gtk.Button(label=button_label)
-                button.set_halign(Gtk.Align.START)
-                button.set_hexpand(False)
-                button.set_focusable(True)
-                if action == "command":
-                    button.update_property(
-                        [Gtk.AccessibleProperty.LABEL],
-                        [visible_text],
-                    )
-                button.connect(
-                    "clicked",
-                    lambda selected_button, selected_action=action,
-                    selected_value=value, selected_text=visible_text: (
-                        selected_button.set_label(f"Спойлер: {selected_text}"),
-                        selected_button.set_sensitive(False),
-                        self._announce(f"Спойлер раскрыт: {selected_text}"),
-                    )
-                    if selected_action == "reveal"
-                    else self._activate_message_entity(
-                        selected_action, selected_value
-                    ),
+                action_widget = Gtk.Label(label=visible_text)
+                action_widget.set_xalign(0)
+                action_widget.set_yalign(0)
+                action_widget.set_wrap(True)
+                action_widget.set_halign(Gtk.Align.START)
+                action_widget.set_focusable(True)
+                action_widget.add_css_class("entity-action")
+                action_widget.update_property(
+                    [Gtk.AccessibleProperty.LABEL, Gtk.AccessibleProperty.DESCRIPTION],
+                    [
+                        visible_text,
+                        (
+                            "Нажмите Enter, чтобы скопировать фрагмент."
+                            if action == "copy"
+                            else (
+                                "Нажмите Enter, чтобы отправить команду в этот чат."
+                                if action == "command"
+                                else (
+                                    "Нажмите Enter, чтобы открыть ссылку после подтверждения."
+                                    if action == "url"
+                                    else "Нажмите Enter, чтобы выполнить действие."
+                                )
+                            )
+                        ),
+                    ],
                 )
 
-                # Explicitly map Enter to the button's clicked action. This
-                # makes keyboard activation reliable with screen readers and
-                # GTK list-level key controllers.
-                if action == "command":
-                    command_keys = Gtk.EventControllerKey()
-                    command_keys.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
+                def on_action_key(
+                    controller,
+                    keyval,
+                    keycode,
+                    state,
+                    selected_action=action,
+                    selected_value=value,
+                    selected_text=visible_text,
+                    selected_description=description,
+                    target=action_widget,
+                ):
+                    from gi.repository import Gdk
 
-                    def on_command_key(
-                        controller, keyval, keycode, state,
-                        target=button,
+                    if keyval not in (
+                        Gdk.KEY_Return,
+                        Gdk.KEY_KP_Enter,
+                        Gdk.KEY_space,
                     ):
-                        from gi.repository import Gdk
-
-                        if keyval in (
-                            Gdk.KEY_Return,
-                            Gdk.KEY_KP_Enter,
-                            Gdk.KEY_space,
-                        ):
-                            target.emit("clicked")
-                            return True
                         return False
 
-                    command_keys.connect("key-pressed", on_command_key)
-                    button.add_controller(command_keys)
+                    if selected_action == "reveal":
+                        target.set_label(f"Спойлер раскрыт: {selected_text}")
+                        target.set_sensitive(False)
+                        self._announce(f"Спойлер раскрыт: {selected_text}")
+                    else:
+                        self._activate_message_entity(
+                            selected_action,
+                            selected_value,
+                            selected_description,
+                        )
+                    return True
 
-                actions_box.append(button)
-                self._entity_action_buttons.append(button)
+                action_keys = Gtk.EventControllerKey()
+                action_keys.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
+                action_keys.connect("key-pressed", on_action_key)
+                action_widget.add_controller(action_keys)
+
+                actions_box.append(action_widget)
+                self._entity_action_buttons.append(action_widget)
             container.append(actions_box)
 
         return container
