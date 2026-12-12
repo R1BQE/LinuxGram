@@ -2653,10 +2653,12 @@ class MainWindow(Gtk.ApplicationWindow):
         return row.toggle_media_playback() if row else False
 
     def _on_media_space_shortcut(self, *args) -> bool:
-        # Space is reserved for a message row itself. When a child button owns
-        # focus, GTK keeps its native Space-to-click behaviour.
+        # Space is reserved for a focused voice/audio message row. When a child
+        # button owns focus, GTK keeps its native Space-to-click behaviour.
         row = self._get_media_shortcut_row(require_row_focus=True)
-        return row.toggle_media_playback() if row else False
+        if row and isinstance(row._media_widget, VoicePlayerWidget):
+            return row.toggle_media_playback()
+        return False
 
     def _on_media_seek_shortcut(self, seconds: float) -> bool:
         row = self._get_media_shortcut_row()
@@ -4803,6 +4805,7 @@ class MainWindow(Gtk.ApplicationWindow):
 
         # Set this as current dialog and show the chat view
         self._current_dialog = pseudo_dialog
+        self._remember_current_chat_user_status()
         self._chat_session_token += 1
         self._show_chat_view()
 
