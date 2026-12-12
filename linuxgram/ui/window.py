@@ -2573,7 +2573,7 @@ class MainWindow(Gtk.ApplicationWindow):
             folder_menu = Gio.Menu()
             for folder in self._folder_filters:
                 folder_id = int(getattr(folder, "id", 0))
-                if folder_id <= 1:
+                if folder_id <= 1 or folder_id == self._selected_folder_id:
                     continue
                 item = Gio.MenuItem.new(
                     f"Move to {self._folder_title(folder)}", None
@@ -2691,21 +2691,26 @@ class MainWindow(Gtk.ApplicationWindow):
         menu = Gio.Menu()
         menu.append("Reply", "win.reply-to-message")
 
-        if message.text:
-            menu.append("Copy text", "win.copy-message-text")
-
         entity = getattr(self, "_context_menu_message_chat", None)
-        if entity is not None and (
-            getattr(entity, "username", None)
-            or isinstance(entity, tl_types.Channel)
-        ):
-            menu.append("Copy message link", "win.copy-message-link")
+        protected_content = bool(
+            getattr(message, "noforwards", False)
+            or getattr(entity, "noforwards", False)
+        )
+        if not protected_content:
+            if message.text:
+                menu.append("Copy text", "win.copy-message-text")
 
-        menu.append("Forward", "win.forward-message")
-        menu.append("Save to Saved Messages", "win.save-to-saved-messages")
+            if entity is not None and (
+                getattr(entity, "username", None)
+                or isinstance(entity, tl_types.Channel)
+            ):
+                menu.append("Copy message link", "win.copy-message-link")
 
-        if getattr(message, "media", None) is not None:
-            menu.append("Save media as...", "win.save-message-media")
+            menu.append("Forward", "win.forward-message")
+            menu.append("Save to Saved Messages", "win.save-to-saved-messages")
+
+            if getattr(message, "media", None) is not None:
+                menu.append("Save media as...", "win.save-message-media")
 
         if isinstance(entity, (tl_types.Chat, tl_types.Channel)):
             menu.append(
