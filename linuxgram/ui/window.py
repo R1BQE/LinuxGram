@@ -2642,7 +2642,7 @@ class MainWindow(Gtk.ApplicationWindow):
     ) -> bool:
         """Dispatch configured shortcuts before child widgets handle the key."""
         modifiers = state & Gtk.accelerator_get_default_mod_mask()
-        accelerator = Gdk.accelerator_name(keyval, modifiers)
+        accelerator = Gtk.accelerator_name(keyval, modifiers)
         callbacks = {
             "copy_message_text": self._on_copy_message_text_shortcut,
             "show_message_text": self._on_show_message_text_shortcut,
