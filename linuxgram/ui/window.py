@@ -603,11 +603,12 @@ class MessageRow(Gtk.ListBoxRow):
         for start, end, action, description, value in accepted:
             add_text(text[cursor:start])
             visible_text = text[start:end]
-            button_label = (
-                f"{description}: {visible_text}"
-                if action != "command"
-                else f"Команда {visible_text}"
-            )
+            if action == "command":
+                button_label = f"Команда {visible_text}"
+            elif description.startswith("ID пользователя"):
+                button_label = f"{description}: {value}"
+            else:
+                button_label = f"{description}: {visible_text}"
             button = Gtk.Button(label=button_label)
             button.set_tooltip_text(
                 f"{description}. Нажмите Enter для выполнения действия."
