@@ -758,17 +758,111 @@ class LinuxGramApplication(Gtk.Application):
         shortcuts_content.append(reset_shortcuts)
         shortcuts_scroll.set_child(shortcuts_content)
 
-        # Use a real GTK notebook so assistive technology receives tab/page
-        # semantics instead of two unrelated toggle buttons.
-        pages = Gtk.Notebook()
+        # Build an explicit accessible tab interface. Gtk.Notebook's tab
+        # headers are exposed inconsistently by some GTK/AT-SPI combinations,
+        # so use the GTK-recommended GtkStack + custom tab list pattern.
+        pages = Gtk.Stack()
         pages.set_vexpand(True)
-        pages.set_scrollable(True)
-        pages.set_tab_pos(Gtk.PositionType.TOP)
-        pages.append_page(scroll, Gtk.Label(label="General settings"))
-        pages.append_page(shortcuts_scroll, Gtk.Label(label="Keyboard shortcuts"))
-        pages.set_current_page(0)
+        pages.set_transition_type(Gtk.StackTransitionType.NONE)
 
-        preferences.set_child(pages)
+        general_page = pages.add_titled(
+            scroll,
+            "general-settings",
+            "General settings",
+        )
+        shortcuts_page = pages.add_titled(
+            shortcuts_scroll,
+            "keyboard-shortcuts",
+            "Keyboard shortcuts",
+        )
+
+        tab_bar = Gtk.Box(
+            orientation=Gtk.Orientation.HORIZONTAL,
+            spacing=6,
+        )
+        tab_bar.set_accessible_role(Gtk.AccessibleRole.TAB_LIST)
+        tab_bar.update_property(
+            [Gtk.AccessibleProperty.LABEL],
+            ["Preferences pages"],
+        )
+
+        general_tab = Gtk.ToggleButton(label="General settings")
+        shortcuts_tab = Gtk.ToggleButton(label="Keyboard shortcuts")
+        shortcuts_tab.set_group(general_tab)
+
+        for tab, label, page in (
+            (general_tab, "General settings", general_page),
+            (shortcuts_tab, "Keyboard shortcuts", shortcuts_page),
+        ):
+            tab.set_accessible_role(Gtk.AccessibleRole.TAB)
+            tab.set_focusable(True)
+            tab.update_property(
+                [Gtk.AccessibleProperty.LABEL],
+                [label],
+            )
+            tab.update_relation(
+                [Gtk.AccessibleRelation.CONTROLS],
+                [page],
+            )
+            tab_bar.append(tab)
+
+        def update_tab_selection() -> None:
+            general_selected = general_tab.get_active()
+            shortcuts_selected = shortcuts_tab.get_active()
+
+            general_tab.update_property(
+                [Gtk.AccessibleProperty.SELECTED],
+                [general_selected],
+            )
+            shortcuts_tab.update_property(
+                [Gtk.AccessibleProperty.SELECTED],
+                [shortcuts_selected],
+            )
+            pages.set_visible_child_name(
+                "general-settings" if general_selected else "keyboard-shortcuts"
+            )
+
+        general_tab.connect(
+            "toggled",
+            lambda _button: update_tab_selection(),
+        )
+        shortcuts_tab.connect(
+            "toggled",
+            lambda _button: update_tab_selection(),
+        )
+
+        def on_tab_key_pressed(
+            _controller: Gtk.EventControllerKey,
+            keyval: int,
+            _keycode: int,
+            _state: Gdk.ModifierType,
+        ) -> bool:
+            if keyval in (Gdk.KEY_Left, Gdk.KEY_Right, Gdk.KEY_Home, Gdk.KEY_End):
+                if keyval in (Gdk.KEY_Left, Gdk.KEY_Home):
+                    general_tab.set_active(True)
+                    general_tab.grab_focus()
+                else:
+                    shortcuts_tab.set_active(True)
+                    shortcuts_tab.grab_focus()
+                return True
+            return False
+
+        tab_key_controller = Gtk.EventControllerKey()
+        tab_key_controller.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
+        tab_key_controller.connect("key-pressed", on_tab_key_pressed)
+        tab_bar.add_controller(tab_key_controller)
+
+        general_tab.set_active(True)
+        update_tab_selection()
+
+        preferences_content = Gtk.Box(
+            orientation=Gtk.Orientation.VERTICAL,
+            spacing=8,
+        )
+        preferences_content.append(tab_bar)
+        preferences_content.append(pages)
+
+        preferences.set_child(preferences_content)
         self._preferences_window = preferences
         preferences.present()
 
