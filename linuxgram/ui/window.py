@@ -84,6 +84,12 @@ class ChatRow(Gtk.ListBoxRow):
         self._name_label.add_css_class("heading")
         name_row.append(self._name_label)
 
+        self._type_label = Gtk.Label(label=self._get_dialog_kind(self.dialog.entity))
+        self._type_label.add_css_class("caption")
+        self._type_label.add_css_class("dim-label")
+        self._type_label.set_valign(Gtk.Align.CENTER)
+        name_row.append(self._type_label)
+
         # User status (for private chats only)
         self._status_label = Gtk.Label()
         self._status_label.add_css_class("caption")
@@ -143,6 +149,22 @@ class ChatRow(Gtk.ListBoxRow):
 
         box.append(right_box)
         self.set_child(box)
+
+    @staticmethod
+    def _get_dialog_kind(entity: Any) -> str:
+        """Return a human-readable Telegram peer type."""
+        if isinstance(entity, tl_types.User):
+            return "Bot" if getattr(entity, "bot", False) else "Private chat"
+        if isinstance(entity, tl_types.Chat):
+            return "Group"
+        if isinstance(entity, tl_types.Channel):
+            if getattr(entity, "broadcast", False):
+                return "Channel"
+            if getattr(entity, "forum", False):
+                return "Forum group"
+            if getattr(entity, "megagroup", False):
+                return "Group"
+        return "Chat"
 
     def _get_preview_text(self) -> str:
         """Get preview text for the last message."""
@@ -240,10 +262,13 @@ class ChatRow(Gtk.ListBoxRow):
         """Update accessible properties."""
         from telethon.tl.types import User
 
-        parts = [self.dialog.name or "Unknown chat"]
+        entity = getattr(self.dialog, "entity", None)
+        parts = [
+            self.dialog.name or "Unknown chat",
+            self._get_dialog_kind(entity),
+        ]
 
         # Add status for private chats
-        entity = getattr(self.dialog, "entity", None)
         if isinstance(entity, User) and self._client and not getattr(entity, "bot", False):
             status_info = self._client.get_user_status(entity)
             if status_info.get("is_online"):
@@ -276,6 +301,7 @@ class ChatRow(Gtk.ListBoxRow):
         """Update the row with new dialog data."""
         self.dialog = dialog
         self._name_label.set_label(dialog.name or "Unknown")
+        self._type_label.set_label(self._get_dialog_kind(dialog.entity))
         self._preview_label.set_label(self._get_preview_text())
 
         if dialog.message and dialog.message.date:
@@ -1443,6 +1469,15 @@ class MainWindow(Gtk.ApplicationWindow):
         self._chat_title.add_css_class("title-2")
         chat_header.append(self._chat_title)
 
+        self._back_to_topics_button = Gtk.Button(label="Back to topics")
+        self._back_to_topics_button.update_property(
+            [Gtk.AccessibleProperty.LABEL],
+            ["Back to forum topics"],
+        )
+        self._back_to_topics_button.connect("clicked", self._on_back_to_topics)
+        self._back_to_topics_button.set_visible(False)
+        chat_header.append(self._back_to_topics_button)
+
         self._chat_view.append(chat_header)
 
         self._load_older_button = Gtk.Button(label="Load older messages")
@@ -1475,6 +1510,21 @@ class MainWindow(Gtk.ApplicationWindow):
         self._setup_message_context_menu()
         self._messages_scrolled.set_child(self._messages_listbox)
         self._chat_view.append(self._messages_scrolled)
+
+        self._topics_scrolled = Gtk.ScrolledWindow()
+        self._topics_scrolled.set_vexpand(True)
+        self._topics_scrolled.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        self._topics_scrolled.set_visible(False)
+        self._topics_listbox = Gtk.ListBox()
+        self._topics_listbox.set_selection_mode(Gtk.SelectionMode.SINGLE)
+        self._topics_listbox.set_activate_on_single_click(True)
+        self._topics_listbox.update_property(
+            [Gtk.AccessibleProperty.LABEL],
+            ["Forum topics"],
+        )
+        self._topics_listbox.connect("row-activated", self._on_topic_activated)
+        self._topics_scrolled.set_child(self._topics_listbox)
+        self._chat_view.append(self._topics_scrolled)
 
         # Reply indicator (hidden by default)
         self._reply_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
@@ -1556,6 +1606,7 @@ class MainWindow(Gtk.ApplicationWindow):
 
         # Compose area
         compose_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        self._compose_box = compose_box
         compose_box.set_margin_start(12)
         compose_box.set_margin_end(12)
         compose_box.set_margin_top(8)
@@ -3960,8 +4011,9 @@ class MainWindow(Gtk.ApplicationWindow):
     # =========================================================================
 
     def _on_chat_activated(self, listbox: Gtk.ListBox, row: ChatRow) -> None:
-        """Handle chat selection."""
+        """Open a conversation, or its topic list when it is a forum group."""
         self._current_dialog = row.dialog
+        self._current_topic = None
         self._remember_current_chat_user_status()
         self._chat_session_token += 1
         self._message_entry_return_row = None
@@ -3970,7 +4022,16 @@ class MainWindow(Gtk.ApplicationWindow):
         self._initial_focus_pending = True
         self._pending_message_navigation = None
         self._show_chat_view()
-        run_async(self._load_messages())
+
+        entity = self._current_dialog.entity
+        if isinstance(entity, tl_types.Channel) and getattr(entity, "forum", False):
+            self._show_topics_view()
+            run_async(self._load_forum_topics())
+        else:
+            self._topics_scrolled.set_visible(False)
+            self._messages_scrolled.set_visible(True)
+            self._back_to_topics_button.set_visible(False)
+            run_async(self._load_messages())
 
     def _show_chat_view(self) -> None:
         """Show the chat view and hide placeholder."""
@@ -3978,16 +4039,151 @@ class MainWindow(Gtk.ApplicationWindow):
         self._chat_view.set_visible(True)
 
         if self._current_dialog:
-            self._chat_title.set_label(self._current_dialog.name or "Chat")
+            name = self._current_dialog.name or "Chat"
+            kind = ChatRow._get_dialog_kind(self._current_dialog.entity)
+            self._chat_title.set_label(f"{name} — {kind}")
             self._messages_listbox.update_property(
                 [Gtk.AccessibleProperty.LABEL],
-                [f"Messages in {self._current_dialog.name}"],
+                [f"Messages in {name}, {kind}"],
             )
+
+    def _show_topics_view(self) -> None:
+        """Display the forum topic list for the selected supergroup."""
+        self._messages_scrolled.set_visible(False)
+        self._topics_scrolled.set_visible(True)
+        self._compose_box.set_visible(False)
+        self._back_to_topics_button.set_visible(False)
+        self._reply_box.set_visible(False)
+        self._edit_box.set_visible(False)
+        while True:
+            row = self._topics_listbox.get_first_child()
+            if row is None:
+                break
+            self._topics_listbox.remove(row)
+        name = self._current_dialog.name or "group"
+        self._topics_listbox.update_property(
+            [Gtk.AccessibleProperty.LABEL],
+            [f"Topics in {name}"],
+        )
+        self._chat_title.set_label(f"{name} — Forum topics")
+        self._topics_listbox.grab_focus()
+
+    async def _load_forum_topics(self) -> None:
+        """Fetch and render topics for the currently selected forum group."""
+        dialog = self._current_dialog
+        if dialog is None:
+            return
+        token = self._chat_session_token
+        try:
+            topics = await self._client.get_forum_topics(dialog.entity)
+            if token != self._chat_session_token or self._current_dialog is not dialog:
+                return
+
+            def render_topics() -> bool:
+                while True:
+                    row = self._topics_listbox.get_first_child()
+                    if row is None:
+                        break
+                    self._topics_listbox.remove(row)
+
+                for topic in topics:
+                    title = getattr(topic, "title", None) or f"Topic {topic.id}"
+                    unread_count = int(getattr(topic, "unread_count", 0) or 0)
+                    row = Gtk.ListBoxRow()
+                    row._linuxgram_topic = topic
+                    label = Gtk.Label(
+                        label=(
+                            f"{title} — {unread_count} unread"
+                            if unread_count else title
+                        )
+                    )
+                    label.set_xalign(0)
+                    label.set_margin_start(12)
+                    label.set_margin_end(12)
+                    label.set_margin_top(10)
+                    label.set_margin_bottom(10)
+                    row.set_child(label)
+                    row.update_property(
+                        [Gtk.AccessibleProperty.LABEL],
+                        [
+                            f"{title}, topic"
+                            + (f", {unread_count} unread messages" if unread_count else "")
+                        ],
+                    )
+                    self._topics_listbox.append(row)
+
+                if not topics:
+                    self._announcer.announce("This group has no topics")
+                else:
+                    self._announcer.announce(
+                        f"{dialog.name}, forum group. {len(topics)} topics"
+                    )
+                    first = self._topics_listbox.get_row_at_index(0)
+                    if first is not None:
+                        self._topics_listbox.select_row(first)
+                        first.grab_focus()
+                self._messages_loading = False
+                return False
+
+            GLib.idle_add(render_topics)
+        except Exception as error:
+            logger.exception("Could not load forum topics: %s", error)
+            def announce_error() -> bool:
+                self._announcer.announce(f"Failed to load forum topics: {error}")
+                self._messages_loading = False
+                return False
+            GLib.idle_add(announce_error)
+
+    def _on_topic_activated(
+        self, listbox: Gtk.ListBox, row: Gtk.ListBoxRow
+    ) -> None:
+        """Open the selected forum topic's message history."""
+        topic = getattr(row, "_linuxgram_topic", None)
+        if topic is None:
+            return
+        self._current_topic = topic
+        self._chat_session_token += 1
+        self._messages_loading = True
+        self._initial_focus_pending = True
+        self._topics_scrolled.set_visible(False)
+        self._messages_scrolled.set_visible(True)
+        self._back_to_topics_button.set_visible(True)
+        self._compose_box.set_visible(True)
+        self._chat_title.set_label(
+            f"{self._current_dialog.name} — {getattr(topic, 'title', 'Topic')}"
+        )
+        self._messages_listbox.update_property(
+            [Gtk.AccessibleProperty.LABEL],
+            [
+                f"Messages in topic {getattr(topic, 'title', 'Topic')}, "
+                f"group {self._current_dialog.name}"
+            ],
+        )
+        run_async(self._load_messages())
+
+    def _on_back_to_topics(self, button: Gtk.Button) -> None:
+        """Return from a topic history to the group's topic list."""
+        if self._current_dialog is None:
+            return
+        self._current_topic = None
+        self._chat_session_token += 1
+        self._messages_loading = False
+        self._clear_reply()
+        self._clear_edit()
+        self._clear_pending_attachments()
+        self._set_message_entry_text("")
+        self._topics_scrolled.set_visible(True)
+        self._messages_scrolled.set_visible(False)
+        self._compose_box.set_visible(False)
+        self._back_to_topics_button.set_visible(False)
+        self._chat_title.set_label(f"{self._current_dialog.name} — Forum topics")
+        self._topics_listbox.grab_focus()
 
     def _close_current_chat(self) -> None:
         """Return the window to its no-chat-selected state."""
         self._chat_session_token += 1
         self._current_dialog = None
+        self._current_topic = None
         self._messages_loading = False
         self._initial_focus_pending = False
         self._pending_message_navigation = None
@@ -4017,6 +4213,11 @@ class MainWindow(Gtk.ApplicationWindow):
         self._placeholder.set_visible(True)
         self._chat_view.set_visible(False)
         self._chat_title.set_label("")
+        self._topics_scrolled.set_visible(False)
+        self._messages_scrolled.set_visible(True)
+        self._compose_box.set_visible(True)
+        self._back_to_topics_button.set_visible(False)
+        self._current_topic = None
 
     async def _load_messages(self) -> None:
         """Load messages for current chat."""
@@ -4027,8 +4228,28 @@ class MainWindow(Gtk.ApplicationWindow):
         chat_name = dialog.name
         chat_id = dialog.id
         chat_entity = dialog.entity
+        topic = self._current_topic
+        topic_reply_id = int(
+            getattr(topic, "top_message", None) or getattr(topic, "id", 0)
+        ) if topic is not None else None
         session_token = self._chat_session_token
         self._messages_loading = True
+
+        can_compose = True
+        if isinstance(chat_entity, tl_types.Channel) and getattr(chat_entity, "broadcast", False):
+            try:
+                can_compose = await self._client.can_post_to_channel(chat_entity)
+            except Exception:
+                logger.exception("Could not check channel posting permissions")
+                can_compose = False
+        self._compose_box.set_visible(can_compose)
+        if not can_compose:
+            self._clear_reply()
+            self._clear_edit()
+            self._clear_pending_attachments()
+            self._announcer.announce(
+                f"{chat_name} is a channel. Posting requires administrator permission."
+            )
         self._chat_read_inbox_max_id = int(
             getattr(getattr(dialog, "dialog", None), "read_inbox_max_id", 0) or 0
         )
@@ -4051,6 +4272,7 @@ class MainWindow(Gtk.ApplicationWindow):
             messages = await self._client.get_messages(
                 chat_entity,
                 limit=self._config.max_messages_to_load,
+                reply_to=topic_reply_id,
             )
 
             if self._chat_session_token != session_token:
@@ -4113,7 +4335,14 @@ class MainWindow(Gtk.ApplicationWindow):
                     if not self._current_dialog or self._current_dialog.id != chat_id:
                         return False
 
-                    self._announcer.announce(f"Opened chat with {chat_name}")
+                    if topic is not None:
+                        self._announcer.announce(
+                            f"Opened topic {getattr(topic, 'title', 'Topic')} "
+                            f"in group {chat_name}"
+                        )
+                    else:
+                        kind = ChatRow._get_dialog_kind(chat_entity)
+                        self._announcer.announce(f"Opened {kind.lower()} {chat_name}")
                     self._initial_focus_pending = False
                     pending_navigation = self._pending_message_navigation
                     self._pending_message_navigation = None
@@ -4121,8 +4350,10 @@ class MainWindow(Gtk.ApplicationWindow):
                         self._chat_listbox.grab_focus()
                     elif pending_navigation:
                         self._navigate_to_message_shortcut(pending_navigation)
-                    else:
+                    elif self._compose_box.get_visible():
                         self._message_entry.grab_focus()
+                    else:
+                        self._messages_listbox.grab_focus()
                     return False
 
                 GLib.idle_add(focus_and_announce)
@@ -4145,6 +4376,11 @@ class MainWindow(Gtk.ApplicationWindow):
                 self._current_dialog.entity,
                 limit=self._config.max_messages_to_load,
                 offset_id=self._oldest_loaded_message_id,
+                reply_to=(
+                    int(getattr(self._current_topic, "top_message", None)
+                        or getattr(self._current_topic, "id", 0))
+                    if self._current_topic is not None else None
+                ),
             )
 
             if not messages:
@@ -4250,6 +4486,17 @@ class MainWindow(Gtk.ApplicationWindow):
     # =========================================================================
     # Message Sending
     # =========================================================================
+
+    def _get_compose_reply_to_id(self) -> int | None:
+        """Return the explicit reply target or the current forum topic root."""
+        if self._reply_to_message is not None:
+            return int(self._reply_to_message.id)
+        if self._current_topic is not None:
+            return int(
+                getattr(self._current_topic, "top_message", None)
+                or getattr(self._current_topic, "id", 0)
+            )
+        return None
 
     def _get_message_entry_text(self) -> str:
         """Get the current compose text."""
@@ -4543,7 +4790,7 @@ class MainWindow(Gtk.ApplicationWindow):
         self._set_compose_controls_sensitive(False)
 
         # Get reply_to message ID if replying
-        reply_to = self._reply_to_message.id if self._reply_to_message else None
+        reply_to = self._get_compose_reply_to_id()
 
         if has_attachments:
             create_task_with_callback(
@@ -4641,11 +4888,8 @@ class MainWindow(Gtk.ApplicationWindow):
         logger.exception("Failed to edit message: %s", error)
 
     async def _send_message_async(self, entity: Any, text: str, reply_to: int | None) -> Any:
-        """Send a message with optional reply."""
-        if reply_to:
-            return await self._client._client.send_message(entity, text, reply_to=reply_to)
-        else:
-            return await self._client.send_message(entity, text)
+        """Send a message, optionally as a reply inside a forum topic."""
+        return await self._client.send_message(entity, text, reply_to=reply_to)
 
     def _on_message_sent(self, message: Any) -> None:
         """Handle successful message send."""
@@ -5437,7 +5681,7 @@ class MainWindow(Gtk.ApplicationWindow):
         self._set_compose_controls_sensitive(False)
         self._announcer.announce("Sending voice message")
 
-        reply_to = self._reply_to_message.id if self._reply_to_message else None
+        reply_to = self._get_compose_reply_to_id()
         create_task_with_callback(
             self._media_manager.send_voice(
                 self._current_dialog.entity,
