@@ -1685,6 +1685,8 @@ class MainWindow(Gtk.ApplicationWindow):
             from gi.repository import Gdk
 
             focus_widget = self.get_focus()
+            if not self._is_widget_inside(focus_widget, self._messages_listbox):
+                return False
             focused_row = self._get_focused_message_row(focus_widget)
 
             # Arrow navigation is deliberately handled only while the row
@@ -1783,7 +1785,11 @@ class MainWindow(Gtk.ApplicationWindow):
             return False
 
         controller.connect("key-pressed", on_key_pressed)
-        self._messages_listbox.add_controller(controller)
+        # Attach at the window level rather than to Gtk.ListBox. Some GTK
+        # focusable descendants do not reliably deliver key events through
+        # the ListBox controller when a message row owns keyboard focus.
+        # Window capture sees Tab before GTK's default focus traversal.
+        self.add_controller(controller)
 
     async def _navigate_to_replied_message(
         self, row: MessageRow, move_focus: bool
