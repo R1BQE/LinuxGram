@@ -2619,22 +2619,30 @@ class MainWindow(Gtk.ApplicationWindow):
         voice_controller.connect("key-pressed", on_voice_recording_key)
         self.add_controller(voice_controller)
 
-        # Space is handled in the capture phase so Gtk.ListBoxRow cannot
-        # interpret it as activation/reply before the media shortcut runs.
-        self._space_key_controller = Gtk.EventControllerKey()
-        self._space_key_controller.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
-        self._space_key_controller.connect("key-pressed", self._on_space_key_pressed)
-        self.add_controller(self._space_key_controller)
         self._setup_custom_shortcuts()
 
     def _setup_custom_shortcuts(self) -> None:
-        """Build the user-configurable global shortcut controller."""
+        """Install configurable shortcuts in the key-event capture phase."""
         previous = getattr(self, "_custom_shortcut_controller", None)
         if previous is not None:
             self.remove_controller(previous)
 
-        controller = Gtk.ShortcutController()
-        controller.set_scope(Gtk.ShortcutScope.GLOBAL)
+        controller = Gtk.EventControllerKey()
+        controller.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
+        controller.connect("key-pressed", self._on_custom_shortcut_key_pressed)
+        self.add_controller(controller)
+        self._custom_shortcut_controller = controller
+
+    def _on_custom_shortcut_key_pressed(
+        self,
+        controller: Gtk.EventControllerKey,
+        keyval: int,
+        keycode: int,
+        state: int,
+    ) -> bool:
+        """Dispatch configured shortcuts before child widgets handle the key."""
+        modifiers = state & Gtk.accelerator_get_default_mod_mask()
+        accelerator = Gdk.accelerator_name(keyval, modifiers)
         callbacks = {
             "copy_message_text": self._on_copy_message_text_shortcut,
             "show_message_text": self._on_show_message_text_shortcut,
@@ -2646,51 +2654,11 @@ class MainWindow(Gtk.ApplicationWindow):
             "announce_chat_status": self._on_announce_chat_status_shortcut,
             "toggle_chat_status_announcements": self._on_toggle_chat_status_announcements_shortcut,
         }
-        bindings = getattr(self._config, "shortcut_bindings", {})
         for name, callback in callbacks.items():
-            accelerator = bindings.get(name, "")
-            if not accelerator or (name == "media_toggle" and accelerator.lower() == "space"):
-                continue
-            try:
-                trigger = Gtk.ShortcutTrigger.parse_string(accelerator)
-                if trigger is None:
-                    raise ValueError("Invalid shortcut")
-                controller.add_shortcut(
-                    Gtk.Shortcut(
-                        trigger=trigger,
-                        action=Gtk.CallbackAction.new(callback),
-                    )
-                )
-            except (TypeError, ValueError, GLib.Error):
-                logger.warning("Ignoring invalid shortcut %s=%r", name, accelerator)
-
-        self.add_controller(controller)
-        self._custom_shortcut_controller = controller
-
-    def _on_space_key_pressed(
-        self,
-        controller: Gtk.EventControllerKey,
-        keyval: int,
-        keycode: int,
-        state: int,
-    ) -> bool:
-        """Handle Space before list rows can activate their reply action."""
-        if keyval != Gdk.KEY_space or state & Gtk.accelerator_get_default_mod_mask():
-            return False
-        if self._config.shortcut_bindings.get("media_toggle", "space").lower() != "space":
-            return False
-
-        focus = self.get_focus()
-        if not self._is_widget_inside(focus, self._messages_listbox):
-            return False
-        row = self._get_focused_message_row(focus)
-        if not isinstance(row, MessageRow) or focus is not row:
-            return False
-
-        if isinstance(row._media_widget, VoicePlayerWidget):
-            row.toggle_media_playback()
-        # A focused message row must never turn Space into Reply/Activate.
-        return True
+            if self._config.shortcut_bindings.get(name, "") == accelerator:
+                logger.debug("Keyboard shortcut activated: %s (%s)", name, accelerator)
+                return bool(callback())
+        return False
 
     def _get_media_shortcut_row(self, *, require_row_focus: bool = False) -> MessageRow | None:
         """Return the focused message row, without falling back to an unrelated selection."""
@@ -2823,9 +2791,11 @@ class MainWindow(Gtk.ApplicationWindow):
 
     def _on_media_speed_shortcut(self, *args) -> bool:
         row = self._get_media_shortcut_row()
-        if row and row.cycle_media_speed():
+        if row is None or not isinstance(row._media_widget, VoicePlayerWidget):
+            return False
+        if row.cycle_media_speed():
             return True
-        self._announcer.announce("No audio is playing")
+        self._announcer.announce("Start audio playback before changing its speed")
         return True
 
     def _on_announce_chat_status_shortcut(self, *args) -> bool:
