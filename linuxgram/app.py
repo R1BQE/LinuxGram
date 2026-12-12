@@ -640,12 +640,12 @@ class LinuxGramApplication(Gtk.Application):
             def on_dialog_key_pressed(
                 _controller: Gtk.EventControllerKey,
                 keyval: int,
-                _keycode: int,
+                keycode: int,
                 state: int,
             ) -> bool:
                 nonlocal pending_accelerator
 
-                if keyval in (Gdk.KEY_Escape,):
+                if keyval == Gdk.KEY_Escape:
                     cancel_recording()
                     return True
 
@@ -675,8 +675,14 @@ class LinuxGramApplication(Gtk.Application):
                     pending_accelerator = "space"
                     spoken_shortcut = "Space"
                 elif modifiers:
-                    pending_accelerator = Gtk.accelerator_name(keyval, modifiers)
-                    spoken_shortcut = Gtk.accelerator_get_label(keyval, modifiers)
+                    # Store the physical XKB keycode, not the translated keyval.
+                    # The keyval changes with the active keyboard layout.
+                    pending_accelerator = f"physical:{keycode}:{int(modifiers)}"
+                    key_name = Gdk.keyval_name(keyval) or f"key {keycode}"
+                    spoken_shortcut = (
+                        f"{Gtk.accelerator_get_label(keyval, modifiers)} "
+                        f"(physical key {key_name})"
+                    )
                 else:
                     announce_shortcut_dialog(
                         dialog,
@@ -716,6 +722,35 @@ class LinuxGramApplication(Gtk.Application):
                 return "Disabled"
             if accelerator == "space":
                 return "Space"
+            if accelerator.startswith("physical:"):
+                try:
+                    _kind, keycode_text, modifiers_text = accelerator.split(":", 2)
+                    keycode = int(keycode_text)
+                    modifiers = Gdk.ModifierType(int(modifiers_text))
+                    physical_names = {
+                        10: "1", 11: "2", 12: "3", 13: "4", 14: "5",
+                        15: "6", 16: "7", 17: "8", 18: "9", 19: "0",
+                        24: "Q", 25: "W", 26: "E", 27: "R", 28: "T",
+                        29: "Y", 30: "U", 31: "I", 32: "O", 33: "P",
+                        38: "A", 39: "S", 40: "D", 41: "F", 42: "G",
+                        43: "H", 44: "J", 45: "K", 46: "L",
+                        52: "Z", 53: "X", 54: "C", 55: "V", 56: "B",
+                        57: "N", 58: "M", 65: "Space",
+                    }
+                    key_name = physical_names.get(keycode, f"Key {keycode}")
+                    parts = []
+                    if modifiers & Gdk.ModifierType.CONTROL_MASK:
+                        parts.append("Ctrl")
+                    if modifiers & Gdk.ModifierType.ALT_MASK:
+                        parts.append("Alt")
+                    if modifiers & Gdk.ModifierType.SHIFT_MASK:
+                        parts.append("Shift")
+                    if modifiers & Gdk.ModifierType.SUPER_MASK:
+                        parts.append("Super")
+                    parts.append(key_name)
+                    return "+".join(parts)
+                except (TypeError, ValueError):
+                    return accelerator
             try:
                 parsed = Gtk.ShortcutTrigger.parse_string(accelerator)
                 if parsed is not None:
