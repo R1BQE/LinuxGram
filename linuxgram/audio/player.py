@@ -214,7 +214,24 @@ class AudioPlayer:
             return False
 
         success, position = self._pipeline.query_position(Gst.Format.TIME)
-        position_ns = position if success else 0
+
+        # Gst.CLOCK_TIME_NONE is the unsigned 64-bit "unknown" sentinel.
+        # Gst.Element.seek() expects signed 64-bit positions, so passing that
+        # sentinel through PyGObject raises OverflowError before GStreamer can
+        # handle the request. Use the start of the stream when the position
+        # query is unavailable or returns a value outside the signed range.
+        max_seek_position = (1 << 63) - 1
+        if success:
+            position_ns = int(position)
+            if position_ns < 0 or position_ns > max_seek_position:
+                logger.debug(
+                    "Ignoring invalid playback position %s while changing rate",
+                    position_ns,
+                )
+                position_ns = 0
+        else:
+            position_ns = 0
+
         try:
             changed = self._pipeline.seek(
                 float(rate),
