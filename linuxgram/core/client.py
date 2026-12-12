@@ -312,6 +312,62 @@ class LinuxGramClient:
         result = await self._client.delete_messages(chat, message_ids, revoke=revoke)
         return result.pts_count if hasattr(result, "pts_count") else len(message_ids)
 
+    async def forward_messages(
+        self, destination: Any, message: Any, source: Any
+    ) -> Any:
+        """Forward a message from one peer to another."""
+        if not self._client:
+            raise RuntimeError("Client not connected")
+        return await self._client.forward_messages(
+            destination, message, from_peer=source
+        )
+
+    async def pin_message(self, chat: Any, message: Any, pinned: bool = True) -> Any:
+        """Pin or unpin a message in a group or channel."""
+        if not self._client:
+            raise RuntimeError("Client not connected")
+        if pinned:
+            return await self._client.pin_message(chat, message, notify=False)
+        return await self._client.unpin_message(chat, message)
+
+    async def set_dialog_pinned(self, chat: Any, pinned: bool) -> bool:
+        """Pin or unpin a conversation in the main chat list."""
+        if not self._client:
+            raise RuntimeError("Client not connected")
+        from telethon.tl.functions.messages import ToggleDialogPinRequest
+        from telethon.tl.types import InputDialogPeer
+
+        peer = await self._client.get_input_entity(chat)
+        await self._client(
+            ToggleDialogPinRequest(
+                peer=InputDialogPeer(peer=peer),
+                pinned=pinned,
+            )
+        )
+        return True
+
+    async def mark_dialog_unread(self, chat: Any, unread: bool = True) -> bool:
+        """Mark a conversation as unread or clear its unread marker."""
+        if not self._client:
+            raise RuntimeError("Client not connected")
+        from telethon.tl.functions.messages import MarkDialogUnreadRequest
+        from telethon.tl.types import InputDialogPeer
+
+        peer = await self._client.get_input_entity(chat)
+        await self._client(
+            MarkDialogUnreadRequest(
+                peer=InputDialogPeer(peer=peer),
+                unread=unread,
+            )
+        )
+        return True
+
+    async def archive_dialog(self, chat: Any, archived: bool = True) -> Any:
+        """Move a conversation to or from Telegram's Archive folder."""
+        if not self._client:
+            raise RuntimeError("Client not connected")
+        return await self._client.edit_folder(chat, folder=1 if archived else 0)
+
     # =========================================================================
     # Media Operations
     # =========================================================================
