@@ -3258,6 +3258,41 @@ class MainWindow(Gtk.ApplicationWindow):
         if isinstance(entity, User) and not getattr(entity, "bot", False):
             self._last_chat_user_status[dialog.id] = self._client.format_user_status(entity)
 
+    def _navigate_unread_chat(self, direction: int) -> bool:
+        """Move focus to the previous or next unread conversation."""
+        rows = []
+        child = self._chat_listbox.get_first_child()
+        while child is not None:
+            if isinstance(child, ChatRow) and child.get_visible():
+                rows.append(child)
+            child = child.get_next_sibling()
+        if not rows:
+            self._announcer.announce("No chats in this folder")
+            return True
+
+        focus = self.get_focus()
+        current = self._chat_listbox.get_selected_row()
+        if not isinstance(current, ChatRow) or current not in rows:
+            current = None
+            node = focus
+            while node is not None and node is not self._chat_listbox:
+                if isinstance(node, ChatRow):
+                    current = node
+                    break
+                node = node.get_parent()
+        index = rows.index(current) if current in rows else (-1 if direction > 0 else 0)
+        for step in range(1, len(rows) + 1):
+            candidate = rows[(index + direction * step) % len(rows)]
+            if self._dialog_has_unread_state(candidate.dialog):
+                self._chat_listbox.select_row(candidate)
+                candidate.grab_focus()
+                self._announcer.announce(
+                    f"{candidate.dialog.name}, unread chat"
+                )
+                return True
+        self._announcer.announce("No unread chats in this folder")
+        return True
+
     def _on_focus_chat_list_shortcut(self, *args) -> bool:
         """Move keyboard focus to the conversations list."""
         if self._messages_loading or self._initial_focus_pending:
@@ -4084,6 +4119,7 @@ class MainWindow(Gtk.ApplicationWindow):
 
     def _on_chat_activated(self, listbox: Gtk.ListBox, row: ChatRow) -> None:
         """Open a conversation, or its topic list when it is a forum group."""
+        self._selected_message_ids.clear()
         self._current_dialog = row.dialog
         self._current_topic = None
         self._remember_current_chat_user_status()
@@ -6330,11 +6366,16 @@ class MainWindow(Gtk.ApplicationWindow):
         self._start_forwarding_messages([message], source)
 
     def _get_selected_messages(self) -> list[Any]:
-        return [
-            row.message for row in self._messages_listbox
-            if isinstance(row, MessageRow)
-            and getattr(row.message, "id", None) in self._selected_message_ids
-        ]
+        messages = []
+        row = self._messages_listbox.get_first_child()
+        while row is not None:
+            if (
+                isinstance(row, MessageRow)
+                and getattr(row.message, "id", None) in self._selected_message_ids
+            ):
+                messages.append(row.message)
+            row = row.get_next_sibling()
+        return messages
 
     def _toggle_focused_message_selection(self) -> bool:
         focus = self.get_focus()
