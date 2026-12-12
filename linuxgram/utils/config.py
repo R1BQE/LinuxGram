@@ -14,16 +14,19 @@ from typing import Any
 logger = logging.getLogger(__name__)
 
 
+# Letter shortcuts use XKB physical keycodes so their meaning does not
+# change when the user switches keyboard layouts. Format:
+# physical:<XKB keycode>:<Gdk modifier mask>
 DEFAULT_SHORTCUTS = {
-    "copy_message_text": "<Control>c",
-    "show_message_text": "<Alt>c",
-    "media_play": "<Alt>p",
+    "copy_message_text": "physical:54:4",  # Ctrl + physical C
+    "show_message_text": "physical:54:8",  # Alt + physical C
+    "media_play": "physical:33:8",  # Alt + physical P
     "media_toggle": "space",
     "media_seek_backward": "<Control><Shift>Left",
     "media_seek_forward": "<Control><Shift>Right",
-    "media_speed": "<Alt>s",
-    "announce_chat_status": "<Alt>t",
-    "toggle_chat_status_announcements": "<Control><Shift>t",
+    "media_speed": "physical:39:8",  # Alt + physical S
+    "announce_chat_status": "physical:28:8",  # Alt + physical T
+    "toggle_chat_status_announcements": "physical:28:5",  # Ctrl + Shift + physical T
 }
 
 
