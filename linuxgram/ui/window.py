@@ -2403,8 +2403,24 @@ class MainWindow(Gtk.ApplicationWindow):
         if folder_id is not None:
             self._mark_folder_as_read(int(folder_id))
 
+    @staticmethod
+    def _dialog_has_unread_state(dialog: Any) -> bool:
+        """Return whether a dialog has unread messages or a manual unread marker."""
+        raw_dialog = getattr(dialog, "dialog", None)
+        return bool(
+            getattr(dialog, "unread_count", 0) > 0
+            or getattr(dialog, "unread_mark", False)
+            or getattr(raw_dialog, "unread_mark", False)
+        )
+
     def _mark_folder_as_read(self, folder_id: int) -> None:
-        dialogs = [d for d in self._get_dialogs_for_folder(folder_id) if getattr(d, "unread_count", 0) > 0]
+        # Telegram allows marking a dialog as unread without any unread messages.
+        # Such dialogs have unread_count == 0 but still need to be included here.
+        dialogs = [
+            dialog
+            for dialog in self._get_dialogs_for_folder(folder_id)
+            if self._dialog_has_unread_state(dialog)
+        ]
         if not dialogs:
             self._announcer.announce("No unread chats in this folder")
             return
@@ -2413,9 +2429,13 @@ class MainWindow(Gtk.ApplicationWindow):
             completed = 0
             for item in dialogs:
                 try:
-                    await self._client.mark_read(item.entity, item.message)
+                    # Passing None marks the whole conversation as read, including
+                    # manually unread dialogs that have no unread message counter.
+                    await self._client.mark_read(item.entity, None)
                     await self._client.mark_dialog_unread(item.entity, unread=False)
                     item.unread_count = 0
+                    if hasattr(item, "unread_mark"):
+                        item.unread_mark = False
                     raw_dialog = getattr(item, "dialog", None)
                     if raw_dialog is not None and hasattr(raw_dialog, "unread_mark"):
                         raw_dialog.unread_mark = False
@@ -3763,7 +3783,7 @@ class MainWindow(Gtk.ApplicationWindow):
                 "Archive" if folder_id == 1 else self._folder_title(row._linuxgram_folder)
             )
             dialogs = self._get_dialogs_for_folder(folder_id)
-            unread_chats = sum(1 for dialog in dialogs if getattr(dialog, "unread_count", 0) > 0)
+            unread_chats = sum(1 for dialog in dialogs if self._dialog_has_unread_state(dialog))
             label_text = f"{title}, {unread_chats} unread chats"
             row._linuxgram_folder_label.set_label(
                 f"{title} ({unread_chats})" if unread_chats else title
