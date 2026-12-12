@@ -690,8 +690,12 @@ class LinuxGramApplication(Gtk.Application):
                 return False
 
             dialog.connect("close-request", on_dialog_close_request)
+            def focus_save_button() -> bool:
+                save_button.grab_focus()
+                return GLib.SOURCE_REMOVE
+
             dialog.present()
-            GLib.idle_add(save_button.grab_focus)
+            GLib.idle_add(focus_save_button)
 
         def format_shortcut(accelerator: str) -> str:
             if not accelerator:
