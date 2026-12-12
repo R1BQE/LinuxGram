@@ -13,14 +13,14 @@ import gi
 
 gi.require_version("Gtk", "4.0")
 
-from gi.repository import Gio, GLib, Gtk
+from gi.repository import Gdk, Gio, GLib, Gtk
 
 from linuxgram.core.auth import AuthManager, AuthState
 from linuxgram.core.client import LinuxGramClient
 from linuxgram.ui.login import LoginView
 from linuxgram.ui.window import MainWindow
 from linuxgram.utils.async_bridge import run_async
-from linuxgram.utils.config import Config
+from linuxgram.utils.config import DEFAULT_SHORTCUTS, Config
 
 logger = logging.getLogger(__name__)
 
@@ -156,8 +156,8 @@ class LinuxGramApplication(Gtk.Application):
 
         preferences = Gtk.Window(
             title="LinuxGram - Preferences",
-            default_width=480,
-            default_height=560,
+            default_width=640,
+            default_height=650,
             transient_for=self._main_window or self._login_window,
             modal=True,
         )
@@ -451,7 +451,170 @@ class LinuxGramApplication(Gtk.Application):
         preferences.connect("close-request", on_close_request)
 
         scroll.set_child(content)
-        preferences.set_child(scroll)
+
+        # Keyboard shortcuts are kept on a separate tab and can be recorded
+        # directly from the keyboard, without typing accelerator syntax.
+        shortcuts_scroll = Gtk.ScrolledWindow(vexpand=True)
+        shortcuts_scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        shortcuts_content = Gtk.Box(
+            orientation=Gtk.Orientation.VERTICAL,
+            spacing=12,
+        )
+        shortcuts_content.set_margin_top(24)
+        shortcuts_content.set_margin_bottom(24)
+        shortcuts_content.set_margin_start(24)
+        shortcuts_content.set_margin_end(24)
+
+        shortcuts_intro = Gtk.Label(
+            label="Select a shortcut field and press the desired key combination. "
+            "Press Backspace to clear a shortcut. Changes are saved automatically."
+        )
+        shortcuts_intro.set_xalign(0)
+        shortcuts_intro.set_wrap(True)
+        shortcuts_content.append(shortcuts_intro)
+
+        shortcut_labels = {
+            "copy_message_text": "Copy focused message text",
+            "show_message_text": "Open focused message text for reading",
+            "media_play": "Play video or toggle audio with Alt+P action",
+            "media_toggle": "Play or pause focused audio message",
+            "media_seek_backward": "Seek audio backward by 5 seconds",
+            "media_seek_forward": "Seek audio forward by 5 seconds",
+            "media_speed": "Change audio playback speed",
+            "announce_chat_status": "Announce current chat status",
+            "toggle_chat_status_announcements": "Toggle automatic chat status announcements",
+        }
+        shortcut_entries: dict[str, Gtk.Entry] = {}
+        shortcut_status = Gtk.Label()
+        shortcut_status.set_xalign(0)
+        shortcut_status.set_wrap(True)
+
+        for shortcut_name, shortcut_label in shortcut_labels.items():
+            row = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+            label_widget = Gtk.Label(label=shortcut_label)
+            label_widget.set_xalign(0)
+            label_widget.update_property(
+                [Gtk.AccessibleProperty.LABEL],
+                [shortcut_label],
+            )
+            row.append(label_widget)
+
+            entry = Gtk.Entry()
+            entry.set_editable(False)
+            entry.set_hexpand(True)
+            entry.set_text(
+                self._config.shortcut_bindings.get(
+                    shortcut_name, DEFAULT_SHORTCUTS[shortcut_name]
+                ) or "Disabled"
+            )
+            entry.set_placeholder_text("Focus and press a shortcut")
+            entry.update_property(
+                [Gtk.AccessibleProperty.LABEL, Gtk.AccessibleProperty.HELP_TEXT],
+                [shortcut_label, "Press a key combination to assign it. Backspace clears it."],
+            )
+            row.append(entry)
+            shortcuts_content.append(row)
+            shortcut_entries[shortcut_name] = entry
+
+            recorder = Gtk.EventControllerKey()
+            recorder.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
+
+            def on_shortcut_recorded(
+                _controller: Gtk.EventControllerKey,
+                keyval: int,
+                _keycode: int,
+                state: int,
+                *,
+                name: str = shortcut_name,
+                target: Gtk.Entry = entry,
+            ) -> bool:
+                modifiers = state & (
+                    Gdk.ModifierType.CONTROL_MASK
+                    | Gdk.ModifierType.ALT_MASK
+                    | Gdk.ModifierType.SHIFT_MASK
+                    | Gdk.ModifierType.SUPER_MASK
+                )
+                if keyval in (
+                    Gdk.KEY_Control_L, Gdk.KEY_Control_R,
+                    Gdk.KEY_Alt_L, Gdk.KEY_Alt_R,
+                    Gdk.KEY_Shift_L, Gdk.KEY_Shift_R,
+                    Gdk.KEY_Super_L, Gdk.KEY_Super_R,
+                ):
+                    return True
+
+                if keyval == Gdk.KEY_BackSpace and not modifiers:
+                    accelerator = ""
+                elif keyval == Gdk.KEY_space and not modifiers:
+                    accelerator = "space"
+                elif modifiers:
+                    accelerator = Gdk.accelerator_name(keyval, modifiers)
+                else:
+                    shortcut_status.set_text(
+                        "Use at least one modifier key, or Space."
+                    )
+                    return True
+
+                if accelerator:
+                    try:
+                        if Gtk.ShortcutTrigger.parse_string(accelerator) is None:
+                            raise ValueError("Invalid shortcut")
+                    except (TypeError, ValueError, GLib.Error):
+                        shortcut_status.set_text("This key combination is not supported.")
+                        return True
+
+                    duplicate = next(
+                        (
+                            other_name
+                            for other_name, other_value in self._config.shortcut_bindings.items()
+                            if other_name != name and other_value == accelerator
+                        ),
+                        None,
+                    )
+                    if duplicate:
+                        shortcut_status.set_text(
+                            f"This combination is already assigned to: "
+                            f"{shortcut_labels.get(duplicate, duplicate)}."
+                        )
+                        return True
+
+                self._config.shortcut_bindings[name] = accelerator
+                self._config.save()
+                target.set_text(accelerator or "Disabled")
+                shortcut_status.set_text(
+                    f"{shortcut_label} {'disabled' if not accelerator else 'assigned'}"
+                )
+                if self._main_window:
+                    self._main_window._setup_custom_shortcuts()
+                return True
+
+            recorder.connect("key-pressed", on_shortcut_recorded)
+            entry.add_controller(recorder)
+
+        shortcuts_content.append(shortcut_status)
+        reset_shortcuts = Gtk.Button(label="Restore default shortcuts")
+        reset_shortcuts.set_halign(Gtk.Align.START)
+
+        def on_reset_shortcuts(_button: Gtk.Button) -> None:
+            self._config.shortcut_bindings = DEFAULT_SHORTCUTS.copy()
+            self._config.save()
+            for name, entry in shortcut_entries.items():
+                entry.set_text(DEFAULT_SHORTCUTS[name])
+            shortcut_status.set_text("Default shortcuts restored.")
+            if self._main_window:
+                self._main_window._setup_custom_shortcuts()
+
+        reset_shortcuts.connect("clicked", on_reset_shortcuts)
+        shortcuts_content.append(reset_shortcuts)
+        shortcuts_scroll.set_child(shortcuts_content)
+
+        notebook = Gtk.Notebook()
+        notebook.append_page(scroll, Gtk.Label(label="General"))
+        notebook.append_page(shortcuts_scroll, Gtk.Label(label="Keys"))
+        notebook.update_property(
+            [Gtk.AccessibleProperty.LABEL],
+            ["Preferences tabs"],
+        )
+        preferences.set_child(notebook)
         self._preferences_window = preferences
         preferences.present()
 
