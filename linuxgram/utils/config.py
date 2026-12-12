@@ -273,9 +273,26 @@ class Config:
         saved_shortcuts = data.get("shortcut_bindings")
         if isinstance(saved_shortcuts, dict):
             self.shortcut_bindings = DEFAULT_SHORTCUTS.copy()
+            legacy_defaults = {
+                "copy_message_text": "<Control>c",
+                "show_message_text": "<Alt>c",
+                "media_play": "<Alt>p",
+                "media_toggle": "space",
+                "media_seek_backward": "<Control><Shift>Left",
+                "media_seek_forward": "<Control><Shift>Right",
+                "media_speed": "<Alt>s",
+                "announce_chat_status": "<Alt>t",
+                "toggle_chat_status_announcements": "<Control><Shift>t",
+            }
             for name, accelerator in saved_shortcuts.items():
-                if name in DEFAULT_SHORTCUTS and isinstance(accelerator, str):
-                    self.shortcut_bindings[name] = accelerator
+                if name not in DEFAULT_SHORTCUTS or not isinstance(accelerator, str):
+                    continue
+                # Upgrade shipped defaults from layout-dependent keyvals to
+                # their physical-key equivalents. New user assignments are
+                # already stored in the physical:<keycode>:<modifiers> format.
+                if accelerator == legacy_defaults.get(name):
+                    accelerator = DEFAULT_SHORTCUTS[name]
+                self.shortcut_bindings[name] = accelerator
         elif "typing_announcement_debounce_seconds" in data:
             # Backward compatibility with older config files.
             self.typing_activity_timeout_seconds = float(data["typing_announcement_debounce_seconds"])
