@@ -1688,6 +1688,10 @@ class MainWindow(Gtk.ApplicationWindow):
         delete_folder_action.connect("activate", self._on_delete_folder_action)
         self.add_action(delete_folder_action)
 
+        edit_folder_action = Gio.SimpleAction.new("edit-folder", None)
+        edit_folder_action.connect("activate", self._on_edit_folder_action)
+        self.add_action(edit_folder_action)
+
         unarchive_all_action = Gio.SimpleAction.new("unarchive-all-dialogs", None)
         unarchive_all_action.connect("activate", self._on_unarchive_all_dialogs)
         self.add_action(unarchive_all_action)
@@ -2250,6 +2254,8 @@ class MainWindow(Gtk.ApplicationWindow):
         if self._folder_context_menu is not None:
             self._folder_context_menu.unparent()
         menu = Gio.Menu()
+        if folder_id not in (0, 1):
+            menu.append("Edit folder", "win.edit-folder")
         menu.append("Mark all as read", "win.mark-folder-as-read")
         if folder_id == 1:
             menu.append("Unarchive all chats", "win.unarchive-all-dialogs")
@@ -2342,6 +2348,136 @@ class MainWindow(Gtk.ApplicationWindow):
                 row.update_dialog(item)
         self._update_folder_counts()
         self._announcer.announce(f"{title}: {count} chats marked as read")
+
+    def _on_edit_folder_action(self, action: Gio.SimpleAction, param: None) -> None:
+        """Open an accessible editor for a custom folder's title and filter rules."""
+        folder_id = self._context_menu_folder_id
+        if folder_id in (None, 0, 1):
+            return
+        folder = next(
+            (item for item in self._folder_filters if int(getattr(item, "id", 0)) == folder_id),
+            None,
+        )
+        if folder is None:
+            self._announcer.announce("The selected folder no longer exists")
+            return
+
+        editor = Gtk.Window(
+            title=f"Edit folder: {self._folder_title(folder)}",
+            transient_for=self,
+            modal=True,
+            default_width=460,
+            default_height=560,
+        )
+        editor.set_application(self)
+        editor.update_property(
+            [Gtk.AccessibleProperty.LABEL],
+            [f"Edit folder {self._folder_title(folder)}"],
+        )
+        content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+        content.set_margin_top(20)
+        content.set_margin_bottom(20)
+        content.set_margin_start(20)
+        content.set_margin_end(20)
+
+        title_label = Gtk.Label(label="Folder name")
+        title_label.set_xalign(0)
+        content.append(title_label)
+        title_entry = Gtk.Entry()
+        title_entry.set_text(self._folder_title(folder))
+        title_entry.set_activates_default(True)
+        title_entry.update_property(
+            [Gtk.AccessibleProperty.LABEL], ["Folder name"]
+        )
+        content.append(title_entry)
+
+        options = [
+            ("contacts", "Contacts"),
+            ("non_contacts", "Non-contacts"),
+            ("groups", "Groups"),
+            ("broadcasts", "Channels"),
+            ("bots", "Bots"),
+            ("exclude_muted", "Exclude muted chats"),
+            ("exclude_read", "Exclude read chats"),
+            ("exclude_archived", "Exclude archived chats"),
+        ]
+        controls: dict[str, Gtk.CheckButton] = {}
+        for name, label in options:
+            check = Gtk.CheckButton(label=label)
+            check.set_active(bool(getattr(folder, name, False)))
+            controls[name] = check
+            content.append(check)
+
+        help_label = Gtk.Label(
+            label="Chats explicitly added or removed through the chat context menu "
+            "will remain in the folder membership lists."
+        )
+        help_label.set_xalign(0)
+        help_label.set_wrap(True)
+        help_label.add_css_class("dim-label")
+        content.append(help_label)
+
+        buttons = Gtk.Box(
+            orientation=Gtk.Orientation.HORIZONTAL,
+            spacing=8,
+            halign=Gtk.Align.END,
+        )
+        cancel = Gtk.Button(label="Cancel")
+        save = Gtk.Button(label="Save")
+        save.add_css_class("suggested-action")
+        buttons.append(cancel)
+        buttons.append(save)
+        content.append(buttons)
+        editor.set_child(content)
+
+        cancel.connect("clicked", lambda _button: editor.close())
+
+        def save_changes(_button: Gtk.Button) -> None:
+            title = title_entry.get_text().strip()
+            if not title:
+                self._announcer.announce("Folder name cannot be empty")
+                title_entry.grab_focus()
+                return
+            settings = {
+                name: control.get_active()
+                for name, control in controls.items()
+            }
+            save.set_sensitive(False)
+            create_task_with_callback(
+                self._client.edit_dialog_filter(folder_id, title, settings),
+                lambda _result: self._on_folder_edit_saved(editor, title),
+                lambda error: self._on_folder_edit_error(editor, save, error),
+            )
+
+        save.connect("clicked", save_changes)
+        editor.set_default_widget(save)
+        editor.present()
+        GLib.idle_add(title_entry.grab_focus)
+
+    def _on_folder_edit_saved(self, editor: Gtk.Window, title: str) -> None:
+        editor.close()
+
+        async def refresh() -> list[Any]:
+            return await self._client.get_dialog_filters()
+
+        create_task_with_callback(
+            refresh(),
+            lambda filters: self._finish_folder_edit(filters, title),
+            lambda error: self._announcer.announce(f"Folder refresh failed: {error}"),
+        )
+
+    def _on_folder_edit_error(
+        self, editor: Gtk.Window, save_button: Gtk.Button, error: Exception
+    ) -> None:
+        save_button.set_sensitive(True)
+        self._announcer.announce(f"Failed to save folder: {error}")
+        logger.exception("Failed to edit chat folder: %s", error)
+
+    def _finish_folder_edit(self, filters: list[Any], title: str) -> None:
+        self._folder_filters = filters
+        self._build_folder_rows()
+        self._render_dialog_list()
+        self._announcer.announce(f"Folder updated: {title}")
 
     def _on_delete_folder_action(self, action, param) -> None:
         folder_id = self._context_menu_folder_id
