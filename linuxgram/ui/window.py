@@ -2570,6 +2570,8 @@ class MainWindow(Gtk.ApplicationWindow):
 
         # Media playback controls act on the message that currently owns focus.
         for trigger, callback in (
+            ("<Control>c", self._on_copy_message_text_shortcut),
+            ("<Alt>c", self._on_show_message_text_shortcut),
             ("<Alt>p", self._on_media_play_shortcut),
             ("space", self._on_media_space_shortcut),
             ("<Control><Alt>Left", lambda *args: self._on_media_seek_shortcut(-5)),
@@ -2647,6 +2649,89 @@ class MainWindow(Gtk.ApplicationWindow):
         if require_row_focus and focus is not row:
             return None
         return row
+
+    def _get_text_shortcut_row(self) -> MessageRow | None:
+        """Return the message row that currently contains keyboard focus."""
+        return self._get_media_shortcut_row()
+
+    def _on_copy_message_text_shortcut(self, *args) -> bool:
+        """Copy the complete raw text of the focused message."""
+        row = self._get_text_shortcut_row()
+        if row is None:
+            return False
+
+        message_text = row._get_raw_message_text()
+        if not message_text.strip():
+            self._announcer.announce("Has no text")
+            return True
+
+        display = Gdk.Display.get_default()
+        if display is None:
+            self._announcer.announce("Could not access the clipboard")
+            return True
+
+        display.get_clipboard().set(message_text)
+        self._announcer.announce("Message text copied")
+        return True
+
+    def _on_show_message_text_shortcut(self, *args) -> bool:
+        """Open a separate, screen-reader-friendly window with message text."""
+        row = self._get_text_shortcut_row()
+        if row is None:
+            return False
+
+        message_text = row._get_raw_message_text()
+        if not message_text.strip():
+            self._announcer.announce("Has no text")
+            return True
+
+        dialog = Gtk.Window(
+            title="Message text",
+            transient_for=self,
+            modal=True,
+            default_width=650,
+            default_height=450,
+        )
+        dialog.update_property(
+            [Gtk.AccessibleProperty.LABEL],
+            ["Message text"],
+        )
+
+        content = Gtk.Box(
+            orientation=Gtk.Orientation.VERTICAL,
+            spacing=8,
+        )
+        content.set_margin_start(12)
+        content.set_margin_end(12)
+        content.set_margin_top(12)
+        content.set_margin_bottom(12)
+
+        text_view = Gtk.TextView()
+        text_view.get_buffer().set_text(message_text)
+        text_view.set_editable(False)
+        text_view.set_cursor_visible(False)
+        text_view.set_wrap_mode(Gtk.WrapMode.WORD_CHAR)
+        text_view.set_monospace(False)
+        text_view.update_property(
+            [Gtk.AccessibleProperty.LABEL],
+            ["Full text of the focused message"],
+        )
+
+        scrolled = Gtk.ScrolledWindow()
+        scrolled.set_hexpand(True)
+        scrolled.set_vexpand(True)
+        scrolled.set_child(text_view)
+        content.append(scrolled)
+
+        close_button = Gtk.Button(label="Close")
+        close_button.set_halign(Gtk.Align.END)
+        close_button.connect("clicked", lambda _button: dialog.close())
+        content.append(close_button)
+
+        dialog.set_child(content)
+        dialog.present()
+        text_view.grab_focus()
+        return True
 
     def _on_media_play_shortcut(self, *args) -> bool:
         row = self._get_media_shortcut_row()
