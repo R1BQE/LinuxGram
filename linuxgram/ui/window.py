@@ -576,7 +576,7 @@ class MessageRow(Gtk.ListBoxRow):
 
         # Telegram may render command-like text without attaching a BotCommand
         # entity (for example, commands mentioned in a bot's explanatory text).
-        command_pattern = re.compile(r"(?<![\\w/])/[A-Za-z_][A-Za-z0-9_]{0,31}(?:@[A-Za-z0-9_]{1,32})?")
+        command_pattern = re.compile(r"(?<![\w/])/[A-Za-z_][A-Za-z0-9_]{0,31}(?:@[A-Za-z0-9_]{1,32})?")
         known_ranges = {(item[0], item[1]) for item in entities}
         for match in command_pattern.finditer(text):
             if (match.start(), match.end()) not in known_ranges:
