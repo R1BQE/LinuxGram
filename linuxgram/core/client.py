@@ -368,6 +368,12 @@ class LinuxGramClient:
             raise RuntimeError("Client not connected")
         return await self._client.edit_folder(chat, folder=1 if archived else 0)
 
+    async def unarchive_all_dialogs(self) -> Any:
+        """Move every conversation out of Telegram's Archive folder."""
+        if not self._client:
+            raise RuntimeError("Client not connected")
+        return await self._client.edit_folder(unpack=1)
+
     # =========================================================================
     # Media Operations
     # =========================================================================
