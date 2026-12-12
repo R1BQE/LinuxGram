@@ -2582,6 +2582,44 @@ class MainWindow(Gtk.ApplicationWindow):
         )
         accelerator = Gtk.accelerator_name(keyval, modifiers)
         physical_accelerator = f"physical:{keycode}:{int(modifiers)}"
+        # Compatibility for shortcuts recorded by older LinuxGram versions.
+        # Gtk.accelerator_name() may have saved either a Latin or Cyrillic
+        # keyval; both symbols are mapped to the same physical XKB position.
+        russian_key_positions = {
+            "Cyrillic_shorti": 24, "Cyrillic_tse": 25, "Cyrillic_u": 26,
+            "Cyrillic_ka": 27, "Cyrillic_ie": 28, "Cyrillic_en": 29,
+            "Cyrillic_ghe": 30, "Cyrillic_sha": 31, "Cyrillic_shcha": 32,
+            "Cyrillic_ze": 33, "Cyrillic_ef": 38, "Cyrillic_yeru": 39,
+            "Cyrillic_ve": 40, "Cyrillic_a": 41, "Cyrillic_pe": 42,
+            "Cyrillic_er": 43, "Cyrillic_o": 44, "Cyrillic_el": 45,
+            "Cyrillic_de": 46, "Cyrillic_ya": 52, "Cyrillic_che": 53,
+            "Cyrillic_es": 54, "Cyrillic_em": 55, "Cyrillic_i": 56,
+            "Cyrillic_te": 57, "Cyrillic_softsign": 58,
+        }
+        latin_key_positions = {
+            "q": 24, "w": 25, "e": 26, "r": 27, "t": 28, "y": 29,
+            "u": 30, "i": 31, "o": 32, "p": 33, "a": 38, "s": 39,
+            "d": 40, "f": 41, "g": 42, "h": 43, "j": 44, "k": 45,
+            "l": 46, "z": 52, "x": 53, "c": 54, "v": 55, "b": 56,
+            "n": 57, "m": 58,
+        }
+
+        def legacy_binding_matches(configured: str) -> bool:
+            if configured.startswith("physical:"):
+                return configured == physical_accelerator
+            parsed, configured_keyval, configured_modifiers = Gtk.accelerator_parse(
+                configured
+            )
+            if not parsed or configured_modifiers != modifiers:
+                return configured == accelerator
+            key_name = Gdk.keyval_name(configured_keyval) or ""
+            physical_key = latin_key_positions.get(key_name.lower())
+            if physical_key is None:
+                physical_key = russian_key_positions.get(key_name)
+            if physical_key is not None:
+                return physical_key == keycode
+            return configured == accelerator
+
         callbacks = {
             "copy_message_text": self._on_copy_message_text_shortcut,
             "show_message_text": self._on_show_message_text_shortcut,
@@ -2595,10 +2633,7 @@ class MainWindow(Gtk.ApplicationWindow):
         }
         for name, callback in callbacks.items():
             configured = self._config.shortcut_bindings.get(name, "")
-            if configured and (
-                configured == physical_accelerator
-                or (not configured.startswith("physical:") and configured == accelerator)
-            ):
+            if configured and legacy_binding_matches(configured):
                 logger.debug(
                     "Keyboard shortcut activated: %s (%s)",
                     name,
