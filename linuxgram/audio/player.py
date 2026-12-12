@@ -199,7 +199,7 @@ class AudioPlayer:
         position_ns = int(position_seconds * Gst.SECOND)
         return self._pipeline.seek_simple(
             Gst.Format.TIME,
-            Gst.SeekFlags.FLUSH | Gst.SeekFlags.KEY_UNIT,
+            Gst.SeekFlags.FLUSH | Gst.SeekFlags.ACCURATE,
             position_ns,
         )
 
