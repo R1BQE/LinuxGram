@@ -758,49 +758,17 @@ class LinuxGramApplication(Gtk.Application):
         shortcuts_content.append(reset_shortcuts)
         shortcuts_scroll.set_child(shortcuts_content)
 
-        # Use labelled buttons for page navigation. Unlike the old Notebook
-        # tabs, these controls expose their names directly to assistive tech.
-        page_navigation = Gtk.Box(
-            orientation=Gtk.Orientation.HORIZONTAL,
-            spacing=8,
-        )
-        general_page_button = Gtk.ToggleButton(label="General settings")
-        shortcuts_page_button = Gtk.ToggleButton(label="Keyboard shortcuts")
-        shortcuts_page_button.set_group(general_page_button)
-        general_page_button.set_active(True)
-        general_page_button.update_property(
-            [Gtk.AccessibleProperty.LABEL],
-            ["General settings page"],
-        )
-        shortcuts_page_button.update_property(
-            [Gtk.AccessibleProperty.LABEL],
-            ["Keyboard shortcuts page"],
-        )
-        page_navigation.append(general_page_button)
-        page_navigation.append(shortcuts_page_button)
+        # Use a real GTK notebook so assistive technology receives tab/page
+        # semantics instead of two unrelated toggle buttons.
+        pages = Gtk.Notebook()
+        pages.set_vexpand(True)
+        pages.set_scrollable(True)
+        pages.set_tab_pos(Gtk.PositionType.TOP)
+        pages.append_page(scroll, Gtk.Label(label="General settings"))
+        pages.append_page(shortcuts_scroll, Gtk.Label(label="Keyboard shortcuts"))
+        pages.set_current_page(0)
 
-        pages = Gtk.Stack(vexpand=True)
-        pages.add_named(scroll, "general")
-        pages.add_named(shortcuts_scroll, "shortcuts")
-
-        general_page_button.connect(
-            "toggled",
-            lambda button: pages.set_visible_child_name("general")
-            if button.get_active() else None,
-        )
-        shortcuts_page_button.connect(
-            "toggled",
-            lambda button: pages.set_visible_child_name("shortcuts")
-            if button.get_active() else None,
-        )
-
-        preferences_content = Gtk.Box(
-            orientation=Gtk.Orientation.VERTICAL,
-            spacing=12,
-        )
-        preferences_content.append(page_navigation)
-        preferences_content.append(pages)
-        preferences.set_child(preferences_content)
+        preferences.set_child(pages)
         self._preferences_window = preferences
         preferences.present()
 
