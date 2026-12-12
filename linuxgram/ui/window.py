@@ -3237,6 +3237,9 @@ class MainWindow(Gtk.ApplicationWindow):
         if not self._current_dialog:
             self._announcer.announce("No chat selected")
             return True
+        if self._topics_scrolled.get_visible():
+            self._announcer.announce("Select a topic before navigating messages")
+            return True
 
         if self._messages_loading or self._initial_focus_pending:
             # The initial history request and its deferred focus restoration
@@ -3503,7 +3506,11 @@ class MainWindow(Gtk.ApplicationWindow):
 
     def _on_load_older_messages_shortcut(self, *args) -> bool:
         """Handle the Page Up shortcut for loading older messages."""
-        if not self._current_dialog or self._loading_older_messages:
+        if (
+            not self._current_dialog
+            or self._loading_older_messages
+            or not self._messages_scrolled.get_visible()
+        ):
             return False
 
         run_async(self._load_older_messages())
@@ -4407,6 +4414,7 @@ class MainWindow(Gtk.ApplicationWindow):
         """Load an older page of messages for the current chat."""
         if (
             not self._current_dialog
+            or not self._messages_scrolled.get_visible()
             or self._oldest_loaded_message_id is None
             or self._history_exhausted
             or self._loading_older_messages
