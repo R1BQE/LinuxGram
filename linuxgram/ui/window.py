@@ -1614,15 +1614,15 @@ class MainWindow(Gtk.ApplicationWindow):
         selected_row = self._messages_listbox.get_selected_row()
 
         if selected_row and isinstance(selected_row, MessageRow):
-            # Entity actions precede Telegram's inline keyboard in forward
-            # navigation, so reverse navigation must visit them first.
-            if selected_row._entity_action_buttons:
-                if self._grab_focus_and_verify(selected_row._entity_action_buttons[-1]):
-                    return True
-
+            # Reverse the forward order: Telegram's inline keyboard comes
+            # after entity actions, so it is the first target from the editor.
             buttons_widget = selected_row._inline_buttons_widget
             if buttons_widget and buttons_widget._buttons:
                 if self._grab_focus_and_verify(buttons_widget._buttons[-1]):
+                    return True
+
+            if selected_row._entity_action_buttons:
+                if self._grab_focus_and_verify(selected_row._entity_action_buttons[-1]):
                     return True
 
             if self._grab_focus_and_verify(selected_row):
