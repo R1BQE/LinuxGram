@@ -14,6 +14,20 @@ from typing import Any
 logger = logging.getLogger(__name__)
 
 
+DEFAULT_SHORTCUTS = {
+    "copy_message_text": "<Control>c",
+    "show_message_text": "<Alt>c",
+    "media_play": "<Alt>p",
+    "media_toggle": "space",
+    "media_seek_backward": "<Control><Shift>Left",
+    "media_seek_forward": "<Control><Shift>Right",
+    "media_speed": "<Alt>s",
+    "announce_chat_status": "<Alt>t",
+    "toggle_chat_status_announcements": "<Control><Shift>t",
+}
+
+
+
 def _load_api_credentials() -> tuple[int, str]:
     """Load credentials from environment, generated release config, or private file."""
     env_id = os.environ.get("TELEGRAM_API_ID", "").strip()
@@ -155,6 +169,9 @@ class Config:
     high_contrast: bool = False
     typing_announcements_enabled: bool = True
     typing_activity_timeout_seconds: float = 5.0
+    shortcut_bindings: dict[str, str] = field(
+        default_factory=lambda: DEFAULT_SHORTCUTS.copy()
+    )
 
     # Audio settings
     voice_message_volume: float = 1.0
@@ -185,6 +202,7 @@ class Config:
             "high_contrast": self.high_contrast,
             "typing_announcements_enabled": self.typing_announcements_enabled,
             "typing_activity_timeout_seconds": self.typing_activity_timeout_seconds,
+            "shortcut_bindings": self.shortcut_bindings,
             "voice_message_volume": self.voice_message_volume,
             "voice_recording_shortcut_sends_immediately": self.voice_recording_shortcut_sends_immediately,
             "sound_effects_enabled": self.sound_effects_enabled,
@@ -249,6 +267,12 @@ class Config:
             self.typing_announcements_enabled = bool(data["typing_announcements_enabled"])
         if "typing_activity_timeout_seconds" in data:
             self.typing_activity_timeout_seconds = float(data["typing_activity_timeout_seconds"])
+        saved_shortcuts = data.get("shortcut_bindings")
+        if isinstance(saved_shortcuts, dict):
+            self.shortcut_bindings = DEFAULT_SHORTCUTS.copy()
+            for name, accelerator in saved_shortcuts.items():
+                if name in DEFAULT_SHORTCUTS and isinstance(accelerator, str):
+                    self.shortcut_bindings[name] = accelerator
         elif "typing_announcement_debounce_seconds" in data:
             # Backward compatibility with older config files.
             self.typing_activity_timeout_seconds = float(data["typing_announcement_debounce_seconds"])

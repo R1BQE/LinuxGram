@@ -9,6 +9,8 @@ An accessible Telegram client for Linux, designed to work with screen readers su
 - Sending and receiving text messages.
 - Multi-line message composer: `Enter` sends, `Shift+Enter` inserts a new line.
 - Voice message recording and playback.
+- In-app playback of audio files, including MP3, M4A, OGG, and Opus.
+- Video downloads with automatic opening in the system's default media player.
 - File uploads and downloads.
 - Search for users, groups, and channels.
 - Keyboard-accessible user profiles and selectable profile fields.
@@ -106,6 +108,15 @@ The current AppImage bundles LinuxGram and its Python Telegram client dependenci
 | `Alt+2` | Focus the latest message in the current chat |
 | `Alt+3` | Focus the first unread incoming message in the current chat |
 | `Alt+B` | Focus the inline bot keyboard on the focused message |
+| `Ctrl+C` (on a message) | Copy the complete text of the focused message |
+| `Alt+C` (on a message) | Open the complete message text in a separate reading window |
+| `Alt+P` | Play/pause audio on the focused media message; download and open video externally |
+| `Space` (on a focused voice/audio message) | Play or pause the message |
+| `Ctrl+Shift+Left` / `Ctrl+Shift+Right` | Seek 5 seconds backward / forward in the focused audio message |
+| `Alt+S` | Cycle audio speed: 1x, 1.5x, 2x, 0.5x |
+| `Alt+T` | Announce the current chat's contact/status and active typing or upload activity |
+|  | Message, media, and chat-status shortcuts can be reassigned in Preferences → Keyboard shortcuts |
+| `Ctrl+Shift+T` | Toggle automatic status and activity announcements for the current chat |
 | `Left Arrow` | Read the original message when the focused message is a reply |
 | `Shift+Left` | Move focus to the original message when the focused message is a reply |
 | `Right Arrow` | Focus the first media action (download/play) on the focused message |

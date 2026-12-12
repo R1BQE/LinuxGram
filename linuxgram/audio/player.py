@@ -46,8 +46,9 @@ class AudioPlayer:
         self._on_finished: Callable[[], None] | None = None
         self._on_error: Callable[[str], None] | None = None
 
-        # Position update timer
+        # Position update timer and playback rate.
         self._position_timer: int | None = None
+        self._rate = 1.0
 
     @property
     def state(self) -> PlayerState:
@@ -104,6 +105,15 @@ class AudioPlayer:
             if not self._pipeline:
                 raise RuntimeError("Failed to create playbin element")
 
+            # scaletempo changes playback tempo while preserving pitch. Without
+            # this audio filter, a rate seek also raises or lowers the voice.
+            tempo_filter = Gst.ElementFactory.make("scaletempo", "pitch-preserving-tempo")
+            if tempo_filter is None:
+                raise RuntimeError(
+                    "GStreamer scaletempo plugin is required for pitch-preserving playback"
+                )
+            self._pipeline.set_property("audio-filter", tempo_filter)
+
             # Set the file URI
             uri = file_path.as_uri()
             self._pipeline.set_property("uri", uri)
@@ -117,6 +127,7 @@ class AudioPlayer:
 
             self._current_file = file_path
             self._state = PlayerState.STOPPED
+            self._rate = 1.0
             logger.info("Loaded audio file: %s", file_path)
             return True
 
@@ -197,9 +208,57 @@ class AudioPlayer:
         position_ns = int(position_seconds * Gst.SECOND)
         return self._pipeline.seek_simple(
             Gst.Format.TIME,
-            Gst.SeekFlags.FLUSH | Gst.SeekFlags.KEY_UNIT,
+            Gst.SeekFlags.FLUSH | Gst.SeekFlags.ACCURATE,
             position_ns,
         )
+
+    @property
+    def rate(self) -> float:
+        """Return the current playback rate."""
+        return self._rate
+
+    def set_rate(self, rate: float) -> bool:
+        """Change playback speed without changing the current position."""
+        if not self._pipeline or rate <= 0:
+            return False
+
+        success, position = self._pipeline.query_position(Gst.Format.TIME)
+
+        # Gst.CLOCK_TIME_NONE is the unsigned 64-bit "unknown" sentinel.
+        # Gst.Element.seek() expects signed 64-bit positions, so passing that
+        # sentinel through PyGObject raises OverflowError before GStreamer can
+        # handle the request. Use the start of the stream when the position
+        # query is unavailable or returns a value outside the signed range.
+        max_seek_position = (1 << 63) - 1
+        if success:
+            position_ns = int(position)
+            if position_ns < 0 or position_ns > max_seek_position:
+                logger.debug(
+                    "Ignoring invalid playback position %s while changing rate",
+                    position_ns,
+                )
+                position_ns = 0
+        else:
+            position_ns = 0
+
+        try:
+            changed = self._pipeline.seek(
+                float(rate),
+                Gst.Format.TIME,
+                Gst.SeekFlags.FLUSH | Gst.SeekFlags.ACCURATE,
+                Gst.SeekType.SET,
+                position_ns,
+                Gst.SeekType.NONE,
+                0,
+            )
+        except (TypeError, ValueError, OverflowError, AttributeError):
+            logger.exception("GStreamer rejected playback rate %s", rate)
+            return False
+
+        if changed:
+            self._rate = float(rate)
+            logger.info("Playback rate changed to %s", self._rate)
+        return bool(changed)
 
     def get_position(self) -> float:
         """Get current playback position in seconds."""

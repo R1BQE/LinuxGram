@@ -127,25 +127,33 @@ def has_real_document_attachment(message: Any) -> bool:
     return isinstance(getattr(message, "media", None), tl_types.MessageMediaDocument)
 
 
-def get_voice_message_duration(message: Any) -> int:
-    """Get a voice message duration in seconds from any available metadata."""
+def get_media_duration(message: Any) -> int:
+    """Get media duration in seconds from Telegram file metadata."""
     file_info = getattr(message, "file", None)
     file_duration = getattr(file_info, "duration", None)
     if isinstance(file_duration, (int, float)) and file_duration > 0:
         return int(file_duration)
 
-    for document in (getattr(message, "voice", None), getattr(message, "document", None)):
+    documents = (
+        getattr(message, "voice", None),
+        getattr(message, "audio", None),
+        getattr(message, "video", None),
+        getattr(message, "document", None),
+    )
+    for document in documents:
         attributes = getattr(document, "attributes", None)
         if not attributes:
             continue
-
         for attr in attributes:
             duration = getattr(attr, "duration", None)
-            is_voice = getattr(attr, "voice", False)
-            if isinstance(duration, (int, float)) and duration > 0 and is_voice:
+            if isinstance(duration, (int, float)) and duration > 0:
                 return int(duration)
-
     return 0
+
+
+def get_voice_message_duration(message: Any) -> int:
+    """Backward-compatible voice-message duration helper."""
+    return get_media_duration(message)
 
 
 def format_message_preview(message: Any) -> str:
