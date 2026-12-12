@@ -1682,6 +1682,14 @@ class MainWindow(Gtk.ApplicationWindow):
         delete_folder_action.connect("activate", self._on_delete_folder_action)
         self.add_action(delete_folder_action)
 
+        unarchive_all_action = Gio.SimpleAction.new("unarchive-all-dialogs", None)
+        unarchive_all_action.connect("activate", self._on_unarchive_all_dialogs)
+        self.add_action(unarchive_all_action)
+
+        view_chat_profile_action = Gio.SimpleAction.new("view-chat-profile", None)
+        view_chat_profile_action.connect("activate", self._on_view_chat_profile)
+        self.add_action(view_chat_profile_action)
+
         # Toggle mute action
         toggle_mute_action = Gio.SimpleAction.new("toggle-mute", None)
         toggle_mute_action.connect("activate", self._on_toggle_mute)
@@ -2233,7 +2241,9 @@ class MainWindow(Gtk.ApplicationWindow):
             self._folder_context_menu.unparent()
         menu = Gio.Menu()
         menu.append("Mark all as read", "win.mark-folder-as-read")
-        if folder_id not in (0, 1):
+        if folder_id == 1:
+            menu.append("Unarchive all chats", "win.unarchive-all-dialogs")
+        elif folder_id not in (0, 1):
             menu.append("Delete folder", "win.delete-folder")
         self._folder_context_menu = Gtk.PopoverMenu.new_from_model(menu)
         self._folder_context_menu.set_parent(row)
@@ -2253,6 +2263,31 @@ class MainWindow(Gtk.ApplicationWindow):
                 self._show_folder_context_menu(row)
                 return True
         return False
+
+    def _on_unarchive_all_dialogs(self, action: Gio.SimpleAction, param: None) -> None:
+        """Move every chat out of Telegram's Archive folder."""
+        def completed(_result: Any) -> None:
+            self._archived_dialog_ids.clear()
+            for item in self._all_dialogs:
+                raw_dialog = getattr(item, "dialog", None)
+                if raw_dialog is not None and hasattr(raw_dialog, "folder_id"):
+                    raw_dialog.folder_id = 0
+            self._build_folder_rows()
+            self._render_dialog_list()
+            self._announcer.announce("All archived chats moved to All chats")
+
+        create_task_with_callback(
+            self._client.unarchive_all_dialogs(),
+            completed,
+            lambda error: self._announcer.announce(f"Failed to unarchive chats: {error}"),
+        )
+
+    def _on_view_chat_profile(self, action: Gio.SimpleAction, param: None) -> None:
+        """Open the profile for the selected private conversation."""
+        target = self._get_context_menu_target()
+        entity = getattr(target, "entity", None)
+        if isinstance(entity, tl_types.User):
+            self._show_profile_dialog(entity)
 
     def _on_mark_folder_as_read_action(self, action, param) -> None:
         folder_id = self._context_menu_folder_id
@@ -2363,6 +2398,10 @@ class MainWindow(Gtk.ApplicationWindow):
         menu = Gio.Menu()
         menu.append("Mark as read", "win.mark-as-read")
         menu.append("Mark as unread", "win.mark-as-unread")
+
+        entity = getattr(dialog, "entity", None)
+        if isinstance(entity, tl_types.User):
+            menu.append("View profile", "win.view-chat-profile")
 
         menu.append(
             "Unpin from top" if getattr(dialog, "pinned", False) else "Pin to top",
