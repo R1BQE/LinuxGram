@@ -2490,136 +2490,69 @@ class MainWindow(Gtk.ApplicationWindow):
         return False
 
     def _setup_shortcuts(self) -> None:
-        """Set up keyboard shortcuts."""
-        controller = Gtk.ShortcutController()
-        controller.set_scope(Gtk.ShortcutScope.GLOBAL)
+        """Register built-in shortcuts by physical XKB key position.
+
+        GTK shortcut strings are resolved to keyvals, and keyvals change when
+        the active keyboard layout changes. Gdk's keycode is the physical XKB
+        key position, so Ctrl+N remains on the same physical key in every
+        layout.
+        """
+        controller = Gtk.EventControllerKey()
+        controller.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
+        controller.connect("key-pressed", self._on_builtin_shortcut_key_pressed)
         self.add_controller(controller)
-
-        # Ctrl+0: Open Saved Messages; Ctrl+1: all chats;
-        # Ctrl+2..8: custom folders in Telegram order; Ctrl+9: archive.
-        for key in range(10):
-            controller.add_shortcut(
-                Gtk.Shortcut(
-                    trigger=Gtk.ShortcutTrigger.parse_string(f"<Control>{key}"),
-                    action=Gtk.CallbackAction.new(
-                        lambda *args, shortcut_key=key:
-                            self._on_folder_number_shortcut(shortcut_key)
-                    ),
-                )
-            )
-
-        # Alt+1: Focus the conversations list
-        controller.add_shortcut(
-            Gtk.Shortcut(
-                trigger=Gtk.ShortcutTrigger.parse_string("<Alt>1"),
-                action=Gtk.CallbackAction.new(self._on_focus_chat_list_shortcut),
-            )
-        )
-
-        # Alt+4: Open the folder list
-        controller.add_shortcut(
-            Gtk.Shortcut(
-                trigger=Gtk.ShortcutTrigger.parse_string("<Alt>4"),
-                action=Gtk.CallbackAction.new(self._on_focus_folder_list_shortcut),
-            )
-        )
-
-        # Alt+2: Focus the latest message in the current chat
-        controller.add_shortcut(
-            Gtk.Shortcut(
-                trigger=Gtk.ShortcutTrigger.parse_string("<Alt>2"),
-                action=Gtk.CallbackAction.new(
-                    lambda *args: self._navigate_to_message_shortcut("last")
-                ),
-            )
-        )
-
-        # Alt+3: Focus the first unread incoming message in the current chat
-        controller.add_shortcut(
-            Gtk.Shortcut(
-                trigger=Gtk.ShortcutTrigger.parse_string("<Alt>3"),
-                action=Gtk.CallbackAction.new(
-                    lambda *args: self._navigate_to_message_shortcut("unread")
-                ),
-            )
-        )
-
-        # Alt+B: Focus the inline bot keyboard in the current message
-        controller.add_shortcut(
-            Gtk.Shortcut(
-                trigger=Gtk.ShortcutTrigger.parse_string("<Alt>b"),
-                action=Gtk.CallbackAction.new(self._on_focus_bot_buttons_shortcut),
-            )
-        )
-
-        # Alt+R: Mark the focused chat or folder as read
-        controller.add_shortcut(
-            Gtk.Shortcut(
-                trigger=Gtk.ShortcutTrigger.parse_string("<Alt>r"),
-                action=Gtk.CallbackAction.new(self._on_mark_read_shortcut),
-            )
-        )
-
-        # Alt+D: Toggle between the current message and the message editor
-        controller.add_shortcut(
-            Gtk.Shortcut(
-                trigger=Gtk.ShortcutTrigger.parse_string("<Alt>d"),
-                action=Gtk.CallbackAction.new(self._on_toggle_message_editor_shortcut),
-            )
-        )
-
-        # Ctrl+N: New chat / search
-        controller.add_shortcut(
-            Gtk.Shortcut(
-                trigger=Gtk.ShortcutTrigger.parse_string("<Control>n"),
-                action=Gtk.CallbackAction.new(lambda *args: self._on_search_clicked(None)),
-            )
-        )
-
-        # Ctrl+F: Focus filter
-        controller.add_shortcut(
-            Gtk.Shortcut(
-                trigger=Gtk.ShortcutTrigger.parse_string("<Control>f"),
-                action=Gtk.CallbackAction.new(lambda *args: self._chat_filter.grab_focus()),
-            )
-        )
-
-        # Escape: Clear selection / back to chat list
-        controller.add_shortcut(
-            Gtk.Shortcut(
-                trigger=Gtk.ShortcutTrigger.parse_string("Escape"),
-                action=Gtk.CallbackAction.new(self._on_escape),
-            )
-        )
-
-        # Page Up: load older messages in the current chat
-        controller.add_shortcut(
-            Gtk.Shortcut(
-                trigger=Gtk.ShortcutTrigger.parse_string("Page_Up"),
-                action=Gtk.CallbackAction.new(self._on_load_older_messages_shortcut),
-            )
-        )
-
-        # Voice recording uses a physical-key event instead of a keyval shortcut.
-        # This keeps Ctrl+R bound to the same physical R key in every layout.
-        voice_controller = Gtk.EventControllerKey()
-        voice_controller.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
-
-        def on_voice_recording_key(ctrl, keyval, keycode, state):
-            control = bool(state & Gdk.ModifierType.CONTROL_MASK)
-            alt_or_super = bool(
-                state & (Gdk.ModifierType.ALT_MASK | Gdk.ModifierType.SUPER_MASK)
-            )
-            # Linux XKB hardware keycode 27 is the physical R key (evdev 19).
-            # keyval is intentionally ignored because it changes with layout.
-            if keycode == 27 and control and not alt_or_super:
-                return self._on_voice_recording_shortcut()
-            return False
-
-        voice_controller.connect("key-pressed", on_voice_recording_key)
-        self.add_controller(voice_controller)
-
+        self._builtin_shortcut_controller = controller
         self._setup_custom_shortcuts()
+
+    def _on_builtin_shortcut_key_pressed(
+        self,
+        controller: Gtk.EventControllerKey,
+        keyval: int,
+        keycode: int,
+        state: int,
+    ) -> bool:
+        """Dispatch built-in shortcuts using physical keys, independent of layout."""
+        modifiers = state & (
+            Gdk.ModifierType.CONTROL_MASK
+            | Gdk.ModifierType.ALT_MASK
+            | Gdk.ModifierType.SHIFT_MASK
+            | Gdk.ModifierType.SUPER_MASK
+        )
+
+        # XKB keycodes used by GDK on Linux (evdev keycode + 8).
+        # Number row: 1..0 = 10..19; letters are their physical QWERTY positions.
+        physical = {
+            (19, int(Gdk.ModifierType.CONTROL_MASK)): lambda: self._on_folder_number_shortcut(0),
+            (10, int(Gdk.ModifierType.CONTROL_MASK)): lambda: self._on_folder_number_shortcut(1),
+            (11, int(Gdk.ModifierType.CONTROL_MASK)): lambda: self._on_folder_number_shortcut(2),
+            (12, int(Gdk.ModifierType.CONTROL_MASK)): lambda: self._on_folder_number_shortcut(3),
+            (13, int(Gdk.ModifierType.CONTROL_MASK)): lambda: self._on_folder_number_shortcut(4),
+            (14, int(Gdk.ModifierType.CONTROL_MASK)): lambda: self._on_folder_number_shortcut(5),
+            (15, int(Gdk.ModifierType.CONTROL_MASK)): lambda: self._on_folder_number_shortcut(6),
+            (16, int(Gdk.ModifierType.CONTROL_MASK)): lambda: self._on_folder_number_shortcut(7),
+            (17, int(Gdk.ModifierType.CONTROL_MASK)): lambda: self._on_folder_number_shortcut(8),
+            (18, int(Gdk.ModifierType.CONTROL_MASK)): lambda: self._on_folder_number_shortcut(9),
+            (10, int(Gdk.ModifierType.ALT_MASK)): self._on_focus_chat_list_shortcut,
+            (13, int(Gdk.ModifierType.ALT_MASK)): self._on_focus_folder_list_shortcut,
+            (11, int(Gdk.ModifierType.ALT_MASK)): lambda: self._navigate_to_message_shortcut("last"),
+            (12, int(Gdk.ModifierType.ALT_MASK)): lambda: self._navigate_to_message_shortcut("unread"),
+            (56, int(Gdk.ModifierType.ALT_MASK)): self._on_focus_bot_buttons_shortcut,
+            (27, int(Gdk.ModifierType.ALT_MASK)): self._on_mark_read_shortcut,
+            (40, int(Gdk.ModifierType.ALT_MASK)): self._on_toggle_message_editor_shortcut,
+            (57, int(Gdk.ModifierType.CONTROL_MASK)): lambda: self._on_search_clicked(None) or True,
+            (41, int(Gdk.ModifierType.CONTROL_MASK)): lambda: self._chat_filter.grab_focus() or True,
+            (27, int(Gdk.ModifierType.CONTROL_MASK)): self._on_voice_recording_shortcut,
+        }
+        callback = physical.get((keycode, int(modifiers)))
+        if callback is not None:
+            return bool(callback())
+
+        # Non-letter navigation keys do not depend on the active layout.
+        if keyval == Gdk.KEY_Escape and not modifiers:
+            return bool(self._on_escape())
+        if keyval == Gdk.KEY_Page_Up and not modifiers:
+            return bool(self._on_load_older_messages_shortcut())
+        return False
 
     def _setup_custom_shortcuts(self) -> None:
         """Install configurable shortcuts in the key-event capture phase."""
@@ -2641,8 +2574,14 @@ class MainWindow(Gtk.ApplicationWindow):
         state: int,
     ) -> bool:
         """Dispatch configured shortcuts before child widgets handle the key."""
-        modifiers = state & Gtk.accelerator_get_default_mod_mask()
+        modifiers = state & (
+            Gdk.ModifierType.CONTROL_MASK
+            | Gdk.ModifierType.ALT_MASK
+            | Gdk.ModifierType.SHIFT_MASK
+            | Gdk.ModifierType.SUPER_MASK
+        )
         accelerator = Gtk.accelerator_name(keyval, modifiers)
+        physical_accelerator = f"physical:{keycode}:{int(modifiers)}"
         callbacks = {
             "copy_message_text": self._on_copy_message_text_shortcut,
             "show_message_text": self._on_show_message_text_shortcut,
@@ -2655,8 +2594,16 @@ class MainWindow(Gtk.ApplicationWindow):
             "toggle_chat_status_announcements": self._on_toggle_chat_status_announcements_shortcut,
         }
         for name, callback in callbacks.items():
-            if self._config.shortcut_bindings.get(name, "") == accelerator:
-                logger.debug("Keyboard shortcut activated: %s (%s)", name, accelerator)
+            configured = self._config.shortcut_bindings.get(name, "")
+            if configured and (
+                configured == physical_accelerator
+                or (not configured.startswith("physical:") and configured == accelerator)
+            ):
+                logger.debug(
+                    "Keyboard shortcut activated: %s (%s)",
+                    name,
+                    configured,
+                )
                 return bool(callback())
         return False
 
