@@ -51,6 +51,7 @@ class MediaDownloadWidget(Gtk.Box):
         self._is_downloading = False
         self._on_announce = on_announce
         self._auto_open_when_done = False
+        self._opening_scheduled = False
 
         self._filename = self._get_filename()
         self._file_size = self._get_file_size()
@@ -164,6 +165,9 @@ class MediaDownloadWidget(Gtk.Box):
         """Download a video and open it with the desktop's default application."""
         if self._media_type != "video":
             return False
+        if self._opening_scheduled:
+            self._announce("Video is about to open")
+            return True
         if self._downloaded_path and self._downloaded_path.exists():
             self._open_file(self._downloaded_path)
             return True
@@ -183,6 +187,7 @@ class MediaDownloadWidget(Gtk.Box):
         else:
             self._announce("Downloaded file is no longer available")
         self._auto_open_when_done = False
+        self._opening_scheduled = False
         return False
 
     def _on_action_clicked(self, button: Gtk.Button) -> None:
@@ -252,6 +257,7 @@ class MediaDownloadWidget(Gtk.Box):
             logger.info("Downloaded to: %s", path)
             if self._auto_open_when_done:
                 self._announce("Download finished")
+                self._opening_scheduled = True
                 GLib.timeout_add(1000, self._open_after_download)
         else:
             logger.error("Download failed - no file path returned")
