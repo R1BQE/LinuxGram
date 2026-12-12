@@ -120,6 +120,40 @@ class LinuxGramClient:
     # Dialog (Chat List) Operations
     # =========================================================================
 
+    async def get_forum_topics(self, chat: Any, limit: int = 100) -> list[Any]:
+        """Fetch the first page of topics for a Telegram forum supergroup."""
+        if not self._client:
+            return []
+        from telethon.tl.functions.messages import GetForumTopicsRequest
+
+        result = await self._client(
+            GetForumTopicsRequest(
+                peer=chat,
+                q="",
+                offset_date=0,
+                offset_id=0,
+                offset_topic=0,
+                limit=limit,
+            )
+        )
+        return list(getattr(result, "topics", []) or [])
+
+    async def can_post_to_channel(self, channel: Any) -> bool:
+        """Check whether the current account has permission to publish in a broadcast channel."""
+        if not self._client:
+            return False
+        if getattr(channel, "creator", False):
+            return True
+        rights = getattr(channel, "admin_rights", None)
+        if rights is not None and getattr(rights, "post_messages", False):
+            return True
+        try:
+            permissions = await self._client.get_permissions(channel, "me")
+            return bool(permissions and permissions.post_messages)
+        except Exception as error:
+            logger.info("Could not verify channel posting rights: %s", error)
+            return False
+
     async def get_dialogs(self, limit: int | None = None) -> list[Dialog]:
         """Get list of all dialogs (chats).
 
@@ -251,6 +285,7 @@ class LinuxGramClient:
         chat: Any,
         limit: int = 50,
         offset_id: int = 0,
+        reply_to: int | None = None,
     ) -> list[Message]:
         """Get messages from a chat.
 
@@ -265,7 +300,9 @@ class LinuxGramClient:
         if not self._client:
             return []
 
-        messages = await self._client.get_messages(chat, limit=limit, offset_id=offset_id)
+        messages = await self._client.get_messages(
+            chat, limit=limit, offset_id=offset_id, reply_to=reply_to
+        )
 
         # Fetch reply messages for messages that are replies
         for message in messages:
@@ -285,6 +322,7 @@ class LinuxGramClient:
         limit: int | None = 50,
         offset_id: int = 0,
         reverse: bool = False,
+        reply_to: int | None = None,
     ) -> AsyncIterator[Message]:
         """Iterate over messages in a chat.
 
@@ -300,11 +338,14 @@ class LinuxGramClient:
         if not self._client:
             return
         async for message in self._client.iter_messages(
-            chat, limit=limit, offset_id=offset_id, reverse=reverse
+            chat, limit=limit, offset_id=offset_id, reverse=reverse,
+            reply_to=reply_to,
         ):
             yield message
 
-    async def send_message(self, chat: Any, text: str) -> Message:
+    async def send_message(
+        self, chat: Any, text: str, reply_to: int | None = None
+    ) -> Message:
         """Send a text message.
 
         Args:
@@ -316,7 +357,7 @@ class LinuxGramClient:
         """
         if not self._client:
             raise RuntimeError("Client not connected")
-        return await self._client.send_message(chat, text)
+        return await self._client.send_message(chat, text, reply_to=reply_to)
 
     async def send_file(
         self,
