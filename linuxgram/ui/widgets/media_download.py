@@ -281,3 +281,4 @@ class MediaDownloadWidget(Gtk.Box):
             logger.info("Opened file: %s", path)
         except Exception as e:
             logger.exception("Failed to open file: %s", e)
+            self._announce(f"Could not open downloaded file: {e}")
