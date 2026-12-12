@@ -2724,7 +2724,7 @@ class MainWindow(Gtk.ApplicationWindow):
             menu.append("Forward", "win.forward-message")
             menu.append("Save to Saved Messages", "win.save-to-saved-messages")
 
-            if getattr(message, "media", None) is not None:
+            if getattr(message, "file", None) is not None:
                 menu.append("Save media as...", "win.save-message-media")
 
         if isinstance(entity, (tl_types.Chat, tl_types.Channel)):
