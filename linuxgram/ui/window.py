@@ -3490,6 +3490,9 @@ class MainWindow(Gtk.ApplicationWindow):
         if not self._current_dialog:
             self._announcer.announce("No chat selected")
             return True
+        if not self._compose_box.get_visible():
+            self._announcer.announce("Voice messages are not available in this channel")
+            return True
 
         handled = self._voice_recorder.toggle_recording_shortcut()
         if handled and self._voice_recorder.is_in_review:
