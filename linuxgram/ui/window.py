@@ -5635,6 +5635,7 @@ class MainWindow(Gtk.ApplicationWindow):
             self._media_manager.upload_file(
                 self._current_dialog.entity,
                 file_path,
+                reply_to=self._get_compose_reply_to_id(),
                 progress_callback=self._on_upload_progress,
             ),
             self._on_file_sent,
@@ -5651,19 +5652,26 @@ class MainWindow(Gtk.ApplicationWindow):
             return
 
         create_task_with_callback(
-            self._send_files_async(self._current_dialog.entity, file_paths),
+            self._send_files_async(
+                self._current_dialog.entity,
+                file_paths,
+                self._get_compose_reply_to_id(),
+            ),
             self._on_files_sent,
             self._on_file_send_error,
         )
 
-    async def _send_files_async(self, entity: Any, file_paths: list[Path]) -> list[Any]:
-        """Upload multiple files sequentially."""
+    async def _send_files_async(
+        self, entity: Any, file_paths: list[Path], reply_to: int | None = None
+    ) -> list[Any]:
+        """Upload multiple files sequentially, preserving forum topic context."""
         messages = []
         for file_path in file_paths:
             messages.append(
                 await self._media_manager.upload_file(
                     entity,
                     file_path,
+                    reply_to=reply_to,
                     progress_callback=self._on_upload_progress,
                 )
             )
