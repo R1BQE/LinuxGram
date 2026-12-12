@@ -701,8 +701,9 @@ class LinuxGramApplication(Gtk.Application):
             try:
                 parsed = Gtk.ShortcutTrigger.parse_string(accelerator)
                 if parsed is not None:
-                    keyval, modifiers = Gtk.accelerator_parse(accelerator)
-                    return Gtk.accelerator_get_label(keyval, modifiers)
+                    parsed_ok, keyval, modifiers = Gtk.accelerator_parse(accelerator)
+                    if parsed_ok:
+                        return Gtk.accelerator_get_label(keyval, modifiers)
             except (TypeError, ValueError, GLib.Error):
                 pass
             return accelerator
