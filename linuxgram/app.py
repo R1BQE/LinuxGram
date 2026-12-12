@@ -501,6 +501,7 @@ class LinuxGramApplication(Gtk.Application):
             "media_speed": "Change audio playback speed",
             "announce_chat_status": "Announce current chat status",
             "toggle_chat_status_announcements": "Toggle automatic chat status announcements",
+            "show_forum_topics": "Return to forum topic list",
         }
         shortcut_buttons: dict[str, Gtk.Button] = {}
 
