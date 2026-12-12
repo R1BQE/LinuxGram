@@ -5596,6 +5596,9 @@ class MainWindow(Gtk.ApplicationWindow):
         if not self._current_dialog:
             self._announcer.announce("No chat selected")
             return
+        if not self._compose_box.get_visible():
+            self._announcer.announce("This channel does not allow attachments")
+            return
 
         if self._editing_message:
             self._announcer.announce("Finish editing before adding attachments")
@@ -5631,6 +5634,9 @@ class MainWindow(Gtk.ApplicationWindow):
         """Send a file to the current chat."""
         if not self._current_dialog:
             return
+        if not self._compose_box.get_visible():
+            self._announcer.announce("This channel does not allow attachments")
+            return
 
         filename = file_path.name
         self._announcer.announce(f"Sending {filename}")
@@ -5649,6 +5655,9 @@ class MainWindow(Gtk.ApplicationWindow):
     def _send_files(self, file_paths: list[Path]) -> None:
         """Send one or more files to the current chat."""
         if not file_paths or not self._current_dialog:
+            return
+        if not self._compose_box.get_visible():
+            self._announcer.announce("This channel does not allow attachments")
             return
 
         if len(file_paths) == 1:
@@ -5742,6 +5751,9 @@ class MainWindow(Gtk.ApplicationWindow):
         """Handle completed voice recording."""
         if not self._current_dialog:
             self._announcer.announce("No chat selected")
+            return
+        if not self._compose_box.get_visible():
+            self._announcer.announce("This channel does not allow voice messages")
             return
 
         self._set_compose_controls_sensitive(False)
