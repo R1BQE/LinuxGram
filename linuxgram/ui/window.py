@@ -3020,6 +3020,7 @@ class MainWindow(Gtk.ApplicationWindow):
             "media_speed": self._on_media_speed_shortcut,
             "announce_chat_status": self._on_announce_chat_status_shortcut,
             "toggle_chat_status_announcements": self._on_toggle_chat_status_announcements_shortcut,
+            "show_forum_topics": self._on_show_forum_topics_shortcut,
         }
         for name, callback in callbacks.items():
             configured = self._config.shortcut_bindings.get(name, "")
@@ -4202,6 +4203,25 @@ class MainWindow(Gtk.ApplicationWindow):
             ],
         )
         run_async(self._load_messages())
+
+    def _on_show_forum_topics_shortcut(self, *args: Any) -> bool:
+        """Return to the topic list of the currently open forum group."""
+        dialog = self._current_dialog
+        entity = getattr(dialog, "entity", None) if dialog is not None else None
+        if not isinstance(entity, tl_types.Channel) or not getattr(entity, "forum", False):
+            return False
+
+        if self._current_topic is not None:
+            self._on_back_to_topics(None)
+            self._announcer.announce("Forum topics")
+            return True
+
+        if self._topics_scrolled.get_visible():
+            self._topics_listbox.grab_focus()
+            self._announcer.announce("Already in the forum topic list")
+            return True
+
+        return False
 
     def _on_back_to_topics(self, button: Gtk.Button) -> None:
         """Return from a topic history to the group's topic list."""
