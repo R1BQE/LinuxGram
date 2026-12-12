@@ -26,6 +26,7 @@ from linuxgram.audio.sound_effects import SoundEvent, get_sound_effects
 from linuxgram.core.client import LinuxGramClient
 from linuxgram.core.media import MediaManager
 from linuxgram.ui.profile_dialog import ProfileDialog
+from linuxgram.ui.forward_dialog import ForwardDialog
 from linuxgram.ui.search_dialog import SearchDialog
 from linuxgram.ui.widgets.inline_buttons import InlineButtonWidget
 from linuxgram.ui.widgets.media_download import MediaDownloadWidget
@@ -1300,6 +1301,7 @@ class MainWindow(Gtk.ApplicationWindow):
         self._folder_rows: dict[int, Gtk.ListBoxRow] = {}
         self._dialog_rows: dict[int, ChatRow] = {}
         self._message_rows: dict[int, MessageRow] = {}  # Track message rows by ID
+        self._selected_message_ids: set[int] = set()
         self._muted_chats: set[int] = set()  # Track muted chat IDs locally
         self._reply_to_message: Any = None  # Message being replied to
         self._editing_message: Any = None  # Message being edited
@@ -2946,7 +2948,14 @@ class MainWindow(Gtk.ApplicationWindow):
             (57, int(Gdk.ModifierType.CONTROL_MASK)): lambda: self._on_search_clicked(None) or True,
             (41, int(Gdk.ModifierType.CONTROL_MASK)): lambda: self._chat_filter.grab_focus() or True,
             (27, int(Gdk.ModifierType.CONTROL_MASK)): self._on_voice_recording_shortcut,
+            (41, int(Gdk.ModifierType.ALT_MASK)): self._on_forward_messages_shortcut,
         }
+        if keyval in (Gdk.KEY_Up, Gdk.KEY_Down) and modifiers == int(Gdk.ModifierType.CONTROL_MASK):
+            if self._is_widget_inside(self.get_focus(), self._chat_listbox):
+                return bool(self._navigate_unread_chat(-1 if keyval == Gdk.KEY_Up else 1))
+        if keyval == Gdk.KEY_space and modifiers == int(Gdk.ModifierType.CONTROL_MASK):
+            return bool(self._toggle_focused_message_selection())
+
         callback = physical.get((keycode, int(modifiers)))
         if callback is not None:
             return bool(callback())
@@ -3070,7 +3079,11 @@ class MainWindow(Gtk.ApplicationWindow):
         return self._get_media_shortcut_row()
 
     def _on_copy_message_text_shortcut(self, *args) -> bool:
-        """Copy the complete raw text of the focused message."""
+        """Copy the selected messages or focused message text."""
+        selected = self._get_selected_messages()
+        if selected:
+            self._copy_messages_text(selected)
+            return True
         row = self._get_text_shortcut_row()
         if row is None:
             return False
@@ -3499,6 +3512,10 @@ class MainWindow(Gtk.ApplicationWindow):
             return True
 
         if self._chat_view.get_visible() and self._current_dialog:
+            if self._current_topic is not None:
+                self._on_back_to_topics(None)
+                self._announcer.announce("Forum topics")
+                return True
             self._close_current_chat()
             self._chat_listbox.grab_focus()
             self._announcer.announce("Closed chat")
@@ -4278,6 +4295,7 @@ class MainWindow(Gtk.ApplicationWindow):
         self._set_message_entry_text("")
         self._set_compose_controls_sensitive(True)
         self._message_rows.clear()
+        self._selected_message_ids.clear()
         self._oldest_loaded_message_id = None
         self._history_exhausted = False
         self._loading_older_messages = False
@@ -6309,14 +6327,76 @@ class MainWindow(Gtk.ApplicationWindow):
         message, source = self._get_context_message_and_chat()
         if message is None or source is None:
             return
-        dialog = SearchDialog(
-            parent=self,
-            client=self._client,
-            on_select=lambda destination: self._forward_context_message_to(
-                destination, message, source
+        self._start_forwarding_messages([message], source)
+
+    def _get_selected_messages(self) -> list[Any]:
+        return [
+            row.message for row in self._messages_listbox
+            if isinstance(row, MessageRow)
+            and getattr(row.message, "id", None) in self._selected_message_ids
+        ]
+
+    def _toggle_focused_message_selection(self) -> bool:
+        focus = self.get_focus()
+        if not self._is_widget_inside(focus, self._messages_listbox):
+            return False
+        row = self._get_focused_message_row(focus)
+        if not isinstance(row, MessageRow):
+            self._announcer.announce("Focus a message to select it")
+            return True
+        message_id = getattr(row.message, "id", None)
+        if not message_id:
+            return True
+        if message_id in self._selected_message_ids:
+            self._selected_message_ids.remove(message_id)
+            row.remove_css_class("selected")
+            self._announcer.announce("Message deselected")
+        else:
+            self._selected_message_ids.add(message_id)
+            row.add_css_class("selected")
+            self._announcer.announce(f"Message selected. {len(self._selected_message_ids)} selected")
+        return True
+
+    def _copy_messages_text(self, messages: list[Any]) -> None:
+        text = "\\n\\n".join(
+            str(getattr(message, "text", "") or "")
+            for message in messages if getattr(message, "text", None)
+        )
+        if not text:
+            self._announcer.announce("Selected messages contain no text")
+            return
+        display = Gdk.Display.get_default()
+        if display is None:
+            self._announcer.announce("System clipboard is unavailable")
+            return
+        display.get_clipboard().set(text)
+        self._announcer.announce(f"Copied text from {len(messages)} messages")
+
+    def _on_forward_messages_shortcut(self, *args: Any) -> bool:
+        selected = self._get_selected_messages()
+        if not selected:
+            row = self._get_focused_message_row(self.get_focus())
+            if isinstance(row, MessageRow):
+                selected = [row.message]
+        if not selected or self._current_dialog is None:
+            self._announcer.announce("Select one or more messages to forward")
+            return True
+        self._start_forwarding_messages(selected, self._current_dialog.entity)
+        return True
+
+    def _start_forwarding_messages(self, messages: list[Any], source: Any) -> None:
+        folders: list[tuple[str, list[Any]]] = [("All chats", self._get_dialogs_for_folder(0))]
+        folders.append(("Archive", self._get_dialogs_for_folder(1)))
+        for folder in self._folder_filters:
+            folder_id = int(getattr(folder, "id", 0))
+            if folder_id:
+                folders.append((self._folder_title(folder), self._get_dialogs_for_folder(folder_id)))
+        dialog = ForwardDialog(
+            parent=self, client=self._client, folders=folders,
+            on_select=lambda destination, topic_id: self._forward_context_message_to(
+                destination, messages, source, topic_id
             ),
         )
-        dialog.set_title("Forward message to")
         dialog.present()
 
     def _on_save_to_saved_messages(self, action: Gio.SimpleAction, param: None) -> None:
@@ -6330,16 +6410,18 @@ class MainWindow(Gtk.ApplicationWindow):
             lambda error: self._announcer.announce(f"Failed to save message: {error}"),
         )
 
-    def _forward_context_message_to(self, destination: Any, message: Any, source: Any) -> None:
+    def _forward_context_message_to(
+        self, destination: Any, messages: list[Any], source: Any, topic_id: int | None = None
+    ) -> None:
         destination_name = getattr(destination, "title", None) or getattr(
             destination, "first_name", None
         ) or "chat"
         create_task_with_callback(
-            self._client.forward_messages(destination, message, source),
+            self._client.forward_messages(destination, messages, source, top_msg_id=topic_id),
             lambda _result: self._announcer.announce(
-                f"Message forwarded to {destination_name}"
+                f"{len(messages)} message(s) forwarded to {destination_name}"
             ),
-            lambda error: self._announcer.announce(f"Failed to forward message: {error}"),
+            lambda error: self._announcer.announce(f"Failed to forward messages: {error}"),
         )
 
     def _on_save_context_message_media(self, action: Gio.SimpleAction, param: None) -> None:
