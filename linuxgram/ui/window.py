@@ -5401,6 +5401,9 @@ class MainWindow(Gtk.ApplicationWindow):
         if result:
             # Update the dialog's unread count
             dialog.unread_count = 0
+            raw_dialog = getattr(dialog, "dialog", None)
+            if raw_dialog is not None and hasattr(raw_dialog, "unread_mark"):
+                raw_dialog.unread_mark = False
 
             # Update the UI
             row = self._dialog_rows.get(chat_id)
