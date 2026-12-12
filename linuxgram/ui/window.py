@@ -2568,25 +2568,6 @@ class MainWindow(Gtk.ApplicationWindow):
             )
         )
 
-        # Media playback controls act on the message that currently owns focus.
-        for trigger, callback in (
-            ("<Control>c", self._on_copy_message_text_shortcut),
-            ("<Alt>c", self._on_show_message_text_shortcut),
-            ("<Alt>p", self._on_media_play_shortcut),
-            ("space", self._on_media_space_shortcut),
-            ("<Control><Alt>Left", lambda *args: self._on_media_seek_shortcut(-5)),
-            ("<Control><Alt>Right", lambda *args: self._on_media_seek_shortcut(5)),
-            ("<Alt>s", self._on_media_speed_shortcut),
-            ("<Alt>t", self._on_announce_chat_status_shortcut),
-            ("<Alt><Shift>t", self._on_toggle_chat_status_announcements_shortcut),
-        ):
-            controller.add_shortcut(
-                Gtk.Shortcut(
-                    trigger=Gtk.ShortcutTrigger.parse_string(trigger),
-                    action=Gtk.CallbackAction.new(callback),
-                )
-            )
-
         # Ctrl+N: New chat / search
         controller.add_shortcut(
             Gtk.Shortcut(
@@ -2637,6 +2618,79 @@ class MainWindow(Gtk.ApplicationWindow):
 
         voice_controller.connect("key-pressed", on_voice_recording_key)
         self.add_controller(voice_controller)
+
+        # Space is handled in the capture phase so Gtk.ListBoxRow cannot
+        # interpret it as activation/reply before the media shortcut runs.
+        self._space_key_controller = Gtk.EventControllerKey()
+        self._space_key_controller.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
+        self._space_key_controller.connect("key-pressed", self._on_space_key_pressed)
+        self.add_controller(self._space_key_controller)
+        self._setup_custom_shortcuts()
+
+    def _setup_custom_shortcuts(self) -> None:
+        """Build the user-configurable global shortcut controller."""
+        previous = getattr(self, "_custom_shortcut_controller", None)
+        if previous is not None:
+            self.remove_controller(previous)
+
+        controller = Gtk.ShortcutController()
+        controller.set_scope(Gtk.ShortcutScope.GLOBAL)
+        callbacks = {
+            "copy_message_text": self._on_copy_message_text_shortcut,
+            "show_message_text": self._on_show_message_text_shortcut,
+            "media_play": self._on_media_play_shortcut,
+            "media_toggle": self._on_media_space_shortcut,
+            "media_seek_backward": lambda *args: self._on_media_seek_shortcut(-5),
+            "media_seek_forward": lambda *args: self._on_media_seek_shortcut(5),
+            "media_speed": self._on_media_speed_shortcut,
+            "announce_chat_status": self._on_announce_chat_status_shortcut,
+            "toggle_chat_status_announcements": self._on_toggle_chat_status_announcements_shortcut,
+        }
+        bindings = getattr(self._config, "shortcut_bindings", {})
+        for name, callback in callbacks.items():
+            accelerator = bindings.get(name, "")
+            if not accelerator or (name == "media_toggle" and accelerator.lower() == "space"):
+                continue
+            try:
+                trigger = Gtk.ShortcutTrigger.parse_string(accelerator)
+                if trigger is None:
+                    raise ValueError("Invalid shortcut")
+                controller.add_shortcut(
+                    Gtk.Shortcut(
+                        trigger=trigger,
+                        action=Gtk.CallbackAction.new(callback),
+                    )
+                )
+            except (TypeError, ValueError, GLib.Error):
+                logger.warning("Ignoring invalid shortcut %s=%r", name, accelerator)
+
+        self.add_controller(controller)
+        self._custom_shortcut_controller = controller
+
+    def _on_space_key_pressed(
+        self,
+        controller: Gtk.EventControllerKey,
+        keyval: int,
+        keycode: int,
+        state: int,
+    ) -> bool:
+        """Handle Space before list rows can activate their reply action."""
+        if keyval != Gdk.KEY_space or state & Gtk.accelerator_get_default_mod_mask():
+            return False
+        if self._config.shortcut_bindings.get("media_toggle", "space").lower() != "space":
+            return False
+
+        focus = self.get_focus()
+        if not self._is_widget_inside(focus, self._messages_listbox):
+            return False
+        row = self._get_focused_message_row(focus)
+        if not isinstance(row, MessageRow) or focus is not row:
+            return False
+
+        if isinstance(row._media_widget, VoicePlayerWidget):
+            row.toggle_media_playback()
+        # A focused message row must never turn Space into Reply/Activate.
+        return True
 
     def _get_media_shortcut_row(self, *, require_row_focus: bool = False) -> MessageRow | None:
         """Return the focused message row, without falling back to an unrelated selection."""
@@ -2709,8 +2763,9 @@ class MainWindow(Gtk.ApplicationWindow):
         text_view = Gtk.TextView()
         text_view.get_buffer().set_text(message_text)
         text_view.set_editable(False)
-        text_view.set_cursor_visible(False)
+        text_view.set_cursor_visible(True)
         text_view.set_wrap_mode(Gtk.WrapMode.WORD_CHAR)
+        text_view.get_buffer().place_cursor(text_view.get_buffer().get_start_iter())
         text_view.set_monospace(False)
         text_view.update_property(
             [Gtk.AccessibleProperty.LABEL],
@@ -2729,8 +2784,25 @@ class MainWindow(Gtk.ApplicationWindow):
         content.append(close_button)
 
         dialog.set_child(content)
+
+        escape_controller = Gtk.EventControllerKey()
+        escape_controller.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
+
+        def close_on_escape(_controller, keyval, _keycode, _state):
+            if keyval == Gdk.KEY_Escape:
+                dialog.close()
+                return True
+            return False
+
+        escape_controller.connect("key-pressed", close_on_escape)
+        dialog.add_controller(escape_controller)
         dialog.present()
-        text_view.grab_focus()
+
+        def focus_text_view():
+            text_view.grab_focus()
+            return GLib.SOURCE_REMOVE
+
+        GLib.idle_add(focus_text_view)
         return True
 
     def _on_media_play_shortcut(self, *args) -> bool:
@@ -2738,12 +2810,12 @@ class MainWindow(Gtk.ApplicationWindow):
         return row.toggle_media_playback() if row else False
 
     def _on_media_space_shortcut(self, *args) -> bool:
-        # Space is reserved for a focused voice/audio message row. When a child
-        # button owns focus, GTK keeps its native Space-to-click behaviour.
         row = self._get_media_shortcut_row(require_row_focus=True)
-        if row and isinstance(row._media_widget, VoicePlayerWidget):
+        if row is None:
+            return False
+        if isinstance(row._media_widget, VoicePlayerWidget):
             return row.toggle_media_playback()
-        return False
+        return True
 
     def _on_media_seek_shortcut(self, seconds: float) -> bool:
         row = self._get_media_shortcut_row()
