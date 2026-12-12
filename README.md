@@ -108,6 +108,8 @@ The current AppImage bundles LinuxGram and its Python Telegram client dependenci
 | `Alt+2` | Focus the latest message in the current chat |
 | `Alt+3` | Focus the first unread incoming message in the current chat |
 | `Alt+B` | Focus the inline bot keyboard on the focused message |
+| `Ctrl+C` (on a message) | Copy the complete text of the focused message |
+| `Alt+C` (on a message) | Open the complete message text in a separate reading window |
 | `Alt+P` | Play/pause audio on the focused media message; download and open video externally |
 | `Space` (on a focused voice/audio message) | Play or pause the message |
 | `Ctrl+Alt+Left` / `Ctrl+Alt+Right` | Seek 5 seconds backward / forward in the focused audio message |
