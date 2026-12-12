@@ -59,6 +59,17 @@ class ChatRow(Gtk.ListBoxRow):
         self._build_ui()
         self._update_accessibility()
 
+    def _announce(self, message: str) -> None:
+        """Send an accessibility announcement from this message row."""
+        priority_type = getattr(Gtk, "AccessibleAnnouncementPriority", None)
+        if priority_type is None or not hasattr(self, "announce"):
+            logger.info("Accessibility announcement: %s", message)
+            return
+        try:
+            self.announce(message, priority_type.MEDIUM)
+        except Exception:
+            logger.exception("Could not announce message-row status: %s", message)
+
     def _build_ui(self) -> None:
         """Build the row UI."""
         box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
