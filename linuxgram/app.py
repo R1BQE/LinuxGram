@@ -59,6 +59,7 @@ class LinuxGramApplication(Gtk.Application):
         self._login_window: Gtk.Window | None = None
         self._preferences_window: Gtk.Window | None = None
         self._holding = False
+        self._activation_started = False
 
     def do_startup(self) -> None:
         """Called when the application starts."""
@@ -68,8 +69,18 @@ class LinuxGramApplication(Gtk.Application):
 
     def do_activate(self) -> None:
         """Called when the application is activated."""
-        # Hold the application to prevent it from quitting
-        # before async operations complete and show a window
+        # Gtk.Application forwards subsequent launches to the existing process.
+        # Do not create a second Telethon client against the same SQLite session.
+        if self._activation_started:
+            logger.info("Ignoring duplicate application activation")
+            window = self._main_window or self._login_window
+            if window is not None:
+                window.present()
+            return
+
+        self._activation_started = True
+
+        # Hold the app to prevent it from quitting before async startup completes.
         self.hold()
         self._holding = True
 
