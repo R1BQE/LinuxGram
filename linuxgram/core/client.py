@@ -146,6 +146,36 @@ class LinuxGramClient:
             logger.exception("Failed to load Telegram dialog filters")
             return []
 
+    async def edit_dialog_filter(
+        self, filter_id: int, title: str, settings: dict[str, bool]
+    ) -> bool:
+        """Update a custom folder title and its built-in filter criteria."""
+        if not self._client:
+            raise RuntimeError("Client not connected")
+        import copy
+        from telethon.tl.functions.messages import UpdateDialogFilterRequest
+        from telethon.tl.types import TextWithEntities
+
+        filters = await self.get_dialog_filters()
+        folder = next(
+            (item for item in filters if getattr(item, "id", None) == filter_id),
+            None,
+        )
+        if folder is None:
+            raise ValueError(f"Chat folder {filter_id} no longer exists")
+        updated = copy.deepcopy(folder)
+        updated.title = TextWithEntities(text=title, entities=[])
+        for name, value in settings.items():
+            if name in {
+                "contacts", "non_contacts", "groups", "broadcasts", "bots",
+                "exclude_muted", "exclude_read", "exclude_archived",
+            }:
+                setattr(updated, name, bool(value))
+        await self._client(
+            UpdateDialogFilterRequest(id=filter_id, filter=updated)
+        )
+        return True
+
     async def delete_dialog_filter(self, filter_id: int) -> bool:
         """Delete a custom Telegram chat folder."""
         if not self._client:
