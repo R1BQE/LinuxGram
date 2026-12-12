@@ -5,6 +5,7 @@ for the UI layer, handling connection management and event dispatching.
 """
 
 import asyncio
+import copy
 import logging
 from collections.abc import AsyncIterator, Callable
 from pathlib import Path
@@ -152,6 +153,49 @@ class LinuxGramClient:
         from telethon.tl.functions.messages import UpdateDialogFilterRequest
 
         await self._client(UpdateDialogFilterRequest(id=filter_id, filter=None))
+        return True
+
+    async def set_dialog_folder_membership(
+        self, chat: Any, folder_id: int, included: bool = True
+    ) -> bool:
+        """Explicitly add a chat to or remove it from a custom Telegram folder."""
+        if not self._client:
+            raise RuntimeError("Client not connected")
+        from telethon import utils as tl_utils
+        from telethon.tl.functions.messages import UpdateDialogFilterRequest
+
+        filters = await self.get_dialog_filters()
+        folder = next(
+            (item for item in filters if getattr(item, "id", None) == folder_id),
+            None,
+        )
+        if folder is None:
+            raise ValueError(f"Chat folder {folder_id} no longer exists")
+
+        peer = await self._client.get_input_entity(chat)
+        peer_id = tl_utils.get_peer_id(peer)
+        updated = copy.deepcopy(folder)
+        include_peers = list(getattr(updated, "include_peers", []) or [])
+        exclude_peers = list(getattr(updated, "exclude_peers", []) or [])
+        include_peers = [
+            item for item in include_peers
+            if tl_utils.get_peer_id(item) != peer_id
+        ]
+        exclude_peers = [
+            item for item in exclude_peers
+            if tl_utils.get_peer_id(item) != peer_id
+        ]
+
+        if included:
+            include_peers.append(peer)
+        else:
+            exclude_peers.append(peer)
+
+        updated.include_peers = include_peers
+        updated.exclude_peers = exclude_peers
+        await self._client(
+            UpdateDialogFilterRequest(id=folder_id, filter=updated)
+        )
         return True
 
     async def iter_dialogs(self, limit: int | None = None) -> AsyncIterator[Dialog]:
