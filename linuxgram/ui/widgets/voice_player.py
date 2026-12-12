@@ -254,6 +254,9 @@ class VoicePlayerWidget(Gtk.Box):
             else:
                 self._is_current = False
                 self._announce("Не удалось начать воспроизведение")
+        else:
+            self._is_current = False
+            self._announce("Could not load audio file")
 
     def _on_state_changed(self, state: PlayerState) -> None:
         """Handle player state changes."""
