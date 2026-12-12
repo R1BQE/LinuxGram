@@ -4300,6 +4300,7 @@ class MainWindow(Gtk.ApplicationWindow):
         """Return from a topic history to the group's topic list."""
         if self._current_dialog is None:
             return
+        self._clear_selected_messages()
         self._current_topic = None
         self._chat_session_token += 1
         self._messages_loading = False
@@ -6377,6 +6378,14 @@ class MainWindow(Gtk.ApplicationWindow):
             row = row.get_next_sibling()
         return messages
 
+    def _clear_selected_messages(self) -> None:
+        """Clear multi-selection and its visual markers."""
+        row = self._messages_listbox.get_first_child()
+        while row is not None:
+            row.remove_css_class("selected")
+            row = row.get_next_sibling()
+        self._selected_message_ids.clear()
+
     def _toggle_focused_message_selection(self) -> bool:
         focus = self.get_focus()
         if not self._is_widget_inside(focus, self._messages_listbox):
@@ -6414,9 +6423,13 @@ class MainWindow(Gtk.ApplicationWindow):
         self._announcer.announce(f"Copied text from {len(messages)} messages")
 
     def _on_forward_messages_shortcut(self, *args: Any) -> bool:
+        focus = self.get_focus()
+        if not self._is_widget_inside(focus, self._messages_listbox):
+            self._announcer.announce("Focus a message before forwarding")
+            return True
         selected = self._get_selected_messages()
         if not selected:
-            row = self._get_focused_message_row(self.get_focus())
+            row = self._get_focused_message_row(focus)
             if isinstance(row, MessageRow):
                 selected = [row.message]
         if not selected or self._current_dialog is None:
