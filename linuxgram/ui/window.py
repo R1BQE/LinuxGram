@@ -4617,6 +4617,9 @@ class MainWindow(Gtk.ApplicationWindow):
         """Add one or more files to the pending attachment list."""
         if not file_paths:
             return
+        if not self._compose_box.get_visible():
+            self._announcer.announce("This channel does not allow attachments")
+            return
 
         if self._editing_message:
             self._announcer.announce("Finish editing before adding attachments")
