@@ -27,6 +27,7 @@ DEFAULT_SHORTCUTS = {
     "media_speed": "physical:39:8",  # Alt + physical S
     "announce_chat_status": "physical:28:8",  # Alt + physical T
     "toggle_chat_status_announcements": "physical:28:5",  # Ctrl + Shift + physical T
+    "show_forum_topics": "physical:28:4",  # Ctrl + physical T
 }
 
 
