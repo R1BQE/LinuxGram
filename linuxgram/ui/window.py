@@ -609,7 +609,7 @@ class MessageRow(Gtk.ListBoxRow):
         # Markdown code/pre ranges take precedence: commands inside them are
         # examples to copy, never commands to send to the chat.
         command_pattern = re.compile(
-            r"(?<![\\w/])/[A-Za-z_][A-Za-z0-9_]{0,31}(?:@[A-Za-z0-9_]{1,32})?"
+            r"(?<![\w/])/[A-Za-z_][A-Za-z0-9_]{0,31}(?:@[A-Za-z0-9_]{1,32})?"
         )
         known_command_ranges = {
             (item[0], item[1]) for item in entities if item[2] == "command"
