@@ -576,7 +576,7 @@ class MessageRow(Gtk.ListBoxRow):
 
         # Telegram may render command-like text without attaching a BotCommand
         # entity (for example, commands mentioned in a bot's explanatory text).
-        command_pattern = re.compile(r"(?<![\\w/])/[A-Za-z0-9_]{1,32}(?:@[A-Za-z0-9_]{1,32})?")
+        command_pattern = re.compile(r"(?<![\\w/])/[A-Za-z_][A-Za-z0-9_]{0,31}(?:@[A-Za-z0-9_]{1,32})?")
         known_ranges = {(item[0], item[1]) for item in entities}
         for match in command_pattern.finditer(text):
             if (match.start(), match.end()) not in known_ranges:
@@ -614,7 +614,8 @@ class MessageRow(Gtk.ListBoxRow):
             for start, end, action, description, value in accepted:
                 visible_text = text[start:end]
                 if action == "command":
-                    button_label = f"Команда {visible_text}"
+                    # Keep the spoken button name identical to the command.
+                    button_label = visible_text
                 elif description.startswith("ID пользователя"):
                     button_label = f"{description}: {value}"
                 elif action == "reveal":
@@ -626,9 +627,11 @@ class MessageRow(Gtk.ListBoxRow):
                 button.set_halign(Gtk.Align.START)
                 button.set_hexpand(False)
                 button.set_focusable(True)
-                button.set_tooltip_text(
-                    f"{description}. Нажмите Enter для выполнения действия."
-                )
+                if action == "command":
+                    button.update_property(
+                        [Gtk.AccessibleProperty.LABEL],
+                        [visible_text],
+                    )
                 button.connect(
                     "clicked",
                     lambda selected_button, selected_action=action,
@@ -642,6 +645,32 @@ class MessageRow(Gtk.ListBoxRow):
                         selected_action, selected_value
                     ),
                 )
+
+                # Explicitly map Enter to the button's clicked action. This
+                # makes keyboard activation reliable with screen readers and
+                # GTK list-level key controllers.
+                if action == "command":
+                    command_keys = Gtk.EventControllerKey()
+                    command_keys.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
+
+                    def on_command_key(
+                        controller, keyval, keycode, state,
+                        target=button,
+                    ):
+                        from gi.repository import Gdk
+
+                        if keyval in (
+                            Gdk.KEY_Return,
+                            Gdk.KEY_KP_Enter,
+                            Gdk.KEY_space,
+                        ):
+                            target.emit("clicked")
+                            return True
+                        return False
+
+                    command_keys.connect("key-pressed", on_command_key)
+                    button.add_controller(command_keys)
+
                 actions_box.append(button)
                 self._entity_action_buttons.append(button)
             container.append(actions_box)
