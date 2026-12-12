@@ -525,8 +525,22 @@ class MessageRow(Gtk.ListBoxRow):
         else:
             self._copy_message_text(value, description)
 
+    def _get_raw_message_text(self) -> str:
+        """Return Telegram's unformatted text, whose offsets match message entities."""
+        raw_text = getattr(self.message, "raw_text", None)
+        if raw_text is None:
+            raw_text = getattr(self.message, "message", None)
+        if raw_text is None:
+            raw_text = getattr(self.message, "text", None)
+        return raw_text or ""
+
     def _build_text_label(self, text: str) -> Gtk.Widget:
-        """Build message text and keyboard-focusable, non-button actions."""
+        """Build message text and keyboard-focusable actions from raw Telegram text."""
+        # Telethon's Message.text may reinsert Markdown/HTML syntax from entities.
+        # Telegram entity offsets are measured against the original raw text, not
+        # that formatted representation. Always use raw_text for both display and
+        # entity slicing so offsets and characters share the same coordinate space.
+        text = self._get_raw_message_text()
         container = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
         label = Gtk.Label(label=text)
         label.set_xalign(0)
@@ -662,24 +676,12 @@ class MessageRow(Gtk.ListBoxRow):
                 action_widget.set_halign(Gtk.Align.START)
                 action_widget.set_focusable(True)
                 action_widget.add_css_class("entity-action")
+                # Keep the accessible name equal to the complete entity text.
+                # A verbose description made Linda append generic instructions
+                # instead of announcing the command, URL, or copied fragment.
                 action_widget.update_property(
-                    [Gtk.AccessibleProperty.LABEL, Gtk.AccessibleProperty.DESCRIPTION],
-                    [
-                        visible_text,
-                        (
-                            "Нажмите Enter, чтобы скопировать фрагмент."
-                            if action == "copy"
-                            else (
-                                "Нажмите Enter, чтобы отправить команду в этот чат."
-                                if action == "command"
-                                else (
-                                    "Нажмите Enter, чтобы открыть ссылку после подтверждения."
-                                    if action == "url"
-                                    else "Нажмите Enter, чтобы выполнить действие."
-                                )
-                            )
-                        ),
-                    ],
+                    [Gtk.AccessibleProperty.LABEL],
+                    [visible_text],
                 )
 
                 def on_action_clicked(
@@ -732,17 +734,19 @@ class MessageRow(Gtk.ListBoxRow):
         media_widget = self._build_media_content()
         self._media_widget = media_widget
 
+        message_text = self._get_raw_message_text()
+
         if media_widget:
-            if self.message.text:
+            if message_text:
                 box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
                 box.append(media_widget)
-                box.append(self._build_text_label(self.message.text))
+                box.append(self._build_text_label(message_text))
                 return box
             return media_widget
 
         # Text-only message
-        if self.message.text:
-            return self._build_text_label(self.message.text)
+        if message_text:
+            return self._build_text_label(message_text)
 
         # Sticker
         if self.message.sticker:
