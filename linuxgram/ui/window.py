@@ -126,13 +126,19 @@ class ChatRow(Gtk.ListBoxRow):
         right_box.append(self._muted_label)
 
         # Unread count badge (always create, hide if 0)
-        self._unread_label = Gtk.Label(
-            label=str(self.dialog.unread_count) if self.dialog.unread_count else ""
+        unread_mark = bool(
+            getattr(getattr(self.dialog, "dialog", None), "unread_mark", False)
         )
+        unread_label = (
+            str(self.dialog.unread_count)
+            if self.dialog.unread_count
+            else "•" if unread_mark else ""
+        )
+        self._unread_label = Gtk.Label(label=unread_label)
         self._unread_label.add_css_class("badge")
         self._unread_label.add_css_class("accent")
         self._unread_label.set_halign(Gtk.Align.END)
-        self._unread_label.set_visible(self.dialog.unread_count > 0)
+        self._unread_label.set_visible(self.dialog.unread_count > 0 or unread_mark)
         right_box.append(self._unread_label)
 
         box.append(right_box)
@@ -248,6 +254,8 @@ class ChatRow(Gtk.ListBoxRow):
 
         if self.dialog.unread_count > 0:
             parts.append(f"{self.dialog.unread_count} unread messages")
+        elif getattr(getattr(self.dialog, "dialog", None), "unread_mark", False):
+            parts.append("marked as unread")
 
         preview = self._get_preview_text()
         parts.append(f"Last message: {preview}")
@@ -277,11 +285,18 @@ class ChatRow(Gtk.ListBoxRow):
             self._time_label.set_label("")
             self._time_label.set_visible(False)
 
-        # Update unread badge
+        # Update unread badge or Telegram's manual unread marker.
+        unread_mark = bool(
+            getattr(getattr(dialog, "dialog", None), "unread_mark", False)
+        )
         if dialog.unread_count > 0:
             self._unread_label.set_label(str(dialog.unread_count))
             self._unread_label.set_visible(True)
+        elif unread_mark:
+            self._unread_label.set_label("•")
+            self._unread_label.set_visible(True)
         else:
+            self._unread_label.set_label("")
             self._unread_label.set_visible(False)
 
         # Update status display
@@ -5494,7 +5509,6 @@ class MainWindow(Gtk.ApplicationWindow):
 
         def completed(success: Any) -> None:
             if success:
-                target.unread_count = max(1, int(getattr(target, "unread_count", 0)))
                 raw_dialog = getattr(target, "dialog", None)
                 if raw_dialog is not None and hasattr(raw_dialog, "unread_mark"):
                     raw_dialog.unread_mark = True
