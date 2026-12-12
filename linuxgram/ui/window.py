@@ -1745,6 +1745,10 @@ class MainWindow(Gtk.ApplicationWindow):
         forward_message_action.connect("activate", self._on_forward_context_message)
         self.add_action(forward_message_action)
 
+        save_to_saved_messages_action = Gio.SimpleAction.new("save-to-saved-messages", None)
+        save_to_saved_messages_action.connect("activate", self._on_save_to_saved_messages)
+        self.add_action(save_to_saved_messages_action)
+
         save_message_media_action = Gio.SimpleAction.new("save-message-media", None)
         save_message_media_action.connect("activate", self._on_save_context_message_media)
         self.add_action(save_message_media_action)
@@ -2521,6 +2525,7 @@ class MainWindow(Gtk.ApplicationWindow):
             menu.append("Copy message link", "win.copy-message-link")
 
         menu.append("Forward", "win.forward-message")
+        menu.append("Save to Saved Messages", "win.save-to-saved-messages")
 
         if getattr(message, "media", None) is not None:
             menu.append("Save media as...", "win.save-message-media")
@@ -2537,7 +2542,16 @@ class MainWindow(Gtk.ApplicationWindow):
         if message.out and message.text:
             menu.append("Edit", "win.edit-message")
 
-        if message.out:
+        can_delete_for_everyone = bool(message.out)
+        if isinstance(entity, tl_types.User):
+            can_delete_for_everyone = True
+        elif isinstance(entity, (tl_types.Chat, tl_types.Channel)):
+            rights = getattr(entity, "admin_rights", None)
+            can_delete_for_everyone = can_delete_for_everyone or bool(
+                getattr(entity, "creator", False)
+                or getattr(rights, "delete_messages", False)
+            )
+        if can_delete_for_everyone:
             menu.append("Delete for everyone", "win.delete-message-for-all")
         menu.append("Delete for me", "win.delete-message-for-me")
         return menu
@@ -5654,6 +5668,17 @@ class MainWindow(Gtk.ApplicationWindow):
         )
         dialog.set_title("Forward message to")
         dialog.present()
+
+    def _on_save_to_saved_messages(self, action: Gio.SimpleAction, param: None) -> None:
+        """Forward the selected message to the user's Saved Messages."""
+        message, source = self._get_context_message_and_chat()
+        if message is None or source is None:
+            return
+        create_task_with_callback(
+            self._client.forward_messages("me", message, source),
+            lambda _result: self._announcer.announce("Message saved to Saved Messages"),
+            lambda error: self._announcer.announce(f"Failed to save message: {error}"),
+        )
 
     def _forward_context_message_to(self, destination: Any, message: Any, source: Any) -> None:
         destination_name = getattr(destination, "title", None) or getattr(
