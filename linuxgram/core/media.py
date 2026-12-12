@@ -163,6 +163,7 @@ class MediaManager:
         chat: Any,
         voice_path: Path,
         duration_seconds: int | None = None,
+        reply_to: int | None = None,
         progress_callback: Callable[[int, int], None] | None = None,
     ) -> Message:
         """Send a voice message.
@@ -171,6 +172,7 @@ class MediaManager:
             chat: The chat entity to send to.
             voice_path: Path to the OGG/Opus voice file.
             duration_seconds: Explicit duration metadata for the voice note.
+            reply_to: Optional message ID this voice note replies to.
             progress_callback: Called with (uploaded_bytes, total_bytes).
 
         Returns:
@@ -197,6 +199,7 @@ class MediaManager:
                 str(voice_path),
                 voice_note=True,
                 attributes=attributes,
+                reply_to=reply_to,
                 progress_callback=lambda current, total: self._on_progress(
                     0, current, total, progress_callback
                 ),
