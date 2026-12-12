@@ -47,6 +47,7 @@ class VoicePlayerWidget(Gtk.Box):
         self.message = message
         self._media_manager = media_manager
         self._is_voice = is_voice
+        self._media_label = "voice message" if is_voice else "audio file"
         self._on_announce = on_announce
         self._player = get_player()
         self._voice_path: Path | None = None
@@ -75,7 +76,7 @@ class VoicePlayerWidget(Gtk.Box):
         self._play_button.add_css_class("circular")
         self._play_button.update_property(
             [Gtk.AccessibleProperty.LABEL],
-            ["Play voice message"],
+            [f"Play {self._media_label}"],
         )
         self._play_button.connect("clicked", self._on_play_clicked)
         self.append(self._play_button)
@@ -242,7 +243,6 @@ class VoicePlayerWidget(Gtk.Box):
         if self._player.load(self._voice_path):
             self._is_current = True
             self._speed_index = 0
-            self._player.set_rate(1.0)
             if self._player.play():
                 self._update_button_state(PlayerState.PLAYING)
             else:
@@ -287,13 +287,13 @@ class VoicePlayerWidget(Gtk.Box):
             self._play_button.set_icon_name("media-playback-pause-symbolic")
             self._play_button.update_property(
                 [Gtk.AccessibleProperty.LABEL],
-                ["Pause voice message"],
+                [f"Pause {self._media_label}"],
             )
         else:
             self._play_button.set_icon_name("media-playback-start-symbolic")
             self._play_button.update_property(
                 [Gtk.AccessibleProperty.LABEL],
-                ["Play voice message"],
+                [f"Play {self._media_label}"],
             )
 
     def _set_loading(self, loading: bool) -> None:
