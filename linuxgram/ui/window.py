@@ -5549,10 +5549,18 @@ class MainWindow(Gtk.ApplicationWindow):
             self._announcer.announce("The selected folder no longer exists")
             return
         folder_title = self._folder_title(folder)
-        create_task_with_callback(
-            self._client.set_dialog_folder_membership(
+        async def update_membership() -> bool:
+            current_folder_id = int(self._selected_folder_id)
+            if included and current_folder_id > 1 and current_folder_id != folder_id:
+                await self._client.set_dialog_folder_membership(
+                    target.entity, current_folder_id, included=False
+                )
+            return await self._client.set_dialog_folder_membership(
                 target.entity, folder_id, included=included
-            ),
+            )
+
+        create_task_with_callback(
+            update_membership(),
             lambda _result: self._on_chat_folder_membership_updated(
                 folder_title, included
             ),
