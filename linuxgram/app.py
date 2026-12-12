@@ -610,7 +610,7 @@ class LinuxGramApplication(Gtk.Application):
 
         notebook = Gtk.Notebook()
         notebook.append_page(scroll, Gtk.Label(label="General"))
-        notebook.append_page(shortcuts_scroll, Gtk.Label(label="Keys"))
+        notebook.append_page(shortcuts_scroll, Gtk.Label(label="Keyboard shortcuts"))
         notebook.update_property(
             [Gtk.AccessibleProperty.LABEL],
             ["Preferences tabs"],
