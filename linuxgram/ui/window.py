@@ -538,13 +538,18 @@ class MessageRow(Gtk.ListBoxRow):
         entities = []
         actionable = {
             "MessageEntityUrl": ("url", "Ссылка"),
-            "MessageEntityTextUrl": ("url", "Ссылка"),
+            "MessageEntityTextUrl": ("url", "Скрытая ссылка"),
             "MessageEntityBotCommand": ("command", "Команда"),
+            "MessageEntityMention": ("copy", "Имя пользователя, копировать"),
+            "MessageEntityHashtag": ("copy", "Хештег, копировать"),
+            "MessageEntityCashtag": ("copy", "Тикер, копировать"),
             "MessageEntityPhone": ("copy", "Телефон, копировать"),
             "MessageEntityCode": ("copy", "Код, копировать"),
             "MessageEntityPre": ("copy", "Блок кода, копировать"),
             "MessageEntityBankCard": ("copy", "Номер карты, копировать"),
             "MessageEntityEmail": ("copy", "Адрес электронной почты, копировать"),
+            "MessageEntityMentionName": ("copy", "ID пользователя, копировать"),
+            "MessageEntityInputMentionName": ("copy", "ID пользователя, копировать"),
         }
         for entity in getattr(self.message, "entities", None) or []:
             kind = type(entity).__name__
@@ -559,6 +564,11 @@ class MessageRow(Gtk.ListBoxRow):
                 value = text[start:end]
                 if kind == "MessageEntityTextUrl":
                     value = getattr(entity, "url", None) or value
+                elif kind in {"MessageEntityMentionName", "MessageEntityInputMentionName"}:
+                    user_id = getattr(entity, "user_id", None)
+                    if user_id is None:
+                        continue
+                    value = str(user_id)
                 entities.append((start, end, action, description, value))
 
         # Some messages may arrive without URL entities; preserve URL access
