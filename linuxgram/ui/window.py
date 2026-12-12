@@ -2439,15 +2439,20 @@ class MainWindow(Gtk.ApplicationWindow):
                 folder_id = int(getattr(folder, "id", 0))
                 if folder_id <= 1:
                     continue
-                folder_menu.append(
-                    f"Move to {self._folder_title(folder)}",
-                    f"win.move-chat-to-folder::{folder_id}",
+                item = Gio.MenuItem.new(
+                    f"Move to {self._folder_title(folder)}", None
                 )
+                item.set_action_and_target_value(
+                    "win.move-chat-to-folder", GLib.Variant("i", folder_id)
+                )
+                folder_menu.append_item(item)
             if self._selected_folder_id > 1:
-                folder_menu.append(
-                    "Remove from this folder",
-                    f"win.move-chat-to-folder::{-int(self._selected_folder_id)}",
+                item = Gio.MenuItem.new("Remove from this folder", None)
+                item.set_action_and_target_value(
+                    "win.move-chat-to-folder",
+                    GLib.Variant("i", -int(self._selected_folder_id)),
                 )
+                folder_menu.append_item(item)
             if folder_menu.get_n_items():
                 menu.append_submenu("Move to folder", folder_menu)
 
