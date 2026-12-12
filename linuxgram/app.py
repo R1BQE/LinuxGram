@@ -24,6 +24,22 @@ from linuxgram.utils.config import DEFAULT_SHORTCUTS, Config
 
 logger = logging.getLogger(__name__)
 
+
+class _PreferencesTabList(Gtk.Box):
+    """Accessible container for the preferences tab controls."""
+
+    __gtype_name__ = "LinuxGramPreferencesTabList"
+
+
+class _PreferencesTab(Gtk.ToggleButton):
+    """A toggle button exposed to assistive technology as a tab."""
+
+    __gtype_name__ = "LinuxGramPreferencesTab"
+
+
+_PreferencesTabList.set_accessible_role(Gtk.AccessibleRole.TAB_LIST)
+_PreferencesTab.set_accessible_role(Gtk.AccessibleRole.TAB)
+
 # Configure logging
 logging.basicConfig(
     level=logging.INFO,
@@ -776,25 +792,23 @@ class LinuxGramApplication(Gtk.Application):
             "Keyboard shortcuts",
         )
 
-        tab_bar = Gtk.Box(
+        tab_bar = _PreferencesTabList(
             orientation=Gtk.Orientation.HORIZONTAL,
             spacing=6,
         )
-        tab_bar.set_property("accessible-role", Gtk.AccessibleRole.TAB_LIST)
         tab_bar.update_property(
             [Gtk.AccessibleProperty.LABEL],
             ["Preferences pages"],
         )
 
-        general_tab = Gtk.ToggleButton(label="General settings")
-        shortcuts_tab = Gtk.ToggleButton(label="Keyboard shortcuts")
+        general_tab = _PreferencesTab(label="General settings")
+        shortcuts_tab = _PreferencesTab(label="Keyboard shortcuts")
         shortcuts_tab.set_group(general_tab)
 
         for tab, label, page in (
             (general_tab, "General settings", general_page),
             (shortcuts_tab, "Keyboard shortcuts", shortcuts_page),
         ):
-            tab.set_property("accessible-role", Gtk.AccessibleRole.TAB)
             tab.set_focusable(True)
             tab.update_property(
                 [Gtk.AccessibleProperty.LABEL],
