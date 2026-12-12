@@ -653,10 +653,12 @@ class MessageRow(Gtk.ListBoxRow):
 
             for start, end, action, description, value in accepted:
                 visible_text = text[start:end]
-                action_widget = Gtk.Label(label=visible_text)
-                action_widget.set_xalign(0)
-                action_widget.set_yalign(0)
-                action_widget.set_wrap(True)
+                action_widget = Gtk.Button()
+                action_label = Gtk.Label(label=visible_text)
+                action_label.set_xalign(0)
+                action_label.set_yalign(0)
+                action_label.set_wrap(True)
+                action_widget.set_child(action_label)
                 action_widget.set_halign(Gtk.Align.START)
                 action_widget.set_focusable(True)
                 action_widget.add_css_class("entity-action")
@@ -680,29 +682,17 @@ class MessageRow(Gtk.ListBoxRow):
                     ],
                 )
 
-                def on_action_key(
-                    controller,
-                    keyval,
-                    keycode,
-                    state,
+                def on_action_clicked(
+                    button,
                     selected_action=action,
                     selected_value=value,
                     selected_text=visible_text,
                     selected_description=description,
-                    target=action_widget,
+                    target=action_label,
                 ):
-                    from gi.repository import Gdk
-
-                    if keyval not in (
-                        Gdk.KEY_Return,
-                        Gdk.KEY_KP_Enter,
-                        Gdk.KEY_space,
-                    ):
-                        return False
-
                     if selected_action == "reveal":
                         target.set_label(f"Спойлер раскрыт: {selected_text}")
-                        target.set_sensitive(False)
+                        button.set_sensitive(False)
                         self._announce(f"Спойлер раскрыт: {selected_text}")
                     else:
                         self._activate_message_entity(
@@ -710,13 +700,8 @@ class MessageRow(Gtk.ListBoxRow):
                             selected_value,
                             selected_description,
                         )
-                    return True
 
-                action_keys = Gtk.EventControllerKey()
-                action_keys.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
-                action_keys.connect("key-pressed", on_action_key)
-                action_widget.add_controller(action_keys)
-
+                action_widget.connect("clicked", on_action_clicked)
                 actions_box.append(action_widget)
                 self._entity_action_buttons.append(action_widget)
             container.append(actions_box)
@@ -1614,27 +1599,45 @@ class MainWindow(Gtk.ApplicationWindow):
             return self._clear_attachments_button
         return None
 
+    def _grab_focus_and_verify(self, widget: Gtk.Widget | None) -> bool:
+        """Focus a widget and verify that GTK actually assigned keyboard focus."""
+        if widget is None or not widget.get_visible() or not widget.get_sensitive():
+            return False
+        if not widget.grab_focus():
+            return False
+        root = self.get_root()
+        actual_focus = root.get_focus() if root is not None else self.get_focus()
+        return self._is_widget_inside(actual_focus, widget)
+
     def _focus_previous_message_target(self) -> bool:
         """Move focus from compose controls back toward the message list."""
         selected_row = self._messages_listbox.get_selected_row()
 
         if selected_row and isinstance(selected_row, MessageRow):
+            # Entity actions precede Telegram's inline keyboard in forward
+            # navigation, so reverse navigation must visit them first.
+            if selected_row._entity_action_buttons:
+                if self._grab_focus_and_verify(selected_row._entity_action_buttons[-1]):
+                    return True
+
             buttons_widget = selected_row._inline_buttons_widget
             if buttons_widget and buttons_widget._buttons:
-                buttons_widget._buttons[-1].grab_focus()
-                return True
+                if self._grab_focus_and_verify(buttons_widget._buttons[-1]):
+                    return True
 
-            selected_row.grab_focus()
-            return True
+            if self._grab_focus_and_verify(selected_row):
+                return True
 
         last_row = self._messages_listbox.get_last_child()
         if last_row and isinstance(last_row, Gtk.ListBoxRow):
             self._messages_listbox.select_row(last_row)
-            last_row.grab_focus()
-            return True
+            if isinstance(last_row, MessageRow) and last_row._entity_action_buttons:
+                if self._grab_focus_and_verify(last_row._entity_action_buttons[-1]):
+                    return True
+            if self._grab_focus_and_verify(last_row):
+                return True
 
-        self._chat_listbox.grab_focus()
-        return True
+        return self._grab_focus_and_verify(self._chat_listbox)
 
     def _add_attachment_navigation_controller(self, widget: Gtk.Widget) -> None:
         """Install explicit Tab navigation for attachment controls."""
@@ -1734,54 +1737,46 @@ class MainWindow(Gtk.ApplicationWindow):
                     # CAPTURE phase and otherwise sends Tab straight to the composer.
                     if entity_buttons:
                         if entity_index is None and inline_index is None:
-                            entity_buttons[0].grab_focus()
-                            return True
+                            if self._grab_focus_and_verify(entity_buttons[0]):
+                                return True
                         if entity_index is not None:
                             if entity_index < len(entity_buttons) - 1:
-                                entity_buttons[entity_index + 1].grab_focus()
-                                return True
+                                if self._grab_focus_and_verify(entity_buttons[entity_index + 1]):
+                                    return True
                             if inline_buttons:
-                                buttons_widget.focus_button_at(0)
-                                return True
+                                if buttons_widget.focus_button_at(0):
+                                    return True
                     if inline_buttons:
                         if inline_index is None:
-                            buttons_widget.focus_button_at(0)
-                            return True
+                            if buttons_widget.focus_button_at(0):
+                                return True
                         if inline_index < len(inline_buttons) - 1:
-                            buttons_widget.focus_button_at(inline_index + 1)
-                            return True
+                            if buttons_widget.focus_button_at(inline_index + 1):
+                                return True
                     next_widget = self._get_first_compose_focus_widget()
-                    if next_widget:
-                        next_widget.grab_focus()
+                    if next_widget and self._grab_focus_and_verify(next_widget):
                         return True
 
                 elif keyval == Gdk.KEY_ISO_Left_Tab:
                     if inline_index is not None:
                         if inline_index > 0:
-                            buttons_widget.focus_button_at(inline_index - 1)
-                        elif entity_buttons:
-                            entity_buttons[-1].grab_focus()
-                        else:
-                            selected_row.grab_focus()
-                        return True
+                            return buttons_widget.focus_button_at(inline_index - 1)
+                        if entity_buttons:
+                            return self._grab_focus_and_verify(entity_buttons[-1])
+                        return self._grab_focus_and_verify(selected_row)
                     if entity_index is not None:
                         if entity_index > 0:
-                            entity_buttons[entity_index - 1].grab_focus()
-                        else:
-                            selected_row.grab_focus()
-                        return True
+                            return self._grab_focus_and_verify(entity_buttons[entity_index - 1])
+                        return self._grab_focus_and_verify(selected_row)
 
             if keyval == Gdk.KEY_ISO_Left_Tab:
                 if self._load_older_button.get_sensitive():
-                    self._load_older_button.grab_focus()
-                else:
-                    self._chat_listbox.grab_focus()
-                return True
+                    return self._grab_focus_and_verify(self._load_older_button)
+                return self._grab_focus_and_verify(self._chat_listbox)
             if keyval == Gdk.KEY_Tab:
                 next_widget = self._get_first_compose_focus_widget()
                 if next_widget:
-                    next_widget.grab_focus()
-                    return True
+                    return self._grab_focus_and_verify(next_widget)
             return False
 
         controller.connect("key-pressed", on_key_pressed)
