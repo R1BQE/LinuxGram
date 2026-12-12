@@ -312,7 +312,7 @@ class VoicePlayerWidget(Gtk.Box):
             self._spinner.stop()
 
     def stop(self) -> None:
-        """Stop playback if this widget owns the player."""
-        if self._is_current:
+        """Stop playback only if this widget still owns the shared player."""
+        if self._is_current and self._player.current_file == self._voice_path:
             self._player.stop()
-            self._is_current = False
+        self._is_current = False
