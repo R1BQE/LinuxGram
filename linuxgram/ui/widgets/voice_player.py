@@ -52,6 +52,7 @@ class VoicePlayerWidget(Gtk.Box):
         self._player = get_player()
         self._voice_path: Path | None = None
         self._is_current = False  # Whether this widget owns the player
+        self._is_loading = False
         self._speed_values = (1.0, 1.5, 2.0, 0.5)
         self._speed_index = 0
         self._duration = self._get_duration()
@@ -135,6 +136,9 @@ class VoicePlayerWidget(Gtk.Box):
 
     def toggle_playback(self) -> bool:
         """Toggle this message's playback without moving keyboard focus."""
+        if self._is_loading:
+            self._announce("Download is already in progress")
+            return True
         owns_loaded_track = (
             self._voice_path is not None
             and self._player.current_file == self._voice_path
@@ -214,13 +218,15 @@ class VoicePlayerWidget(Gtk.Box):
             self._voice_path = path
             self._start_playback()
         else:
-            logger.error("Failed to download voice message")
+            logger.error("Failed to download audio message")
+            self._announce("Download failed")
 
     def _on_download_error(self, error: Exception) -> None:
         """Handle download error."""
         self._set_loading(False)
         self._play_button.set_sensitive(True)
-        logger.exception("Failed to download voice message: %s", error)
+        logger.exception("Failed to download audio message: %s", error)
+        self._announce("Download failed")
 
     def _start_playback(self) -> None:
         """Start playing the voice message."""
@@ -298,6 +304,7 @@ class VoicePlayerWidget(Gtk.Box):
 
     def _set_loading(self, loading: bool) -> None:
         """Show/hide loading state."""
+        self._is_loading = loading
         self._spinner.set_visible(loading)
         if loading:
             self._spinner.start()
