@@ -476,31 +476,40 @@ class MessageRow(Gtk.ListBoxRow):
         """Ask for confirmation before opening a URL from a message."""
         root = self.get_root()
         parent = root if isinstance(root, Gtk.Window) else None
-        dialog = Gtk.MessageDialog(
-            transient_for=parent,
-            modal=True,
-            message_type=Gtk.MessageType.WARNING,
-            buttons=Gtk.ButtonsType.OK_CANCEL,
-            text="Открыть ссылку?",
-        )
-        dialog.set_secondary_text(
-            f"Ссылка из сообщения:\n{url}\n\nОткрывать её только если вы доверяете источнику."
-        )
+        logger.info("URL action requested for message %s: %s", self.message.id, url)
+        self._announce("Требуется подтверждение открытия ссылки.")
 
-        def on_response(current_dialog: Gtk.MessageDialog, response: int) -> None:
-            current_dialog.destroy()
-            if response != Gtk.ResponseType.OK:
+        dialog = Gtk.AlertDialog()
+        dialog.set_message("Открыть ссылку?")
+        dialog.set_detail(
+            f"Ссылка из сообщения:\n{url}\n\n"
+            "Открывайте её только если доверяете источнику."
+        )
+        dialog.set_buttons(["Отмена", "Открыть"])
+        dialog.set_default_button(0)
+        dialog.set_cancel_button(0)
+
+        def on_response(current_dialog: Gtk.AlertDialog, result: Any) -> None:
+            try:
+                response = current_dialog.choose_finish(result)
+            except GLib.Error as error:
+                logger.info("URL opening was cancelled: %s", error)
                 self._announce("Открытие ссылки отменено.")
                 return
+
+            if response != 1:
+                self._announce("Открытие ссылки отменено.")
+                return
+
             try:
+                logger.info("User confirmed URL opening: %s", url)
                 Gio.AppInfo.launch_default_for_uri(url, None)
                 self._announce(f"Открыта ссылка: {url}")
             except Exception as error:
                 logger.exception("Failed to open URI %s: %s", url, error)
-                self._announce("Не удалось открыть ссылку.")
+                self._announce(f"Не удалось открыть ссылку: {error}")
 
-        dialog.connect("response", on_response)
-        dialog.present()
+        dialog.choose(parent, None, on_response)
 
     def _activate_message_entity(
         self, action: str, value: str, description: str = "Фрагмент"
@@ -510,20 +519,47 @@ class MessageRow(Gtk.ListBoxRow):
             self._confirm_and_open_url(value)
         elif action == "command":
             if self._client is None:
+                logger.error("Cannot send message command: Telegram client is missing")
                 self._announce("Нет подключения к Telegram.")
                 return
-            peer = getattr(self.message, "peer_id", None)
-            if peer is None:
+
+            # Telethon's peer_id is a PeerUser/PeerChat TL object. Its
+            # send_message API is designed to receive the resolved chat ID
+            # (or input entity), so use Message.chat_id rather than peer_id.
+            chat_id = getattr(self.message, "chat_id", None)
+            if chat_id is None:
+                logger.error(
+                    "Cannot send command %s: message %s has no chat_id (peer_id=%r)",
+                    value,
+                    getattr(self.message, "id", None),
+                    getattr(self.message, "peer_id", None),
+                )
                 self._announce("Не удалось определить чат для команды.")
                 return
+
+            logger.info(
+                "Sending message command %s to chat %s from message %s",
+                value,
+                chat_id,
+                getattr(self.message, "id", None),
+            )
             self._announce(f"Отправляю команду {value}")
             create_task_with_callback(
-                self._client.send_message(peer, value),
+                self._client.send_message(chat_id, value),
                 lambda _result: self._announce(f"Команда {value} отправлена."),
-                lambda error: self._announce(f"Не удалось отправить команду: {error}"),
+                lambda error: self._on_command_send_error(value, chat_id, error),
             )
         else:
             self._copy_message_text(value, description)
+
+    def _on_command_send_error(
+        self, command: str, chat_id: int, error: Exception
+    ) -> None:
+        """Log and announce a failed command send."""
+        logger.exception(
+            "Failed to send command %s to chat %s: %s", command, chat_id, error
+        )
+        self._announce(f"Не удалось отправить команду {command}: {error}")
 
     def _get_raw_message_text(self) -> str:
         """Return Telegram's unformatted text, whose offsets match message entities."""
@@ -667,43 +703,76 @@ class MessageRow(Gtk.ListBoxRow):
 
             for start, end, action, description, value in accepted:
                 visible_text = text[start:end]
-                action_widget = Gtk.Button()
-                action_label = Gtk.Label(label=visible_text)
-                action_label.set_xalign(0)
-                action_label.set_yalign(0)
-                action_label.set_wrap(True)
-                action_widget.set_child(action_label)
-                action_widget.set_halign(Gtk.Align.START)
-                action_widget.set_focusable(True)
+                if action == "url":
+                    accessible_text = f"Ссылка {visible_text}"
+                    action_widget = Gtk.LinkButton.new_with_label(
+                        value, accessible_text
+                    )
+                    action_widget.set_halign(Gtk.Align.START)
+
+                    def on_link_activated(
+                        link_button,
+                        selected_value=value,
+                    ):
+                        # Suppress Gtk.LinkButton's automatic navigation. The
+                        # URL is opened only after the confirmation dialog.
+                        self._activate_message_entity("url", selected_value)
+                        return True
+
+                    action_widget.connect("activate-link", on_link_activated)
+                else:
+                    if action == "command":
+                        accessible_text = f"Команда {visible_text}"
+                    elif action == "reveal":
+                        accessible_text = f"Показать {visible_text}"
+                    else:
+                        accessible_text = f"Копировать {visible_text}"
+
+                    # A focusable label is exposed as text rather than as a
+                    # button. Its prefix tells the screen reader what Enter
+                    # will do, while the key controller supplies activation.
+                    action_widget = Gtk.Label(label=accessible_text)
+                    action_widget.set_xalign(0)
+                    action_widget.set_yalign(0)
+                    action_widget.set_wrap(True)
+                    action_widget.set_halign(Gtk.Align.START)
+                    action_widget.set_focusable(True)
+                    action_widget.add_css_class("entity-action")
+
+                    def on_action_key_pressed(
+                        controller,
+                        keyval,
+                        keycode,
+                        state,
+                        selected_action=action,
+                        selected_value=value,
+                        selected_text=visible_text,
+                        selected_description=description,
+                        target=action_widget,
+                    ):
+                        if keyval not in (Gdk.KEY_Return, Gdk.KEY_KP_Enter, Gdk.KEY_space):
+                            return False
+                        if selected_action == "reveal":
+                            target.set_label(f"Спойлер раскрыт: {selected_text}")
+                            target.set_focusable(False)
+                            self._announce(f"Спойлер раскрыт: {selected_text}")
+                        else:
+                            self._activate_message_entity(
+                                selected_action,
+                                selected_value,
+                                selected_description,
+                            )
+                        return True
+
+                    key_controller = Gtk.EventControllerKey()
+                    key_controller.connect("key-pressed", on_action_key_pressed)
+                    action_widget.add_controller(key_controller)
+
                 action_widget.add_css_class("entity-action")
-                # Keep the accessible name equal to the complete entity text.
-                # A verbose description made Linda append generic instructions
-                # instead of announcing the command, URL, or copied fragment.
                 action_widget.update_property(
                     [Gtk.AccessibleProperty.LABEL],
-                    [visible_text],
+                    [accessible_text],
                 )
-
-                def on_action_clicked(
-                    button,
-                    selected_action=action,
-                    selected_value=value,
-                    selected_text=visible_text,
-                    selected_description=description,
-                    target=action_label,
-                ):
-                    if selected_action == "reveal":
-                        target.set_label(f"Спойлер раскрыт: {selected_text}")
-                        button.set_sensitive(False)
-                        self._announce(f"Спойлер раскрыт: {selected_text}")
-                    else:
-                        self._activate_message_entity(
-                            selected_action,
-                            selected_value,
-                            selected_description,
-                        )
-
-                action_widget.connect("clicked", on_action_clicked)
                 actions_box.append(action_widget)
                 self._entity_action_buttons.append(action_widget)
             container.append(actions_box)
