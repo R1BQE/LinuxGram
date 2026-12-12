@@ -476,40 +476,95 @@ class MessageRow(Gtk.ListBoxRow):
         """Ask for confirmation before opening a URL from a message."""
         root = self.get_root()
         parent = root if isinstance(root, Gtk.Window) else None
-        logger.info("URL action requested for message %s: %s", self.message.id, url)
+        logger.info(
+            "URL action entered: message_id=%s url=%r parent=%r",
+            getattr(self.message, "id", None),
+            url,
+            parent,
+        )
         self._announce("Требуется подтверждение открытия ссылки.")
 
-        dialog = Gtk.AlertDialog()
-        dialog.set_message("Открыть ссылку?")
-        dialog.set_detail(
-            f"Ссылка из сообщения:\n{url}\n\n"
-            "Открывайте её только если доверяете источнику."
-        )
-        dialog.set_buttons(["Отмена", "Открыть"])
-        dialog.set_default_button(0)
-        dialog.set_cancel_button(0)
-
-        def on_response(current_dialog: Gtk.AlertDialog, result: Any) -> None:
-            try:
-                response = current_dialog.choose_finish(result)
-            except GLib.Error as error:
-                logger.info("URL opening was cancelled: %s", error)
-                self._announce("Открытие ссылки отменено.")
-                return
-
-            if response != 1:
-                self._announce("Открытие ссылки отменено.")
-                return
-
+        def open_url() -> None:
             try:
                 logger.info("User confirmed URL opening: %s", url)
-                Gio.AppInfo.launch_default_for_uri(url, None)
+                launched = Gio.AppInfo.launch_default_for_uri(url, None)
+                if launched is False:
+                    raise RuntimeError("Система не смогла запустить приложение для ссылки")
                 self._announce(f"Открыта ссылка: {url}")
             except Exception as error:
                 logger.exception("Failed to open URI %s: %s", url, error)
                 self._announce(f"Не удалось открыть ссылку: {error}")
 
-        dialog.choose(parent, None, on_response)
+        try:
+            # Gtk.AlertDialog is available from GTK 4.10. Keep it as the
+            # preferred API, but retain a Gtk.MessageDialog fallback for
+            # environments whose GTK typelib does not expose AlertDialog.
+            alert_dialog_type = getattr(Gtk, "AlertDialog", None)
+            if alert_dialog_type is not None:
+                dialog = alert_dialog_type()
+                dialog.set_message("Открыть ссылку?")
+                dialog.set_detail(
+                    f"Ссылка из сообщения:\n{url}\n\n"
+                    "Открывайте её только если доверяете источнику."
+                )
+                dialog.set_buttons(["Отмена", "Открыть"])
+                dialog.set_default_button(0)
+                dialog.set_cancel_button(0)
+
+                def on_alert_response(current_dialog: Any, result: Any) -> None:
+                    try:
+                        response = current_dialog.choose_finish(result)
+                    except GLib.Error as error:
+                        logger.info("URL confirmation was cancelled: %s", error)
+                        self._announce("Открытие ссылки отменено.")
+                        return
+                    if response == 1:
+                        open_url()
+                    else:
+                        self._announce("Открытие ссылки отменено.")
+
+                dialog.choose(parent, None, on_alert_response)
+                logger.info("URL confirmation dialog presented using Gtk.AlertDialog")
+                return
+
+            raise RuntimeError("Gtk.AlertDialog is unavailable")
+        except Exception:
+            logger.warning(
+                "Could not present Gtk.AlertDialog; falling back to Gtk.MessageDialog",
+                exc_info=True,
+            )
+
+        try:
+            dialog = Gtk.MessageDialog.new(
+                parent,
+                Gtk.DialogFlags.MODAL,
+                Gtk.MessageType.QUESTION,
+                Gtk.ButtonsType.NONE,
+                "Открыть ссылку?",
+            )
+            dialog.set_secondary_text(
+                f"Ссылка из сообщения:\n{url}\n\n"
+                "Открывайте её только если доверяете источнику."
+            )
+            dialog.add_button("Отмена", Gtk.ResponseType.CANCEL)
+            dialog.add_button("Открыть", Gtk.ResponseType.ACCEPT)
+            dialog.set_default_response(Gtk.ResponseType.CANCEL)
+
+            def on_message_dialog_response(
+                current_dialog: Gtk.MessageDialog, response_id: int
+            ) -> None:
+                current_dialog.destroy()
+                if response_id == Gtk.ResponseType.ACCEPT:
+                    open_url()
+                else:
+                    self._announce("Открытие ссылки отменено.")
+
+            dialog.connect("response", on_message_dialog_response)
+            dialog.present()
+            logger.info("URL confirmation dialog presented using Gtk.MessageDialog")
+        except Exception as error:
+            logger.exception("Could not present URL confirmation dialog: %s", error)
+            self._announce(f"Не удалось показать подтверждение ссылки: {error}")
 
     def _activate_message_entity(
         self, action: str, value: str, description: str = "Фрагмент"
@@ -538,26 +593,52 @@ class MessageRow(Gtk.ListBoxRow):
                 return
 
             logger.info(
-                "Sending message command %s to chat %s from message %s",
+                "Command action entered: command=%r chat_id=%r message_id=%r "
+                "client_type=%s",
                 value,
                 chat_id,
                 getattr(self.message, "id", None),
+                type(self._client).__name__,
             )
             self._announce(f"Отправляю команду {value}")
-            create_task_with_callback(
-                self._client.send_message(chat_id, value),
-                lambda _result: self._announce(f"Команда {value} отправлена."),
-                lambda error: self._on_command_send_error(value, chat_id, error),
-            )
+
+            try:
+                task = create_task_with_callback(
+                    self._client.send_message(chat_id, value),
+                    lambda _result: self._on_command_send_success(value, chat_id),
+                    lambda error: self._on_command_send_error(value, chat_id, error),
+                )
+                logger.info(
+                    "Command send task scheduled: command=%r chat_id=%r task=%r",
+                    value,
+                    chat_id,
+                    task,
+                )
+            except Exception as error:
+                logger.exception(
+                    "Could not schedule command send: command=%r chat_id=%r",
+                    value,
+                    chat_id,
+                )
+                self._announce(f"Не удалось запустить отправку команды {value}: {error}")
         else:
             self._copy_message_text(value, description)
+
+    def _on_command_send_success(self, command: str, chat_id: int) -> None:
+        """Announce a command only after Telegram confirms successful sending."""
+        logger.info("Command sent successfully: command=%r chat_id=%r", command, chat_id)
+        self._announce(f"Команда {command} отправлена.")
 
     def _on_command_send_error(
         self, command: str, chat_id: int, error: Exception
     ) -> None:
         """Log and announce a failed command send."""
-        logger.exception(
-            "Failed to send command %s to chat %s: %s", command, chat_id, error
+        logger.error(
+            "Failed to send command %r to chat %r: %s",
+            command,
+            chat_id,
+            error,
+            exc_info=(type(error), error, error.__traceback__),
         )
         self._announce(f"Не удалось отправить команду {command}: {error}")
 
@@ -741,11 +822,30 @@ class MessageRow(Gtk.ListBoxRow):
                         button.set_sensitive(False)
                         self._announce(f"Спойлер раскрыт: {selected_text}")
                         return
-                    self._activate_message_entity(
+                    logger.info(
+                        "Message entity button clicked: message_id=%r action=%r "
+                        "value=%r",
+                        getattr(self.message, "id", None),
                         selected_action,
                         selected_value,
-                        selected_description,
                     )
+                    try:
+                        self._activate_message_entity(
+                            selected_action,
+                            selected_value,
+                            selected_description,
+                        )
+                    except Exception:
+                        logger.exception(
+                            "Unhandled message entity action error: "
+                            "message_id=%r action=%r value=%r",
+                            getattr(self.message, "id", None),
+                            selected_action,
+                            selected_value,
+                        )
+                        self._announce(
+                            f"Не удалось выполнить действие: {selected_description}"
+                        )
 
                 action_widget.connect("clicked", on_entity_action_clicked)
                 actions_box.append(action_widget)
