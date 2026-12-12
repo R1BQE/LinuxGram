@@ -223,9 +223,9 @@ class AudioPlayer:
                 Gst.SeekType.SET,
                 position_ns,
                 Gst.SeekType.NONE,
-                Gst.CLOCK_TIME_NONE,
+                0,
             )
-        except (TypeError, ValueError, AttributeError):
+        except (TypeError, ValueError, OverflowError, AttributeError):
             logger.exception("GStreamer rejected playback rate %s", rate)
             return False
 
