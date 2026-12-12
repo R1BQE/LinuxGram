@@ -8,8 +8,6 @@ import gi
 gi.require_version("Gtk", "4.0")
 from gi.repository import Gtk
 
-from telethon.tl import types as tl_types
-
 from linuxgram.utils.async_bridge import create_task_with_callback
 
 
@@ -124,6 +122,10 @@ class ForwardDialog(Gtk.Window):
     def _on_row_activated(self, _listbox: Gtk.ListBox, row: Gtk.ListBoxRow) -> None:
         destination = getattr(row, "destination", None)
         if destination is None:
+            return
+        if getattr(row, "topic_id", None) is not None:
+            self._on_select(destination, row.topic_id)
+            self.close()
             return
         if getattr(destination, "forum", False):
             self._current_destination = destination
