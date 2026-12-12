@@ -306,6 +306,7 @@ class MessageRow(Gtk.ListBoxRow):
         self._media_manager = media_manager
         self._client = client
         self._inline_buttons_widget: InlineButtonWidget | None = None
+        self._entity_action_buttons: list[Gtk.Button] = []
         self._media_widget: Gtk.Widget | None = None
         self._reply_to_msg_id = getattr(
             getattr(self.message, "reply_to", None), "reply_to_msg_id", None
@@ -642,6 +643,7 @@ class MessageRow(Gtk.ListBoxRow):
                     ),
                 )
                 actions_box.append(button)
+                self._entity_action_buttons.append(button)
             container.append(actions_box)
 
         return container
@@ -1629,34 +1631,61 @@ class MainWindow(Gtk.ApplicationWindow):
 
             selected_row = self._messages_listbox.get_selected_row()
             if isinstance(selected_row, MessageRow):
+                entity_buttons = selected_row._entity_action_buttons
+                entity_index = (
+                    entity_buttons.index(focus_widget)
+                    if focus_widget in entity_buttons
+                    else None
+                )
                 buttons_widget = selected_row._inline_buttons_widget
-                if buttons_widget and buttons_widget._buttons:
-                    buttons = buttons_widget._buttons
-                    current_idx = buttons_widget.button_index_for_focus(focus_widget)
+                inline_buttons = buttons_widget._buttons if buttons_widget else []
+                inline_index = (
+                    buttons_widget.button_index_for_focus(focus_widget)
+                    if buttons_widget and inline_buttons
+                    else None
+                )
 
-                    if keyval == Gdk.KEY_Tab:
-                        if current_idx is None:
+                if keyval == Gdk.KEY_Tab:
+                    # Entity actions are placed before Telegram's inline keyboard.
+                    # Handle them here because this listbox controller runs in
+                    # CAPTURE phase and otherwise sends Tab straight to the composer.
+                    if entity_buttons:
+                        if entity_index is None and inline_index is None:
+                            entity_buttons[0].grab_focus()
+                            return True
+                        if entity_index is not None:
+                            if entity_index < len(entity_buttons) - 1:
+                                entity_buttons[entity_index + 1].grab_focus()
+                                return True
+                            if inline_buttons:
+                                buttons_widget.focus_button_at(0)
+                                return True
+                    if inline_buttons:
+                        if inline_index is None:
                             buttons_widget.focus_button_at(0)
                             return True
-                        if current_idx < len(buttons) - 1:
-                            buttons_widget.focus_button_at(current_idx + 1)
+                        if inline_index < len(inline_buttons) - 1:
+                            buttons_widget.focus_button_at(inline_index + 1)
                             return True
-                        next_widget = self._get_first_compose_focus_widget()
-                        if next_widget:
-                            next_widget.grab_focus()
-                            return True
+                    next_widget = self._get_first_compose_focus_widget()
+                    if next_widget:
+                        next_widget.grab_focus()
+                        return True
 
-                    elif keyval == Gdk.KEY_ISO_Left_Tab:
-                        if current_idx is not None:
-                            if current_idx > 0:
-                                buttons_widget.focus_button_at(current_idx - 1)
-                            else:
-                                selected_row.grab_focus()
-                            return True
-                        if self._load_older_button.get_sensitive():
-                            self._load_older_button.grab_focus()
+                elif keyval == Gdk.KEY_ISO_Left_Tab:
+                    if inline_index is not None:
+                        if inline_index > 0:
+                            buttons_widget.focus_button_at(inline_index - 1)
+                        elif entity_buttons:
+                            entity_buttons[-1].grab_focus()
                         else:
-                            self._chat_listbox.grab_focus()
+                            selected_row.grab_focus()
+                        return True
+                    if entity_index is not None:
+                        if entity_index > 0:
+                            entity_buttons[entity_index - 1].grab_focus()
+                        else:
+                            selected_row.grab_focus()
                         return True
 
             if keyval == Gdk.KEY_ISO_Left_Tab:
