@@ -1674,6 +1674,12 @@ class MainWindow(Gtk.ApplicationWindow):
         toggle_archive_dialog_action.connect("activate", self._on_toggle_archive_dialog)
         self.add_action(toggle_archive_dialog_action)
 
+        move_chat_to_folder_action = Gio.SimpleAction.new(
+            "move-chat-to-folder", GLib.VariantType.new("i")
+        )
+        move_chat_to_folder_action.connect("activate", self._on_move_chat_to_folder)
+        self.add_action(move_chat_to_folder_action)
+
         mark_folder_read_action = Gio.SimpleAction.new("mark-folder-as-read", None)
         mark_folder_read_action.connect("activate", self._on_mark_folder_as_read_action)
         self.add_action(mark_folder_read_action)
@@ -2426,6 +2432,24 @@ class MainWindow(Gtk.ApplicationWindow):
             "Unarchive" if self._is_dialog_archived(dialog) else "Archive",
             "win.toggle-archive-dialog",
         )
+
+        if self._folder_filters:
+            folder_menu = Gio.Menu()
+            for folder in self._folder_filters:
+                folder_id = int(getattr(folder, "id", 0))
+                if folder_id <= 1:
+                    continue
+                folder_menu.append(
+                    f"Move to {self._folder_title(folder)}",
+                    f"win.move-chat-to-folder::{folder_id}",
+                )
+            if self._selected_folder_id > 1:
+                folder_menu.append(
+                    "Remove from this folder",
+                    f"win.move-chat-to-folder::{-int(self._selected_folder_id)}",
+                )
+            if folder_menu.get_n_items():
+                menu.append_submenu("Move to folder", folder_menu)
 
         if dialog.id in self._muted_chats:
             menu.append("Unmute notifications", "win.toggle-mute")
@@ -5364,6 +5388,56 @@ class MainWindow(Gtk.ApplicationWindow):
             self._client.set_dialog_pinned(target.entity, pinned),
             completed,
             lambda error: self._announcer.announce(f"Failed to pin chat: {error}"),
+        )
+
+    def _on_move_chat_to_folder(
+        self, action: Gio.SimpleAction, parameter: GLib.Variant
+    ) -> None:
+        """Add the selected chat to or remove it from a custom folder."""
+        target = self._get_context_menu_target()
+        if target is None or parameter is None:
+            return
+        requested_id = parameter.get_int32()
+        folder_id = abs(requested_id)
+        included = requested_id > 0
+        folder = next(
+            (item for item in self._folder_filters if int(getattr(item, "id", 0)) == folder_id),
+            None,
+        )
+        if folder is None:
+            self._announcer.announce("The selected folder no longer exists")
+            return
+        folder_title = self._folder_title(folder)
+        create_task_with_callback(
+            self._client.set_dialog_folder_membership(
+                target.entity, folder_id, included=included
+            ),
+            lambda _result: self._on_chat_folder_membership_updated(
+                folder_title, included
+            ),
+            lambda error: self._announcer.announce(f"Failed to update folder: {error}"),
+        )
+
+    def _on_chat_folder_membership_updated(self, folder_title: str, included: bool) -> None:
+        async def refresh_filters() -> list[Any]:
+            return await self._client.get_dialog_filters()
+
+        create_task_with_callback(
+            refresh_filters(),
+            lambda filters: self._finish_chat_folder_membership_update(
+                filters, folder_title, included
+            ),
+            lambda error: self._announcer.announce(f"Folder list refresh failed: {error}"),
+        )
+
+    def _finish_chat_folder_membership_update(
+        self, filters: list[Any], folder_title: str, included: bool
+    ) -> None:
+        self._folder_filters = filters
+        self._build_folder_rows()
+        self._render_dialog_list()
+        self._announcer.announce(
+            f"Chat {'added to' if included else 'removed from'} {folder_title}"
         )
 
     def _on_toggle_archive_dialog(self, action: Gio.SimpleAction, param: None) -> None:
