@@ -2924,7 +2924,13 @@ class MainWindow(Gtk.ApplicationWindow):
             key_name = Gdk.keyval_name(configured_keyval) or ""
             physical_key = latin_key_positions.get(key_name.lower())
             if physical_key is None:
-                physical_key = russian_key_positions.get(key_name)
+                physical_key = next(
+                    (
+                        position for name, position in russian_key_positions.items()
+                        if name.lower() == key_name.lower()
+                    ),
+                    None,
+                )
             if physical_key is not None:
                 return physical_key == keycode
             return configured == accelerator
