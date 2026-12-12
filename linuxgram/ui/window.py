@@ -4733,6 +4733,7 @@ class MainWindow(Gtk.ApplicationWindow):
         self._last_typing_summary[chat_id] = previous_summary
 
         sender_name = self._get_entity_name(user)
+        previous_activity = chat_state.get(user_id)
 
         if getattr(event, "cancel", False):
             chat_state.pop(user_id, None)
@@ -4748,8 +4749,17 @@ class MainWindow(Gtk.ApplicationWindow):
         current_summary = self._format_typing_summary(chat_state)
         self._last_typing_summary[chat_id] = current_summary
 
-        if current_summary and current_summary != previous_summary:
-            self._announcer.announce_polite(current_summary)
+        if current_summary != previous_summary:
+            if current_summary:
+                self._announcer.announce_polite(current_summary)
+            elif previous_activity:
+                _name, previous_kind, _expires_at = previous_activity
+                stopped_text = {
+                    "typing": "stopped typing",
+                    "recording": "stopped recording audio",
+                    "uploading": "stopped uploading",
+                }.get(previous_kind, "activity stopped")
+                self._announcer.announce_polite(f"{sender_name} {stopped_text}")
 
     def _on_user_update_event(self, event) -> None:
         """Handle user status and typing update events."""
