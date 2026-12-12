@@ -2312,7 +2312,11 @@ class MainWindow(Gtk.ApplicationWindow):
             for item in dialogs:
                 try:
                     await self._client.mark_read(item.entity, item.message)
+                    await self._client.mark_dialog_unread(item.entity, unread=False)
                     item.unread_count = 0
+                    raw_dialog = getattr(item, "dialog", None)
+                    if raw_dialog is not None and hasattr(raw_dialog, "unread_mark"):
+                        raw_dialog.unread_mark = False
                     completed += 1
                 except Exception:
                     logger.exception("Failed to mark folder chat as read: %s", item.name)
@@ -5297,8 +5301,16 @@ class MainWindow(Gtk.ApplicationWindow):
         chat_id = target.id
         # Pass the last message to mark all messages up to it as read
         last_message = target.message if hasattr(target, "message") else None
+
+        async def mark_target_read() -> bool:
+            read_result = await self._client.mark_read(target.entity, last_message)
+            clear_result = await self._client.mark_dialog_unread(
+                target.entity, unread=False
+            )
+            return bool(read_result or clear_result)
+
         create_task_with_callback(
-            self._client.mark_read(target.entity, last_message),
+            mark_target_read(),
             lambda result: self._on_mark_read_complete(result, chat_name, chat_id, target),
             lambda error: self._on_mark_read_error(error, chat_name),
         )
@@ -5313,6 +5325,9 @@ class MainWindow(Gtk.ApplicationWindow):
         def completed(success: Any) -> None:
             if success:
                 target.unread_count = max(1, int(getattr(target, "unread_count", 0)))
+                raw_dialog = getattr(target, "dialog", None)
+                if raw_dialog is not None and hasattr(raw_dialog, "unread_mark"):
+                    raw_dialog.unread_mark = True
                 row = self._dialog_rows.get(target.id)
                 if row is not None:
                     row.update_dialog(target)
