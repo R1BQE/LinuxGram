@@ -198,6 +198,9 @@ class MediaDownloadWidget(Gtk.Box):
         """Start downloading the media."""
         if not self._media_manager:
             logger.warning("No media manager available for download")
+            if self._auto_open_when_done:
+                self._auto_open_when_done = False
+                self._announce("Download is unavailable")
             return
 
         self._is_downloading = True
