@@ -729,23 +729,25 @@ class MessageRow(Gtk.ListBoxRow):
                     [Gtk.AccessibleProperty.LABEL],
                     [accessible_text],
                 )
-                action_widget.connect(
-                    "clicked",
-                    lambda _button,
+                def on_entity_action_clicked(
+                    button,
                     selected_action=action,
                     selected_value=value,
                     selected_text=visible_text,
-                    selected_description=description:
-                        self._activate_message_entity(
-                            selected_action,
-                            selected_value,
-                            selected_description,
-                        )
-                    if selected_action != "reveal"
-                    else self._reveal_message_entity(
-                        _button, selected_text
-                    ),
-                )
+                    selected_description=description,
+                ):
+                    if selected_action == "reveal":
+                        button.set_label(f"Спойлер раскрыт: {selected_text}")
+                        button.set_sensitive(False)
+                        self._announce(f"Спойлер раскрыт: {selected_text}")
+                        return
+                    self._activate_message_entity(
+                        selected_action,
+                        selected_value,
+                        selected_description,
+                    )
+
+                action_widget.connect("clicked", on_entity_action_clicked)
                 actions_box.append(action_widget)
                 self._entity_action_buttons.append(action_widget)
             container.append(actions_box)
