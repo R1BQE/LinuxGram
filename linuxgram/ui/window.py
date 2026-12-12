@@ -1704,13 +1704,19 @@ class MainWindow(Gtk.ApplicationWindow):
                     )
                     return True
 
-            selected_row = self._messages_listbox.get_selected_row()
+            # Keyboard focus can move independently of Gtk.ListBox selection.
+            # Prefer the row that actually contains focus; selection is only a
+            # fallback when focus is on the list row itself.
+            selected_row = focused_row or self._messages_listbox.get_selected_row()
             if isinstance(selected_row, MessageRow):
                 entity_buttons = selected_row._entity_action_buttons
-                entity_index = (
-                    entity_buttons.index(focus_widget)
-                    if focus_widget in entity_buttons
-                    else None
+                entity_index = next(
+                    (
+                        index
+                        for index, action_widget in enumerate(entity_buttons)
+                        if self._is_widget_inside(focus_widget, action_widget)
+                    ),
+                    None,
                 )
                 buttons_widget = selected_row._inline_buttons_widget
                 inline_buttons = buttons_widget._buttons if buttons_widget else []
