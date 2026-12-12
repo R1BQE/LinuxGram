@@ -495,9 +495,6 @@ class LinuxGramApplication(Gtk.Application):
             shortcut_label: str,
             shortcut_button: Gtk.Button,
         ) -> None:
-            current_accelerator = self._config.shortcut_bindings.get(
-                shortcut_name, DEFAULT_SHORTCUTS[shortcut_name]
-            )
             pending_accelerator: str | None = None
 
             dialog = Gtk.Window(
