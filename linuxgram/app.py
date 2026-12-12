@@ -780,7 +780,7 @@ class LinuxGramApplication(Gtk.Application):
             orientation=Gtk.Orientation.HORIZONTAL,
             spacing=6,
         )
-        tab_bar.set_accessible_role(Gtk.AccessibleRole.TAB_LIST)
+        tab_bar.set_property("accessible-role", Gtk.AccessibleRole.TAB_LIST)
         tab_bar.update_property(
             [Gtk.AccessibleProperty.LABEL],
             ["Preferences pages"],
@@ -794,7 +794,7 @@ class LinuxGramApplication(Gtk.Application):
             (general_tab, "General settings", general_page),
             (shortcuts_tab, "Keyboard shortcuts", shortcuts_page),
         ):
-            tab.set_accessible_role(Gtk.AccessibleRole.TAB)
+            tab.set_property("accessible-role", Gtk.AccessibleRole.TAB)
             tab.set_focusable(True)
             tab.update_property(
                 [Gtk.AccessibleProperty.LABEL],
