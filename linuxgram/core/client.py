@@ -429,13 +429,20 @@ class LinuxGramClient:
         return result.pts_count if hasattr(result, "pts_count") else len(message_ids)
 
     async def forward_messages(
-        self, destination: Any, message: Any, source: Any
+        self,
+        destination: Any,
+        messages: Any,
+        source: Any,
+        top_msg_id: int | None = None,
     ) -> Any:
-        """Forward a message from one peer to another."""
+        """Forward one or more messages, optionally into a forum topic."""
         if not self._client:
             raise RuntimeError("Client not connected")
         return await self._client.forward_messages(
-            destination, message, from_peer=source
+            destination,
+            messages,
+            from_peer=source,
+            top_msg_id=top_msg_id,
         )
 
     async def pin_message(self, chat: Any, message: Any, pinned: bool = True) -> Any:
