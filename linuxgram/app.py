@@ -548,7 +548,7 @@ class LinuxGramApplication(Gtk.Application):
                 elif keyval == Gdk.KEY_space and not modifiers:
                     accelerator = "space"
                 elif modifiers:
-                    accelerator = Gdk.accelerator_name(keyval, modifiers)
+                    accelerator = Gtk.accelerator_name(keyval, modifiers)
                 else:
                     shortcut_status.set_text(
                         "Use at least one modifier key, or Space."
