@@ -126,9 +126,10 @@ class LinuxGramClient:
             return []
         from telethon.tl.functions.messages import GetForumTopicsRequest
 
+        peer = await self._client.get_input_entity(chat)
         result = await self._client(
             GetForumTopicsRequest(
-                peer=chat,
+                peer=peer,
                 q="",
                 offset_date=0,
                 offset_id=0,
