@@ -105,6 +105,15 @@ class AudioPlayer:
             if not self._pipeline:
                 raise RuntimeError("Failed to create playbin element")
 
+            # scaletempo changes playback tempo while preserving pitch. Without
+            # this audio filter, a rate seek also raises or lowers the voice.
+            tempo_filter = Gst.ElementFactory.make("scaletempo", "pitch-preserving-tempo")
+            if tempo_filter is None:
+                raise RuntimeError(
+                    "GStreamer scaletempo plugin is required for pitch-preserving playback"
+                )
+            self._pipeline.set_property("audio-filter", tempo_filter)
+
             # Set the file URI
             uri = file_path.as_uri()
             self._pipeline.set_property("uri", uri)
