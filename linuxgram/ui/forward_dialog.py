@@ -58,6 +58,14 @@ class ForwardDialog(Gtk.Window):
         self._search.connect("search-changed", self._render_rows)
         box.append(self._search)
 
+        self._back_button = Gtk.Button(label="Back to chats")
+        self._back_button.update_property(
+            [Gtk.AccessibleProperty.LABEL], ["Back to chat list"]
+        )
+        self._back_button.set_visible(False)
+        self._back_button.connect("clicked", self._on_back_to_chats)
+        box.append(self._back_button)
+
         self._status = Gtk.Label(label="Choose a folder and recipient")
         self._status.set_xalign(0)
         self._status.set_wrap(True)
@@ -77,7 +85,7 @@ class ForwardDialog(Gtk.Window):
 
         self.set_child(box)
         self._folder_dropdown.set_selected(0)
-        self._search.grab_focus()
+        self._folder_dropdown.grab_focus()
 
     def _on_folder_changed(self, dropdown: Gtk.DropDown, _param: Any) -> None:
         index = dropdown.get_selected()
@@ -95,6 +103,9 @@ class ForwardDialog(Gtk.Window):
             self._list.remove(row)
 
     def _render_rows(self, *_args: Any) -> None:
+        self._back_button.set_visible(False)
+        self._search.set_visible(True)
+        self._folder_dropdown.set_sensitive(True)
         self._clear_rows()
         query = self._search.get_text().casefold().strip()
         for dialog in self._current_dialogs:
@@ -136,6 +147,9 @@ class ForwardDialog(Gtk.Window):
 
     def _load_topics(self, destination: Any) -> None:
         self._clear_rows()
+        self._back_button.set_visible(True)
+        self._search.set_visible(False)
+        self._folder_dropdown.set_sensitive(False)
         self._status.set_label("Loading forum topics…")
         create_task_with_callback(
             self._client.get_forum_topics(destination),
@@ -144,6 +158,9 @@ class ForwardDialog(Gtk.Window):
         )
 
     def _show_topics(self, destination: Any, topics: list[Any]) -> None:
+        self._back_button.set_visible(True)
+        self._search.set_visible(False)
+        self._folder_dropdown.set_sensitive(False)
         self._clear_rows()
         general = Gtk.ListBoxRow()
         general.destination = destination
@@ -179,6 +196,8 @@ class ForwardDialog(Gtk.Window):
             self._list.select_row(first)
             first.grab_focus()
 
-    def _on_topic_activated(self, _listbox: Gtk.ListBox, row: Gtk.ListBoxRow) -> None:
-        self._on_select(row.destination, row.topic_id)
-        self.close()
+    def _on_back_to_chats(self, _button: Gtk.Button) -> None:
+        self._current_destination = None
+        self._render_rows()
+        self._status.set_label("Choose a chat or forum group")
+        self._search.grab_focus()
