@@ -2400,10 +2400,17 @@ class MainWindow(Gtk.ApplicationWindow):
     def _build_chat_context_menu_model(self, dialog: Any) -> Gio.Menu:
         """Build Telegram-style context actions for a dialog."""
         menu = Gio.Menu()
-        menu.append("Mark as read", "win.mark-as-read")
-        menu.append("Mark as unread", "win.mark-as-unread")
-
         entity = getattr(dialog, "entity", None)
+        raw_dialog = getattr(dialog, "dialog", None)
+        has_unread = bool(
+            getattr(dialog, "unread_count", 0)
+            or getattr(raw_dialog, "unread_mark", False)
+        )
+        if has_unread:
+            menu.append("Mark as read", "win.mark-as-read")
+        else:
+            menu.append("Mark as unread", "win.mark-as-unread")
+
         if isinstance(entity, tl_types.User):
             menu.append("View profile", "win.view-chat-profile")
 
@@ -2421,16 +2428,17 @@ class MainWindow(Gtk.ApplicationWindow):
         else:
             menu.append("Mute notifications", "win.toggle-mute")
 
-        entity = getattr(dialog, "entity", None)
         is_group_or_channel = isinstance(entity, (tl_types.Chat, tl_types.Channel))
         if is_group_or_channel:
-            menu.append("Leave group" if isinstance(entity, tl_types.Chat) else "Leave channel", "win.leave-chat")
-
-        delete_submenu = Gio.Menu()
-        delete_submenu.append("Delete just for me", "win.delete-chat-for-me")
-        if isinstance(entity, tl_types.User):
+            menu.append(
+                "Leave group" if isinstance(entity, tl_types.Chat) else "Leave channel",
+                "win.leave-chat",
+            )
+        elif isinstance(entity, tl_types.User):
+            delete_submenu = Gio.Menu()
+            delete_submenu.append("Delete just for me", "win.delete-chat-for-me")
             delete_submenu.append("Delete for both", "win.delete-chat-for-both")
-        menu.append_submenu("Delete chat", delete_submenu)
+            menu.append_submenu("Delete chat", delete_submenu)
         return menu
 
     def _show_chat_context_menu(self, row: Gtk.ListBoxRow) -> None:
