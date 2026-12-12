@@ -4261,9 +4261,7 @@ class MainWindow(Gtk.ApplicationWindow):
         chat_id = dialog.id
         chat_entity = dialog.entity
         topic = self._current_topic
-        topic_reply_id = int(
-            getattr(topic, "top_message", None) or getattr(topic, "id", 0)
-        ) if topic is not None else None
+        topic_reply_id = int(getattr(topic, "id", 0)) if topic is not None else None
         session_token = self._chat_session_token
         self._messages_loading = True
 
@@ -4421,8 +4419,7 @@ class MainWindow(Gtk.ApplicationWindow):
                 limit=self._config.max_messages_to_load,
                 offset_id=self._oldest_loaded_message_id,
                 reply_to=(
-                    int(getattr(self._current_topic, "top_message", None)
-                        or getattr(self._current_topic, "id", 0))
+                    int(getattr(self._current_topic, "id", 0))
                     if self._current_topic is not None else None
                 ),
             )
@@ -4536,10 +4533,7 @@ class MainWindow(Gtk.ApplicationWindow):
         if self._reply_to_message is not None:
             return int(self._reply_to_message.id)
         if self._current_topic is not None:
-            return int(
-                getattr(self._current_topic, "top_message", None)
-                or getattr(self._current_topic, "id", 0)
-            )
+            return int(getattr(self._current_topic, "id", 0))
         return None
 
     def _get_message_entry_text(self) -> str:
@@ -5118,9 +5112,7 @@ class MainWindow(Gtk.ApplicationWindow):
         topic = self._current_topic
         if topic is None:
             return True
-        topic_id = int(
-            getattr(topic, "top_message", None) or getattr(topic, "id", 0)
-        )
+        topic_id = int(getattr(topic, "id", 0))
         if int(getattr(message, "id", 0) or 0) == topic_id:
             return True
         reply_header = getattr(message, "reply_to", None)
