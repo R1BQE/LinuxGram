@@ -1225,8 +1225,14 @@ class MessageRow(Gtk.ListBoxRow):
             elif button_count > 1:
                 buttons_suffix = f", has {button_count} buttons"
 
+        selection_suffix = (
+            ", selected for forwarding"
+            if getattr(self, "_selected_for_forwarding", False)
+            else ""
+        )
         accessible_label = (
-            f"{sender}, {time_str}: {reply_prefix}{content}{status_suffix}{buttons_suffix}"
+            f"{sender}, {time_str}: {reply_prefix}{content}"
+            f"{status_suffix}{buttons_suffix}{selection_suffix}"
         )
         self.update_property(
             [Gtk.AccessibleProperty.LABEL],
@@ -3081,7 +3087,7 @@ class MainWindow(Gtk.ApplicationWindow):
     def _on_copy_message_text_shortcut(self, *args) -> bool:
         """Copy the selected messages or focused message text."""
         selected = self._get_selected_messages()
-        if selected:
+        if selected and self._is_widget_inside(self.get_focus(), self._messages_listbox):
             self._copy_messages_text(selected)
             return True
         row = self._get_text_shortcut_row()
@@ -4119,7 +4125,7 @@ class MainWindow(Gtk.ApplicationWindow):
 
     def _on_chat_activated(self, listbox: Gtk.ListBox, row: ChatRow) -> None:
         """Open a conversation, or its topic list when it is a forum group."""
-        self._selected_message_ids.clear()
+        self._clear_selected_messages()
         self._current_dialog = row.dialog
         self._current_topic = None
         self._remember_current_chat_user_status()
@@ -4332,7 +4338,7 @@ class MainWindow(Gtk.ApplicationWindow):
         self._set_message_entry_text("")
         self._set_compose_controls_sensitive(True)
         self._message_rows.clear()
-        self._selected_message_ids.clear()
+        self._clear_selected_messages()
         self._oldest_loaded_message_id = None
         self._history_exhausted = False
         self._loading_older_messages = False
@@ -6382,7 +6388,10 @@ class MainWindow(Gtk.ApplicationWindow):
         """Clear multi-selection and its visual markers."""
         row = self._messages_listbox.get_first_child()
         while row is not None:
-            row.remove_css_class("selected")
+            if isinstance(row, MessageRow):
+                row._selected_for_forwarding = False
+                row.remove_css_class("selected")
+                row._update_accessibility()
             row = row.get_next_sibling()
         self._selected_message_ids.clear()
 
@@ -6399,11 +6408,15 @@ class MainWindow(Gtk.ApplicationWindow):
             return True
         if message_id in self._selected_message_ids:
             self._selected_message_ids.remove(message_id)
+            row._selected_for_forwarding = False
             row.remove_css_class("selected")
+            row._update_accessibility()
             self._announcer.announce("Message deselected")
         else:
             self._selected_message_ids.add(message_id)
+            row._selected_for_forwarding = True
             row.add_css_class("selected")
+            row._update_accessibility()
             self._announcer.announce(f"Message selected. {len(self._selected_message_ids)} selected")
         return True
 
