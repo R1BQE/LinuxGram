@@ -800,10 +800,6 @@ class LinuxGramApplication(Gtk.Application):
                 [Gtk.AccessibleProperty.LABEL],
                 [label],
             )
-            tab.update_relation(
-                [Gtk.AccessibleRelation.CONTROLS],
-                [page],
-            )
             tab_bar.append(tab)
 
         def update_tab_selection() -> None:
@@ -811,11 +807,11 @@ class LinuxGramApplication(Gtk.Application):
             shortcuts_selected = shortcuts_tab.get_active()
 
             general_tab.update_property(
-                [Gtk.AccessibleProperty.SELECTED],
+                [Gtk.AccessibleState.SELECTED],
                 [general_selected],
             )
             shortcuts_tab.update_property(
-                [Gtk.AccessibleProperty.SELECTED],
+                [Gtk.AccessibleState.SELECTED],
                 [shortcuts_selected],
             )
             pages.set_visible_child_name(
