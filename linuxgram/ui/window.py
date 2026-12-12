@@ -1289,6 +1289,7 @@ class MainWindow(Gtk.ApplicationWindow):
         self._config = config
         self._user_name = user_name
         self._current_dialog = None
+        self._current_topic = None
         self._dialogs: list[Any] = []
         self._all_dialogs: list[Any] = []
         # Archive membership survives partial dialog objects produced by live updates.
@@ -1523,6 +1524,9 @@ class MainWindow(Gtk.ApplicationWindow):
             ["Forum topics"],
         )
         self._topics_listbox.connect("row-activated", self._on_topic_activated)
+        self._setup_list_tab_behavior(
+            self._topics_listbox, self._get_topics_list_tab_targets
+        )
         self._topics_scrolled.set_child(self._topics_listbox)
         self._chat_view.append(self._topics_scrolled)
 
@@ -1888,10 +1892,14 @@ class MainWindow(Gtk.ApplicationWindow):
         Returns:
             Tuple of (next_widget, prev_widget).
         """
-        # Tab forward goes to the history button (if available) or the messages list
-        if self._chat_view.get_visible():
+        # Tab forward follows whichever right-pane view is currently active.
+        if self._topics_scrolled.get_visible():
+            next_widget = self._topics_listbox
+        elif self._chat_view.get_visible() and self._messages_scrolled.get_visible():
             next_widget = (
-                self._load_older_button if self._load_older_button.get_sensitive() else self._messages_listbox
+                self._load_older_button
+                if self._load_older_button.get_sensitive()
+                else self._messages_listbox
             )
         else:
             next_widget = self._chat_filter
@@ -1901,17 +1909,32 @@ class MainWindow(Gtk.ApplicationWindow):
 
         return next_widget, prev_widget
 
+    def _get_topics_list_tab_targets(self) -> tuple[Gtk.Widget | None, Gtk.Widget | None]:
+        """Move focus between the forum topic list and the conversation list."""
+        return self._chat_listbox, self._chat_listbox
+
     def _get_messages_list_tab_targets(self) -> tuple[Gtk.Widget | None, Gtk.Widget | None]:
         """Get Tab navigation targets for the messages list.
 
         Returns:
             Tuple of (next_widget, prev_widget).
         """
-        # Tab forward goes to pending attachments first when present, otherwise the compose box
-        next_widget = self._get_first_compose_focus_widget()
+        # Read-only channels have no compose controls to tab into.
+        next_widget = (
+            self._get_first_compose_focus_widget()
+            if self._compose_box.get_visible()
+            else None
+        )
 
-        # Tab backward goes to the history button when available
-        prev_widget = self._load_older_button if self._load_older_button.get_sensitive() else self._chat_listbox
+        # Shift+Tab can return to the topic list when viewing a forum thread.
+        if self._back_to_topics_button.get_visible():
+            prev_widget = self._back_to_topics_button
+        else:
+            prev_widget = (
+                self._load_older_button
+                if self._load_older_button.get_sensitive()
+                else self._chat_listbox
+            )
 
         return next_widget, prev_widget
 
@@ -4236,12 +4259,24 @@ class MainWindow(Gtk.ApplicationWindow):
         self._messages_loading = True
 
         can_compose = True
-        if isinstance(chat_entity, tl_types.Channel) and getattr(chat_entity, "broadcast", False):
+        is_broadcast_channel = (
+            isinstance(chat_entity, tl_types.Channel)
+            and bool(getattr(chat_entity, "broadcast", False))
+        )
+        if is_broadcast_channel:
+            self._compose_box.set_visible(False)
             try:
                 can_compose = await self._client.can_post_to_channel(chat_entity)
             except Exception:
                 logger.exception("Could not check channel posting permissions")
                 can_compose = False
+
+        if (
+            self._chat_session_token != session_token
+            or self._current_dialog is not dialog
+            or self._current_topic is not topic
+        ):
+            return
         self._compose_box.set_visible(can_compose)
         if not can_compose:
             self._clear_reply()
@@ -5057,14 +5092,33 @@ class MainWindow(Gtk.ApplicationWindow):
             else:
                 self._sound_effects.play(SoundEvent.MESSAGE_OTHER_CHAT)
 
-        # Add to message view if current chat
-        if is_current_chat:
+        # Add to the visible message view only when the update belongs to the
+        # currently selected forum topic (or the chat is not a forum thread).
+        if is_current_chat and self._message_belongs_to_current_topic(message):
             current_session_token = self._chat_session_token
-            # Fetch sender and reply message, then add to view
             run_async(self._prepare_and_add_message(message, chat_id, current_session_token))
             # Mark as read since we're viewing this chat
             if not message.out:
                 run_async(self._client.mark_read(self._current_dialog.entity))
+
+    def _message_belongs_to_current_topic(self, message: Any) -> bool:
+        """Check whether a live update belongs to the currently opened forum topic."""
+        topic = self._current_topic
+        if topic is None:
+            return True
+        topic_id = int(
+            getattr(topic, "top_message", None) or getattr(topic, "id", 0)
+        )
+        if int(getattr(message, "id", 0) or 0) == topic_id:
+            return True
+        reply_header = getattr(message, "reply_to", None)
+        if reply_header is None:
+            return False
+        reply_top_id = getattr(reply_header, "reply_to_top_id", None)
+        if reply_top_id is not None:
+            return int(reply_top_id) == topic_id
+        reply_message_id = getattr(reply_header, "reply_to_msg_id", None)
+        return reply_message_id is not None and int(reply_message_id) == topic_id
 
     async def _prepare_and_add_message(
         self,
