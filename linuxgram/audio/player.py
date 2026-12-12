@@ -46,8 +46,9 @@ class AudioPlayer:
         self._on_finished: Callable[[], None] | None = None
         self._on_error: Callable[[str], None] | None = None
 
-        # Position update timer
+        # Position update timer and playback rate.
         self._position_timer: int | None = None
+        self._rate = 1.0
 
     @property
     def state(self) -> PlayerState:
@@ -117,6 +118,7 @@ class AudioPlayer:
 
             self._current_file = file_path
             self._state = PlayerState.STOPPED
+            self._rate = 1.0
             logger.info("Loaded audio file: %s", file_path)
             return True
 
@@ -200,6 +202,37 @@ class AudioPlayer:
             Gst.SeekFlags.FLUSH | Gst.SeekFlags.KEY_UNIT,
             position_ns,
         )
+
+    @property
+    def rate(self) -> float:
+        """Return the current playback rate."""
+        return self._rate
+
+    def set_rate(self, rate: float) -> bool:
+        """Change playback speed without changing the current position."""
+        if not self._pipeline or rate <= 0:
+            return False
+
+        success, position = self._pipeline.query_position(Gst.Format.TIME)
+        position_ns = position if success else 0
+        try:
+            changed = self._pipeline.seek(
+                float(rate),
+                Gst.Format.TIME,
+                Gst.SeekFlags.FLUSH | Gst.SeekFlags.ACCURATE,
+                Gst.SeekType.SET,
+                position_ns,
+                Gst.SeekType.NONE,
+                Gst.CLOCK_TIME_NONE,
+            )
+        except (TypeError, ValueError, AttributeError):
+            logger.exception("GStreamer rejected playback rate %s", rate)
+            return False
+
+        if changed:
+            self._rate = float(rate)
+            logger.info("Playback rate changed to %s", self._rate)
+        return bool(changed)
 
     def get_position(self) -> float:
         """Get current playback position in seconds."""
