@@ -476,7 +476,7 @@ class LinuxGramApplication(Gtk.Application):
         shortcut_labels = {
             "copy_message_text": "Copy focused message text",
             "show_message_text": "Open focused message text for reading",
-            "media_play": "Play video or toggle audio with Alt+P action",
+            "media_play": "Play video or toggle audio playback",
             "media_toggle": "Play or pause focused audio message",
             "media_seek_backward": "Seek audio backward by 5 seconds",
             "media_seek_forward": "Seek audio forward by 5 seconds",
@@ -527,6 +527,7 @@ class LinuxGramApplication(Gtk.Application):
                 *,
                 name: str = shortcut_name,
                 target: Gtk.Entry = entry,
+                label_text: str = shortcut_label,
             ) -> bool:
                 modifiers = state & (
                     Gdk.ModifierType.CONTROL_MASK
@@ -581,7 +582,7 @@ class LinuxGramApplication(Gtk.Application):
                 self._config.save()
                 target.set_text(accelerator or "Disabled")
                 shortcut_status.set_text(
-                    f"{shortcut_label} {'disabled' if not accelerator else 'assigned'}"
+                    f"{label_text} {'disabled' if not accelerator else 'assigned'}"
                 )
                 if self._main_window:
                     self._main_window._setup_custom_shortcuts()
