@@ -179,10 +179,12 @@ class VoicePlayerWidget(Gtk.Box):
         next_index = (self._speed_index + 1) % len(self._speed_values)
         rate = self._speed_values[next_index]
         if not self._player.set_rate(rate):
-            self._announce("Не удалось изменить скорость воспроизведения")
+            logger.warning("Playback rate change to %s failed", rate)
+            self._announce("Could not change playback speed")
             return True
         self._speed_index = next_index
-        self._announce(str(rate).rstrip("0").rstrip("."))
+        logger.info("Playback speed changed to %s", rate)
+        self._announce(f"Playback speed {rate:g}x")
         return True
 
     def _download_and_play(self) -> None:
