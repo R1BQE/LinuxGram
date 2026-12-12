@@ -115,7 +115,7 @@ The current AppImage bundles LinuxGram and its Python Telegram client dependenci
 | `Ctrl+Shift+Left` / `Ctrl+Shift+Right` | Seek 5 seconds backward / forward in the focused audio message |
 | `Alt+S` | Cycle audio speed: 1x, 1.5x, 2x, 0.5x |
 | `Alt+T` | Announce the current chat's contact/status and active typing or upload activity |
-|  | All shortcuts above can be reassigned in Preferences → Keyboard shortcuts |
+|  | Message, media, and chat-status shortcuts can be reassigned in Preferences → Keyboard shortcuts |
 | `Ctrl+Shift+T` | Toggle automatic status and activity announcements for the current chat |
 | `Left Arrow` | Read the original message when the focused message is a reply |
 | `Shift+Left` | Move focus to the original message when the focused message is a reply |
