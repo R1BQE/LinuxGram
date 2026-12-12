@@ -110,12 +110,21 @@ The current AppImage bundles LinuxGram and its Python Telegram client dependenci
 | `Shift+Left` | Move focus to the original message when the focused message is a reply |
 | `Right Arrow` | Focus the first media action (download/play) on the focused message |
 | `Page Up` | Load older messages in the current chat |
+| `Ctrl+R` | Start or stop voice message recording (works in any keyboard layout) |
+| `Delete` (on a message) | Delete the message only for yourself |
+| `Shift+Delete` (on a message) | Delete the message for everyone, when Telegram permits it |
+| `Alt+Backspace` (on your own message) | Edit the message |
+| `Enter` (on a message) | Reply to that message and focus the composer |
+| `Enter` (on a command action) | Send the command to the current chat |
+| `Enter` (on a link action) | Ask for confirmation, then open the link |
 | `Escape` | Go back / cancel active voice recording |
-| `Enter` | Send message / activate |
+| `Enter` | Send message / activate the focused control |
 | `Shift+Enter` | Insert a new line in the message composer |
-| `Tab` | Navigate between areas |
+| `Tab` / `Shift+Tab` | Move through message actions, bot buttons, and the composer in forward or reverse order |
 | `Arrow Keys` | Navigate within lists and move between focused inline bot buttons |
 | `Escape` (on a bot button) | Return focus to its message |
+
+Message navigation order is consistent in both directions: focus the message row, press Tab to visit its detected text actions (commands, links, and copyable fragments), then the inline bot keyboard, then the composer. Shift+Tab follows the same sequence in reverse. Links from messages require explicit confirmation before they are opened.
 
 ## Accessibility and preferences
 
