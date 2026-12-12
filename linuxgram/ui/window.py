@@ -582,7 +582,10 @@ class MessageRow(Gtk.ListBoxRow):
         label.set_xalign(0)
         label.set_yalign(0)
         label.set_wrap(True)
-        label.set_selectable(True)
+        # Message text itself is read-only content, not a Tab stop.
+        # Only the explicit action controls below belong in keyboard traversal.
+        label.set_selectable(False)
+        label.set_focusable(False)
         label.set_hexpand(True)
         container.append(label)
 
@@ -705,70 +708,43 @@ class MessageRow(Gtk.ListBoxRow):
 
             for start, end, action, description, value in accepted:
                 visible_text = text[start:end]
-                if action == "url":
+                if action == "command":
+                    accessible_text = f"Команда {visible_text}"
+                elif action == "url":
                     accessible_text = f"Ссылка {visible_text}"
-                    # A normal button with the LINK accessible role guarantees
-                    # that external navigation happens only after confirmation.
-                    action_widget = Gtk.Button(label=accessible_text)
-                    action_widget.set_accessible_role(Gtk.AccessibleRole.LINK)
-                    action_widget.set_halign(Gtk.Align.START)
-                    action_widget.connect(
-                        "clicked",
-                        lambda _button, selected_value=value:
-                            self._activate_message_entity("url", selected_value),
-                    )
+                elif action == "reveal":
+                    accessible_text = f"Показать {visible_text}"
                 else:
-                    if action == "command":
-                        accessible_text = f"Команда {visible_text}"
-                    elif action == "reveal":
-                        accessible_text = f"Показать {visible_text}"
-                    else:
-                        accessible_text = f"Копировать {visible_text}"
+                    accessible_text = f"Копировать {visible_text}"
 
-                    # A focusable label is exposed as text rather than as a
-                    # button. Its prefix tells the screen reader what Enter
-                    # will do, while the key controller supplies activation.
-                    action_widget = Gtk.Label(label=accessible_text)
-                    action_widget.set_xalign(0)
-                    action_widget.set_yalign(0)
-                    action_widget.set_wrap(True)
-                    action_widget.set_halign(Gtk.Align.START)
-                    action_widget.set_focusable(True)
-                    action_widget.add_css_class("entity-action")
-
-                    def on_action_key_pressed(
-                        controller,
-                        keyval,
-                        keycode,
-                        state,
-                        selected_action=action,
-                        selected_value=value,
-                        selected_text=visible_text,
-                        selected_description=description,
-                        target=action_widget,
-                    ):
-                        if keyval not in (Gdk.KEY_Return, Gdk.KEY_KP_Enter, Gdk.KEY_space):
-                            return False
-                        if selected_action == "reveal":
-                            target.set_label(f"Спойлер раскрыт: {selected_text}")
-                            target.set_focusable(False)
-                            self._announce(f"Спойлер раскрыт: {selected_text}")
-                        else:
-                            self._activate_message_entity(
-                                selected_action,
-                                selected_value,
-                                selected_description,
-                            )
-                        return True
-
-                    key_controller = Gtk.EventControllerKey()
-                    key_controller.connect("key-pressed", on_action_key_pressed)
-                    action_widget.add_controller(key_controller)
-
+                # Every text action is a real GTK button, so AT-SPI exposes
+                # the correct BUTTON role. The accessible name describes the
+                # action; URLs are not assigned LINK role and cannot launch
+                # a browser through GTK's default link activation.
+                action_widget = Gtk.Button(label=accessible_text)
+                action_widget.set_halign(Gtk.Align.START)
+                action_widget.set_hexpand(False)
                 action_widget.add_css_class("entity-action")
                 action_widget.update_property(
                     [Gtk.AccessibleProperty.LABEL],
                     [accessible_text],
+                )
+                action_widget.connect(
+                    "clicked",
+                    lambda _button,
+                    selected_action=action,
+                    selected_value=value,
+                    selected_text=visible_text,
+                    selected_description=description:
+                        self._activate_message_entity(
+                            selected_action,
+                            selected_value,
+                            selected_description,
+                        )
+                    if selected_action != "reveal"
+                    else self._reveal_message_entity(
+                        _button, selected_text
+                    ),
                 )
                 actions_box.append(action_widget)
                 self._entity_action_buttons.append(action_widget)
