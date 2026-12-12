@@ -658,8 +658,10 @@ class MessageRow(Gtk.ListBoxRow):
         # Detect commands that Telegram did not mark as MessageEntityBotCommand.
         # Markdown code/pre ranges take precedence: commands inside them are
         # examples to copy, never commands to send to the chat.
+        # Use an ASCII boundary instead of Unicode-aware \w so a command
+        # immediately following Cyrillic text is still detected.
         command_pattern = re.compile(
-            r"(?<![\w/])/[A-Za-z_][A-Za-z0-9_]{0,31}(?:@[A-Za-z0-9_]{1,32})?"
+            r"(?<![A-Za-z0-9_/])/[A-Za-z_][A-Za-z0-9_]{0,31}(?:@[A-Za-z0-9_]{1,32})?"
         )
         known_command_ranges = {
             (item[0], item[1]) for item in entities if item[2] == "command"
@@ -705,21 +707,16 @@ class MessageRow(Gtk.ListBoxRow):
                 visible_text = text[start:end]
                 if action == "url":
                     accessible_text = f"Ссылка {visible_text}"
-                    action_widget = Gtk.LinkButton.new_with_label(
-                        value, accessible_text
-                    )
+                    # A normal button with the LINK accessible role guarantees
+                    # that external navigation happens only after confirmation.
+                    action_widget = Gtk.Button(label=accessible_text)
+                    action_widget.set_accessible_role(Gtk.AccessibleRole.LINK)
                     action_widget.set_halign(Gtk.Align.START)
-
-                    def on_link_activated(
-                        link_button,
-                        selected_value=value,
-                    ):
-                        # Suppress Gtk.LinkButton's automatic navigation. The
-                        # URL is opened only after the confirmation dialog.
-                        self._activate_message_entity("url", selected_value)
-                        return True
-
-                    action_widget.connect("activate-link", on_link_activated)
+                    action_widget.connect(
+                        "clicked",
+                        lambda _button, selected_value=value:
+                            self._activate_message_entity("url", selected_value),
+                    )
                 else:
                     if action == "command":
                         accessible_text = f"Команда {visible_text}"
@@ -1753,7 +1750,7 @@ class MainWindow(Gtk.ApplicationWindow):
         widget.add_controller(controller)
 
     def _setup_messages_list_tab_behavior(self) -> None:
-        """Set up message navigation and Tab behavior for the messages list."""
+        """Set up a single, reversible Tab order for message actions."""
         controller = Gtk.EventControllerKey()
         controller.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
 
@@ -1763,12 +1760,23 @@ class MainWindow(Gtk.ApplicationWindow):
             focus_widget = self.get_focus()
             if not self._is_widget_inside(focus_widget, self._messages_listbox):
                 return False
-            focused_row = self._get_focused_message_row(focus_widget)
 
-            # Arrow navigation is deliberately handled only while the row
-            # itself has focus. Text labels and media/button controls retain
-            # their native cursor and control-key behavior.
-            if isinstance(focused_row, MessageRow) and focus_widget is focused_row:
+            focused_row = self._get_focused_message_row(focus_widget)
+            if not isinstance(focused_row, MessageRow):
+                return False
+
+            # GDK normally reports Shift+Tab as ISO_Left_Tab, but some
+            # keyboard/layout combinations report KEY_Tab plus SHIFT.
+            is_shift_tab = (
+                keyval == Gdk.KEY_ISO_Left_Tab
+                or (
+                    keyval == Gdk.KEY_Tab
+                    and bool(state & Gdk.ModifierType.SHIFT_MASK)
+                )
+            )
+            is_tab = keyval == Gdk.KEY_Tab or keyval == Gdk.KEY_ISO_Left_Tab
+
+            if focus_widget is focused_row:
                 if keyval == Gdk.KEY_Right:
                     if focused_row.focus_first_media_action():
                         return True
@@ -1778,112 +1786,107 @@ class MainWindow(Gtk.ApplicationWindow):
                 if keyval == Gdk.KEY_Left:
                     move_focus = bool(state & Gdk.ModifierType.SHIFT_MASK)
                     run_async(
-                        self._navigate_to_replied_message(focused_row, move_focus=move_focus)
+                        self._navigate_to_replied_message(
+                            focused_row, move_focus=move_focus
+                        )
                     )
                     return True
 
-            # Keyboard focus can move independently of Gtk.ListBox selection.
-            # Prefer the row that actually contains focus; selection is only a
-            # fallback when focus is on the list row itself.
-            selected_row = focused_row or self._messages_listbox.get_selected_row()
-            if isinstance(focused_row, MessageRow) and focus_widget is focused_row:
                 message = focused_row.message
-
-                # Enter replies to the message that currently owns focus.
                 if keyval in (Gdk.KEY_Return, Gdk.KEY_KP_Enter):
                     self._on_message_activated(self._messages_listbox, focused_row)
                     return True
 
-                # Delete removes the message only from this account.
-                # Shift+Delete asks Telegram to revoke it for everyone.
                 if keyval == Gdk.KEY_Delete:
                     revoke = bool(state & Gdk.ModifierType.SHIFT_MASK)
                     self._delete_message(message, revoke=revoke)
                     return True
 
-                # Alt+Backspace edits only the user's own text messages.
                 if (
                     keyval == Gdk.KEY_BackSpace
                     and state & Gdk.ModifierType.ALT_MASK
                 ):
                     if not message.out:
-                        self._announcer.announce("You can only edit your own messages")
+                        self._announcer.announce(
+                            "You can only edit your own messages"
+                        )
                         return True
                     self._context_menu_message = message
                     self._on_edit_message(None, None)
                     return True
 
-            if isinstance(selected_row, MessageRow):
-                entity_buttons = selected_row._entity_action_buttons
-                entity_index = next(
-                    (
-                        index
-                        for index, action_widget in enumerate(entity_buttons)
-                        if self._is_widget_inside(focus_widget, action_widget)
-                    ),
-                    None,
-                )
-                buttons_widget = selected_row._inline_buttons_widget
-                inline_buttons = buttons_widget._buttons if buttons_widget else []
-                inline_index = (
-                    buttons_widget.button_index_for_focus(focus_widget)
-                    if buttons_widget and inline_buttons
-                    else None
-                )
+            entity_widgets = focused_row._entity_action_buttons
+            entity_index = next(
+                (
+                    index
+                    for index, action_widget in enumerate(entity_widgets)
+                    if self._is_widget_inside(focus_widget, action_widget)
+                ),
+                None,
+            )
+            buttons_widget = focused_row._inline_buttons_widget
+            inline_buttons = buttons_widget._buttons if buttons_widget else []
+            inline_index = (
+                buttons_widget.button_index_for_focus(focus_widget)
+                if buttons_widget and inline_buttons
+                else None
+            )
 
-                if keyval == Gdk.KEY_Tab:
-                    # Entity actions are placed before Telegram's inline keyboard.
-                    # Handle them here because this listbox controller runs in
-                    # CAPTURE phase and otherwise sends Tab straight to the composer.
-                    if entity_buttons:
-                        if entity_index is None and inline_index is None:
-                            if self._grab_focus_and_verify(entity_buttons[0]):
-                                return True
-                        if entity_index is not None:
-                            if entity_index < len(entity_buttons) - 1:
-                                if self._grab_focus_and_verify(entity_buttons[entity_index + 1]):
-                                    return True
-                            if inline_buttons:
-                                if buttons_widget.focus_button_at(0):
-                                    return True
+            if is_tab and not is_shift_tab:
+                # Forward order: message -> text entities -> bot keyboard -> composer.
+                if entity_index is None and inline_index is None:
+                    if entity_widgets:
+                        return self._grab_focus_and_verify(entity_widgets[0])
                     if inline_buttons:
-                        if inline_index is None:
-                            if buttons_widget.focus_button_at(0):
-                                return True
-                        if inline_index < len(inline_buttons) - 1:
-                            if buttons_widget.focus_button_at(inline_index + 1):
-                                return True
+                        return buttons_widget.focus_button_at(0)
                     next_widget = self._get_first_compose_focus_widget()
-                    if next_widget and self._grab_focus_and_verify(next_widget):
-                        return True
+                    return bool(next_widget and self._grab_focus_and_verify(next_widget))
 
-                elif keyval == Gdk.KEY_ISO_Left_Tab:
-                    if inline_index is not None:
-                        if inline_index > 0:
-                            return buttons_widget.focus_button_at(inline_index - 1)
-                        if entity_buttons:
-                            return self._grab_focus_and_verify(entity_buttons[-1])
-                        return self._grab_focus_and_verify(selected_row)
-                    if entity_index is not None:
-                        if entity_index > 0:
-                            return self._grab_focus_and_verify(entity_buttons[entity_index - 1])
-                        return self._grab_focus_and_verify(selected_row)
+                if entity_index is not None:
+                    if entity_index + 1 < len(entity_widgets):
+                        return self._grab_focus_and_verify(
+                            entity_widgets[entity_index + 1]
+                        )
+                    if inline_buttons:
+                        return buttons_widget.focus_button_at(0)
+                    next_widget = self._get_first_compose_focus_widget()
+                    return bool(next_widget and self._grab_focus_and_verify(next_widget))
 
-            if keyval == Gdk.KEY_ISO_Left_Tab:
-                if self._load_older_button.get_sensitive():
-                    return self._grab_focus_and_verify(self._load_older_button)
-                return self._grab_focus_and_verify(self._chat_listbox)
-            if keyval == Gdk.KEY_Tab:
-                next_widget = self._get_first_compose_focus_widget()
-                if next_widget:
-                    return self._grab_focus_and_verify(next_widget)
+                if inline_index is not None:
+                    if inline_index + 1 < len(inline_buttons):
+                        return buttons_widget.focus_button_at(inline_index + 1)
+                    next_widget = self._get_first_compose_focus_widget()
+                    return bool(next_widget and self._grab_focus_and_verify(next_widget))
+
+            elif is_shift_tab:
+                # Reverse order is exactly the inverse of the forward order.
+                if inline_index is not None:
+                    if inline_index > 0:
+                        return buttons_widget.focus_button_at(inline_index - 1)
+                    if entity_widgets:
+                        return self._grab_focus_and_verify(entity_widgets[-1])
+                    return self._grab_focus_and_verify(focused_row)
+
+                if entity_index is not None:
+                    if entity_index > 0:
+                        return self._grab_focus_and_verify(
+                            entity_widgets[entity_index - 1]
+                        )
+                    return self._grab_focus_and_verify(focused_row)
+
+                if focus_widget is focused_row:
+                    previous_widget = (
+                        self._load_older_button
+                        if self._load_older_button.get_sensitive()
+                        else self._chat_listbox
+                    )
+                    return self._grab_focus_and_verify(previous_widget)
+
             return False
 
         controller.connect("key-pressed", on_key_pressed)
-        # Attach at the window level rather than to Gtk.ListBox. Some GTK
-        # focusable descendants do not reliably deliver key events through
-        # the ListBox controller when a message row owns keyboard focus.
-        # Window capture sees Tab before GTK's default focus traversal.
+        # Capture Tab before GTK's default traversal so every action in a
+        # message participates in one predictable forward/reverse sequence.
         self.add_controller(controller)
 
     async def _navigate_to_replied_message(
