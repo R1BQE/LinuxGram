@@ -365,7 +365,7 @@ class LinuxGramApplication(Gtk.Application):
         typing_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
         typing_row.set_hexpand(True)
 
-        typing_label = Gtk.Label(label="Announce typing activity")
+        typing_label = Gtk.Label(label="Announce chat status and activity")
         typing_label.set_xalign(0)
         typing_label.set_hexpand(True)
         typing_row.append(typing_label)
@@ -375,8 +375,8 @@ class LinuxGramApplication(Gtk.Application):
         typing_switch.update_property(
             [Gtk.AccessibleProperty.LABEL, Gtk.AccessibleProperty.HELP_TEXT],
             [
-                "Announce typing activity",
-                "Toggle screen reader announcements for typing, recording, and uploading in the current chat",
+                "Announce chat status and activity",
+                "Toggle screen reader announcements for online status, typing, recording, and uploading in the current chat",
             ],
         )
         typing_row.append(typing_switch)

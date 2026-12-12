@@ -17,7 +17,7 @@ from gi.repository import GLib, Gtk
 from linuxgram.audio.player import AudioPlayer, PlayerState, get_player
 from linuxgram.core.media import MediaManager
 from linuxgram.utils.async_bridge import create_task_with_callback
-from linuxgram.utils.formatting import get_voice_message_duration
+from linuxgram.utils.formatting import get_media_duration
 
 logger = logging.getLogger(__name__)
 
@@ -29,7 +29,14 @@ class VoicePlayerWidget(Gtk.Box):
     Handles downloading voice messages before playback.
     """
 
-    def __init__(self, message: Any, media_manager: MediaManager | None = None) -> None:
+    def __init__(
+        self,
+        message: Any,
+        media_manager: MediaManager | None = None,
+        *,
+        is_voice: bool = True,
+        on_announce: Any = None,
+    ) -> None:
         """Initialize the voice player widget.
 
         Args:
@@ -39,16 +46,22 @@ class VoicePlayerWidget(Gtk.Box):
         super().__init__(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
         self.message = message
         self._media_manager = media_manager
+        self._is_voice = is_voice
+        self._media_label = "voice message" if is_voice else "audio file"
+        self._on_announce = on_announce
         self._player = get_player()
         self._voice_path: Path | None = None
         self._is_current = False  # Whether this widget owns the player
+        self._is_loading = False
+        self._speed_values = (1.0, 1.5, 2.0, 0.5)
+        self._speed_index = 0
         self._duration = self._get_duration()
 
         self._build_ui()
 
     def _get_duration(self) -> int:
         """Get voice message duration in seconds."""
-        return get_voice_message_duration(self.message)
+        return get_media_duration(self.message)
 
     def _format_time(self, seconds: float) -> str:
         """Format seconds as M:SS."""
@@ -64,7 +77,7 @@ class VoicePlayerWidget(Gtk.Box):
         self._play_button.add_css_class("circular")
         self._play_button.update_property(
             [Gtk.AccessibleProperty.LABEL],
-            ["Play voice message"],
+            [f"Play {self._media_label}"],
         )
         self._play_button.connect("clicked", self._on_play_clicked)
         self.append(self._play_button)
@@ -113,20 +126,64 @@ class VoicePlayerWidget(Gtk.Box):
 
     def _on_play_clicked(self, button: Gtk.Button) -> None:
         """Handle play/pause button click."""
-        if self._is_current and self._player.state == PlayerState.PLAYING:
-            # Pause
-            self._player.pause()
-            self._update_button_state(PlayerState.PAUSED)
-        elif self._is_current and self._player.state == PlayerState.PAUSED:
-            # Resume
-            self._player.play()
-            self._update_button_state(PlayerState.PLAYING)
-        elif self._voice_path and self._voice_path.exists():
-            # Play from downloaded file
+        self.toggle_playback()
+
+    def _announce(self, text: str) -> None:
+        if self._on_announce:
+            self._on_announce(text)
+        else:
+            logger.info("Audio player: %s", text)
+
+    def toggle_playback(self) -> bool:
+        """Toggle this message's playback without moving keyboard focus."""
+        if self._is_loading:
+            self._announce("Download is already in progress")
+            return True
+        owns_loaded_track = (
+            self._voice_path is not None
+            and self._player.current_file == self._voice_path
+        )
+        if owns_loaded_track and self._player.state == PlayerState.PLAYING:
+            if self._player.pause():
+                self._is_current = True
+                self._update_button_state(PlayerState.PAUSED)
+            return True
+        if owns_loaded_track and self._player.state == PlayerState.PAUSED:
+            if self._player.play():
+                self._is_current = True
+                self._update_button_state(PlayerState.PLAYING)
+            return True
+        if self._voice_path and self._voice_path.exists():
             self._start_playback()
         else:
-            # Need to download first
             self._download_and_play()
+        return True
+
+    def seek_by(self, seconds: float) -> bool:
+        """Seek relative to the current position in five-second increments."""
+        if self._player.current_file != self._voice_path or self._player.state == PlayerState.STOPPED:
+            return False
+        duration = self._player.get_duration() or float(self._duration)
+        position = self._player.get_position()
+        target = max(0.0, min(position + seconds, duration)) if duration > 0 else max(0.0, position + seconds)
+        return self._player.seek(target)
+
+    def cycle_speed(self) -> bool:
+        """Cycle playback speed through 1x, 1.5x, 2x and 0.5x."""
+        if (
+            self._voice_path is None
+            or self._player.current_file != self._voice_path
+            or self._player.state == PlayerState.STOPPED
+        ):
+            return False
+        next_index = (self._speed_index + 1) % len(self._speed_values)
+        rate = self._speed_values[next_index]
+        if not self._player.set_rate(rate):
+            self._announce("Не удалось изменить скорость воспроизведения")
+            return True
+        self._speed_index = next_index
+        self._announce(str(rate).rstrip("0").rstrip("."))
+        return True
 
     def _download_and_play(self) -> None:
         """Download the voice message and then play it."""
@@ -143,7 +200,9 @@ class VoicePlayerWidget(Gtk.Box):
     async def _download_voice(self) -> Path | None:
         """Download the voice message."""
         if self._media_manager:
-            return await self._media_manager.download_voice(self.message)
+            if self._is_voice:
+                return await self._media_manager.download_voice(self.message)
+            return await self._media_manager.download_media(self.message)
         else:
             # Fallback: use client directly (need to get it somehow)
             # For now, just return None
@@ -159,13 +218,15 @@ class VoicePlayerWidget(Gtk.Box):
             self._voice_path = path
             self._start_playback()
         else:
-            logger.error("Failed to download voice message")
+            logger.error("Failed to download audio message")
+            self._announce("Download failed")
 
     def _on_download_error(self, error: Exception) -> None:
         """Handle download error."""
         self._set_loading(False)
         self._play_button.set_sensitive(True)
-        logger.exception("Failed to download voice message: %s", error)
+        logger.exception("Failed to download audio message: %s", error)
+        self._announce("Download failed")
 
     def _start_playback(self) -> None:
         """Start playing the voice message."""
@@ -187,8 +248,15 @@ class VoicePlayerWidget(Gtk.Box):
         # Load and play
         if self._player.load(self._voice_path):
             self._is_current = True
-            self._player.play()
-            self._update_button_state(PlayerState.PLAYING)
+            self._speed_index = 0
+            if self._player.play():
+                self._update_button_state(PlayerState.PLAYING)
+            else:
+                self._is_current = False
+                self._announce("Не удалось начать воспроизведение")
+        else:
+            self._is_current = False
+            self._announce("Could not load audio file")
 
     def _on_state_changed(self, state: PlayerState) -> None:
         """Handle player state changes."""
@@ -228,17 +296,18 @@ class VoicePlayerWidget(Gtk.Box):
             self._play_button.set_icon_name("media-playback-pause-symbolic")
             self._play_button.update_property(
                 [Gtk.AccessibleProperty.LABEL],
-                ["Pause voice message"],
+                [f"Pause {self._media_label}"],
             )
         else:
             self._play_button.set_icon_name("media-playback-start-symbolic")
             self._play_button.update_property(
                 [Gtk.AccessibleProperty.LABEL],
-                ["Play voice message"],
+                [f"Play {self._media_label}"],
             )
 
     def _set_loading(self, loading: bool) -> None:
         """Show/hide loading state."""
+        self._is_loading = loading
         self._spinner.set_visible(loading)
         if loading:
             self._spinner.start()
@@ -246,7 +315,7 @@ class VoicePlayerWidget(Gtk.Box):
             self._spinner.stop()
 
     def stop(self) -> None:
-        """Stop playback if this widget owns the player."""
-        if self._is_current:
+        """Stop playback only if this widget still owns the shared player."""
+        if self._is_current and self._player.current_file == self._voice_path:
             self._player.stop()
-            self._is_current = False
+        self._is_current = False

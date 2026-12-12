@@ -33,6 +33,8 @@ class MediaDownloadWidget(Gtk.Box):
         message: Any,
         media_manager: MediaManager | None = None,
         media_type: str = "file",
+        *,
+        on_announce: Any = None,
     ) -> None:
         """Initialize the media download widget.
 
@@ -47,6 +49,9 @@ class MediaDownloadWidget(Gtk.Box):
         self._media_type = media_type
         self._downloaded_path: Path | None = None
         self._is_downloading = False
+        self._on_announce = on_announce
+        self._auto_open_when_done = False
+        self._opening_scheduled = False
 
         self._filename = self._get_filename()
         self._file_size = self._get_file_size()
@@ -150,6 +155,41 @@ class MediaDownloadWidget(Gtk.Box):
             ],
         )
 
+    def _announce(self, message: str) -> None:
+        if self._on_announce:
+            self._on_announce(message)
+        else:
+            logger.info("Media download: %s", message)
+
+    def start_or_open_external(self) -> bool:
+        """Download a video and open it with the desktop's default application."""
+        if self._media_type != "video":
+            return False
+        if self._opening_scheduled:
+            self._announce("Video is about to open")
+            return True
+        if self._downloaded_path and self._downloaded_path.exists():
+            self._open_file(self._downloaded_path)
+            return True
+        if self._is_downloading:
+            self._announce("Download is already in progress")
+            return True
+
+        self._auto_open_when_done = True
+        self._announce("Download starting")
+        self._start_download()
+        return True
+
+    def _open_after_download(self) -> bool:
+        path = self._downloaded_path
+        if path and path.exists():
+            self._open_file(path)
+        else:
+            self._announce("Downloaded file is no longer available")
+        self._auto_open_when_done = False
+        self._opening_scheduled = False
+        return False
+
     def _on_action_clicked(self, button: Gtk.Button) -> None:
         """Handle action button click."""
         if self._downloaded_path and self._downloaded_path.exists():
@@ -163,6 +203,9 @@ class MediaDownloadWidget(Gtk.Box):
         """Start downloading the media."""
         if not self._media_manager:
             logger.warning("No media manager available for download")
+            if self._auto_open_when_done:
+                self._auto_open_when_done = False
+                self._announce("Download is unavailable")
             return
 
         self._is_downloading = True
@@ -212,8 +255,15 @@ class MediaDownloadWidget(Gtk.Box):
                 [f"Open {self._filename}"],
             )
             logger.info("Downloaded to: %s", path)
+            if self._auto_open_when_done:
+                self._announce("Download finished")
+                self._opening_scheduled = True
+                GLib.timeout_add(1000, self._open_after_download)
         else:
             logger.error("Download failed - no file path returned")
+            if self._auto_open_when_done:
+                self._auto_open_when_done = False
+                self._announce("Download failed")
 
     def _on_download_error(self, error: Exception) -> None:
         """Handle download error."""
@@ -221,6 +271,9 @@ class MediaDownloadWidget(Gtk.Box):
         self._progress_bar.set_visible(False)
         self._action_button.set_sensitive(True)
         logger.exception("Download failed: %s", error)
+        if self._auto_open_when_done:
+            self._auto_open_when_done = False
+            self._announce("Download failed")
 
     def _open_file(self, path: Path) -> None:
         """Open a file with the default application."""
@@ -234,3 +287,4 @@ class MediaDownloadWidget(Gtk.Box):
             logger.info("Opened file: %s", path)
         except Exception as e:
             logger.exception("Failed to open file: %s", e)
+            self._announce(f"Could not open downloaded file: {e}")
