@@ -548,6 +548,8 @@ class MessageRow(Gtk.ListBoxRow):
             "MessageEntityPre": ("copy", "Блок кода, копировать"),
             "MessageEntityBankCard": ("copy", "Номер карты, копировать"),
             "MessageEntityEmail": ("copy", "Адрес электронной почты, копировать"),
+            "MessageEntitySpoiler": ("reveal", "Спойлер, показать"),
+            "MessageEntityCustomEmoji": ("copy", "Эмодзи, копировать"),
             "MessageEntityMentionName": ("copy", "ID пользователя, копировать"),
             "MessageEntityInputMentionName": ("copy", "ID пользователя, копировать"),
         }
@@ -615,8 +617,15 @@ class MessageRow(Gtk.ListBoxRow):
             )
             button.connect(
                 "clicked",
-                lambda _button, selected_action=action, selected_value=value,
-                selected_description=description: self._activate_message_entity(
+                lambda selected_button, selected_action=action,
+                selected_value=value, selected_description=description,
+                selected_text=visible_text: (
+                    selected_button.set_label(f"Спойлер: {selected_text}"),
+                    selected_button.set_sensitive(False),
+                    self._announce(f"Спойлер раскрыт: {selected_text}"),
+                )
+                if selected_action == "reveal"
+                else self._activate_message_entity(
                     selected_action, selected_value
                 ),
             )
