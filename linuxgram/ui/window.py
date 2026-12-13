@@ -3547,19 +3547,27 @@ class MainWindow(Gtk.ApplicationWindow):
             self._voice_recorder.cancel_recording()
             return True
 
+        if self._chat_view.get_visible() and self._current_dialog and self._selected_message_ids:
+            selected_count = len(self._selected_message_ids)
+            self._clear_selected_messages()
+            self._announcer.announce(
+                f"Selection cleared. {selected_count} message(s) deselected"
+            )
+            return True
+
         if self._chat_filter.has_focus() and self._chat_filter.get_text():
             self._chat_filter.set_text("")
             self._chat_listbox.grab_focus()
             return True
 
-        if self._chat_view.get_visible() and self._current_dialog:
-            if self._selected_message_ids:
-                selected_count = len(self._selected_message_ids)
-                self._clear_selected_messages()
-                self._announcer.announce(
-                    f"Selection cleared. {selected_count} message(s) deselected"
-                )
-                return True
+        if self._chat_view.get_visible() and self._current_dialog and self._selected_message_ids:
+            selected_count = len(self._selected_message_ids)
+            self._clear_selected_messages()
+            self._announcer.announce(
+                f"Selection cleared. {selected_count} message(s) deselected"
+            )
+            return True
+
             if self._current_topic is not None:
                 self._on_back_to_topics(None)
                 self._announcer.announce("Forum topics")
