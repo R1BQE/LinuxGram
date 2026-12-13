@@ -3542,12 +3542,16 @@ class MainWindow(Gtk.ApplicationWindow):
         self._client.on_user_update(self._on_user_update_event)
 
     def _on_escape(self, *args) -> bool:
-        """Handle Escape key."""
+        """Handle Escape key, clearing message selection before leaving a chat."""
         if self._voice_recorder.is_recording:
             self._voice_recorder.cancel_recording()
             return True
 
-        if self._chat_view.get_visible() and self._current_dialog and self._selected_message_ids:
+        if (
+            self._chat_view.get_visible()
+            and self._current_dialog
+            and self._selected_message_ids
+        ):
             selected_count = len(self._selected_message_ids)
             self._clear_selected_messages()
             self._announcer.announce(
@@ -3560,14 +3564,7 @@ class MainWindow(Gtk.ApplicationWindow):
             self._chat_listbox.grab_focus()
             return True
 
-        if self._chat_view.get_visible() and self._current_dialog and self._selected_message_ids:
-            selected_count = len(self._selected_message_ids)
-            self._clear_selected_messages()
-            self._announcer.announce(
-                f"Selection cleared. {selected_count} message(s) deselected"
-            )
-            return True
-
+        if self._chat_view.get_visible() and self._current_dialog:
             if self._current_topic is not None:
                 self._on_back_to_topics(None)
                 self._announcer.announce("Forum topics")
