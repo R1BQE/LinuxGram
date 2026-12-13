@@ -6390,7 +6390,7 @@ class MainWindow(Gtk.ApplicationWindow):
         while row is not None:
             if isinstance(row, MessageRow):
                 row._selected_for_forwarding = False
-                row.remove_css_class("selected")
+                row.remove_css_class("forward-selected")
                 row._update_accessibility()
             row = row.get_next_sibling()
         self._selected_message_ids.clear()
@@ -6409,13 +6409,13 @@ class MainWindow(Gtk.ApplicationWindow):
         if message_id in self._selected_message_ids:
             self._selected_message_ids.remove(message_id)
             row._selected_for_forwarding = False
-            row.remove_css_class("selected")
+            row.remove_css_class("forward-selected")
             row._update_accessibility()
             self._announcer.announce("Message deselected")
         else:
             self._selected_message_ids.add(message_id)
             row._selected_for_forwarding = True
-            row.add_css_class("selected")
+            row.add_css_class("forward-selected")
             row._update_accessibility()
             self._announcer.announce(f"Message selected. {len(self._selected_message_ids)} selected")
         return True
