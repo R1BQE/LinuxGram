@@ -3287,7 +3287,7 @@ class MainWindow(Gtk.ApplicationWindow):
                     break
                 node = node.get_parent()
         index = rows.index(current) if current in rows else (-1 if direction > 0 else 0)
-        for step in range(1, len(rows) + 1):
+        for step in range(1, len(rows)):
             candidate = rows[(index + direction * step) % len(rows)]
             if self._dialog_has_unread_state(candidate.dialog):
                 self._chat_listbox.select_row(candidate)
