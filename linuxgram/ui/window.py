@@ -1225,14 +1225,14 @@ class MessageRow(Gtk.ListBoxRow):
             elif button_count > 1:
                 buttons_suffix = f", has {button_count} buttons"
 
-        selection_suffix = (
-            ", selected for forwarding"
+        selection_prefix = (
+            "Selected for forwarding. "
             if getattr(self, "_selected_for_forwarding", False)
             else ""
         )
         accessible_label = (
-            f"{sender}, {time_str}: {reply_prefix}{content}"
-            f"{status_suffix}{buttons_suffix}{selection_suffix}"
+            f"{selection_prefix}{sender}, {time_str}: {reply_prefix}{content}"
+            f"{status_suffix}{buttons_suffix}"
         )
         self.update_property(
             [Gtk.AccessibleProperty.LABEL],
@@ -3553,6 +3553,13 @@ class MainWindow(Gtk.ApplicationWindow):
             return True
 
         if self._chat_view.get_visible() and self._current_dialog:
+            if self._selected_message_ids:
+                selected_count = len(self._selected_message_ids)
+                self._clear_selected_messages()
+                self._announcer.announce(
+                    f"Selection cleared. {selected_count} message(s) deselected"
+                )
+                return True
             if self._current_topic is not None:
                 self._on_back_to_topics(None)
                 self._announcer.announce("Forum topics")
