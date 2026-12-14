@@ -1393,12 +1393,17 @@ class MainWindow(Gtk.ApplicationWindow):
 
         # Search button
         search_button = Gtk.Button()
+        self._global_search_button = search_button
         search_button.set_icon_name("system-search-symbolic")
         search_button.update_property(
             [Gtk.AccessibleProperty.LABEL],
-            ["Search for people, groups, and channels"],
+            [tr("Search for people, groups, and channels")],
         )
         search_button.connect("clicked", self._on_search_clicked)
+        search_keys = Gtk.EventControllerKey()
+        search_keys.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
+        search_keys.connect("key-pressed", self._on_global_search_button_key_pressed)
+        search_button.add_controller(search_keys)
         header.pack_start(search_button)
 
         # Main content: Paned view
@@ -1977,10 +1982,61 @@ class MainWindow(Gtk.ApplicationWindow):
         return next_widget, prev_widget
 
     def _get_first_compose_focus_widget(self) -> Gtk.Widget | None:
-        """Get the first focusable widget in the compose area."""
+        """Get the first focusable widget in the compose area, if it is available."""
+        if not self._compose_box.get_visible():
+            return None
         if self._pending_attachments:
             return self._clear_attachments_button
         return self._message_entry
+
+    def _get_last_message_action_widget(self) -> Gtk.Widget | None:
+        """Return the last focusable action in the selected message."""
+        focus = self.get_focus()
+        row = self._get_focused_message_row(focus)
+        if not isinstance(row, MessageRow):
+            row = self._message_entry_return_row
+        if not isinstance(row, MessageRow) or row.get_parent() is not self._messages_listbox:
+            row = self._messages_listbox.get_selected_row()
+        if not isinstance(row, MessageRow):
+            row = self._messages_listbox.get_last_child()
+        if not isinstance(row, MessageRow):
+            return self._messages_listbox if self._messages_listbox.get_visible() else None
+
+        inline_widget = row._inline_buttons_widget
+        if inline_widget is not None and inline_widget._buttons:
+            return inline_widget._buttons[-1]
+        if row._entity_action_buttons:
+            return row._entity_action_buttons[-1]
+        return row
+
+    def _on_global_search_button_key_pressed(
+        self,
+        controller: Gtk.EventControllerKey,
+        keyval: int,
+        keycode: int,
+        state: int,
+    ) -> bool:
+        """Reverse the custom message/composer Tab order from the header search button."""
+        is_shift_tab = (
+            keyval == Gdk.KEY_ISO_Left_Tab
+            or (
+                keyval == Gdk.KEY_Tab
+                and bool(state & Gdk.ModifierType.SHIFT_MASK)
+            )
+        )
+        if not is_shift_tab:
+            return False
+
+        # The composer is deliberately hidden in channels where this account
+        # cannot post. Never send focus into its invisible TextView or controls.
+        if self._compose_box.get_visible():
+            target = self._send_button
+        else:
+            target = self._get_last_message_action_widget()
+
+        if target is not None and self._grab_focus_and_verify(target):
+            return True
+        return False
 
     def _get_attachment_remove_buttons(self) -> list[Gtk.Button]:
         """Get attachment remove buttons in display order."""
@@ -2173,7 +2229,11 @@ class MainWindow(Gtk.ApplicationWindow):
                     if inline_buttons:
                         return buttons_widget.focus_button_at(0)
                     next_widget = self._get_first_compose_focus_widget()
-                    return bool(next_widget and self._grab_focus_and_verify(next_widget))
+                    if next_widget is None:
+                        # Read-only channel: keep Tab within the message view
+                        # instead of focusing a hidden compose editor.
+                        return True
+                    return self._grab_focus_and_verify(next_widget)
 
                 if entity_index is not None:
                     if entity_index + 1 < len(entity_widgets):
@@ -2183,13 +2243,21 @@ class MainWindow(Gtk.ApplicationWindow):
                     if inline_buttons:
                         return buttons_widget.focus_button_at(0)
                     next_widget = self._get_first_compose_focus_widget()
-                    return bool(next_widget and self._grab_focus_and_verify(next_widget))
+                    if next_widget is None:
+                        # Read-only channel: keep Tab within the message view
+                        # instead of focusing a hidden compose editor.
+                        return True
+                    return self._grab_focus_and_verify(next_widget)
 
                 if inline_index is not None:
                     if inline_index + 1 < len(inline_buttons):
                         return buttons_widget.focus_button_at(inline_index + 1)
                     next_widget = self._get_first_compose_focus_widget()
-                    return bool(next_widget and self._grab_focus_and_verify(next_widget))
+                    if next_widget is None:
+                        # Read-only channel: keep Tab within the message view
+                        # instead of focusing a hidden compose editor.
+                        return True
+                    return self._grab_focus_and_verify(next_widget)
 
             elif is_shift_tab:
                 # Reverse order is exactly the inverse of the forward order.
