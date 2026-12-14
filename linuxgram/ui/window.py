@@ -631,6 +631,8 @@ class MessageRow(Gtk.ListBoxRow):
         """Perform an action associated with an interactive message entity."""
         if action == "url":
             self._confirm_and_open_url(value)
+        elif action == "hashtag":
+            self._announce(f"Поиск по хештегу {value} пока требует подключения обработчика поиска.")
         elif action == "command":
             if self._client is None:
                 logger.error("Cannot send message command: Telegram client is missing")
@@ -756,7 +758,7 @@ class MessageRow(Gtk.ListBoxRow):
             "MessageEntityTextUrl": ("url", "Скрытая ссылка"),
             "MessageEntityBotCommand": ("command", "Команда"),
             "MessageEntityMention": ("copy", "Имя пользователя"),
-            "MessageEntityHashtag": ("copy", "Хештег"),
+            "MessageEntityHashtag": ("hashtag", "Хештег"),
             "MessageEntityCashtag": ("copy", "Тикер"),
             "MessageEntityPhone": ("copy", "Телефон"),
             "MessageEntityCode": ("copy", "Код"),
@@ -1429,7 +1431,8 @@ class MainWindow(Gtk.ApplicationWindow):
         folder_keys = Gtk.EventControllerKey()
         folder_keys.connect("key-pressed", self._on_folder_context_menu_key)
         self._folder_listbox.add_controller(folder_keys)
-        self._folder_listbox.set_visible(False)
+        self._folder_listbox.set_visible(True)
+        self._setup_list_tab_behavior(self._folder_listbox, self._get_folder_list_tab_targets)
         left_box.append(self._folder_listbox)
 
         # Chat list
@@ -1913,10 +1916,14 @@ class MainWindow(Gtk.ApplicationWindow):
         else:
             next_widget = self._chat_filter
 
-        # Tab backward goes to filter
-        prev_widget = self._chat_filter
+        # Tab backward returns to the folder list, which remains visible.
+        prev_widget = self._folder_listbox
 
         return next_widget, prev_widget
+
+    def _get_folder_list_tab_targets(self) -> tuple[Gtk.Widget | None, Gtk.Widget | None]:
+        """Move from folders to chats and back to the chat filter."""
+        return self._chat_listbox, self._chat_filter
 
     def _get_topics_list_tab_targets(self) -> tuple[Gtk.Widget | None, Gtk.Widget | None]:
         """Move focus between the forum topic list and the conversation list."""
@@ -3046,6 +3053,7 @@ class MainWindow(Gtk.ApplicationWindow):
             return configured == accelerator
 
         callbacks = {
+            "cancel_voice_recording": self._on_cancel_voice_recording_shortcut,
             "copy_message_text": self._on_copy_message_text_shortcut,
             "show_message_text": self._on_show_message_text_shortcut,
             "media_play": self._on_media_play_shortcut,
@@ -3304,7 +3312,15 @@ class MainWindow(Gtk.ApplicationWindow):
         if self._messages_loading or self._initial_focus_pending:
             self._pending_message_navigation = "chat_list"
         else:
-            self._chat_listbox.grab_focus()
+            selected = self._chat_listbox.get_selected_row()
+            if selected is None:
+                selected = self._chat_listbox.get_row_at_index(0)
+                if selected is not None:
+                    self._chat_listbox.select_row(selected)
+            if selected is not None:
+                selected.grab_focus()
+            else:
+                self._chat_listbox.grab_focus()
         return True
 
     def _navigate_to_message_shortcut(self, target: str) -> bool:
@@ -3577,6 +3593,14 @@ class MainWindow(Gtk.ApplicationWindow):
         if self._chat_filter.has_focus():
             self._chat_listbox.grab_focus()
 
+        return True
+
+    def _on_cancel_voice_recording_shortcut(self, *args) -> bool:
+        """Cancel an active or reviewed voice recording without sending it."""
+        if not self._voice_recorder.is_recording and not self._voice_recorder.is_in_review:
+            self._announcer.announce("Нет активной записи голосового сообщения")
+            return True
+        self._voice_recorder.cancel_recording()
         return True
 
     def _on_voice_recording_shortcut(self, *args) -> bool:
@@ -3910,7 +3934,7 @@ class MainWindow(Gtk.ApplicationWindow):
                 self._render_dialog_list()
                 row = self._dialog_rows.get(saved_dialog.id)
             if row is not None:
-                self._folder_listbox.set_visible(False)
+                self._folder_listbox.set_visible(True)
                 self._chat_filter.set_visible(True)
                 self._chat_listbox.set_visible(True)
                 self._chat_listbox.select_row(row)
@@ -3941,7 +3965,7 @@ class MainWindow(Gtk.ApplicationWindow):
         """Display a folder and focus its first chat without opening it."""
         self._selected_folder_id = folder_id
         self._render_dialog_list()
-        self._folder_listbox.set_visible(False)
+        self._folder_listbox.set_visible(True)
         self._chat_listbox.set_visible(True)
         self._chat_filter.set_visible(True)
 
@@ -3979,8 +4003,8 @@ class MainWindow(Gtk.ApplicationWindow):
             self._announcer.announce("No chat folders available")
             return True
         self._folder_listbox.set_visible(True)
-        self._chat_listbox.set_visible(False)
-        self._chat_filter.set_visible(False)
+        self._chat_listbox.set_visible(True)
+        self._chat_filter.set_visible(True)
         row = self._folder_rows.get(self._selected_folder_id)
         if row is None:
             row = self._folder_listbox.get_row_at_index(0)
@@ -4001,7 +4025,13 @@ class MainWindow(Gtk.ApplicationWindow):
             "Archive" if folder_id == 1 else self._folder_title(row._linuxgram_folder)
         )
         self._announcer.announce(f"{title}, {len(self._dialogs)} chats")
-        self._chat_listbox.grab_focus()
+        first_row = self._chat_listbox.get_row_at_index(0)
+        if first_row is not None:
+            self._chat_listbox.select_row(first_row)
+            first_row.grab_focus()
+        else:
+            self._chat_listbox.unselect_all()
+            self._chat_listbox.grab_focus()
 
     def _create_dialog_stub(
         self,
@@ -4374,6 +4404,24 @@ class MainWindow(Gtk.ApplicationWindow):
         self._back_to_topics_button.set_visible(False)
         self._current_topic = None
 
+    def _find_first_unread_message_row(self, topic: Any = None) -> MessageRow | None:
+        """Return the earliest loaded incoming message not yet read in this chat/topic."""
+        read_max_id = int(
+            getattr(topic, "read_inbox_max_id", 0)
+            or getattr(getattr(self._current_dialog, "dialog", None), "read_inbox_max_id", 0)
+            or 0
+        )
+        row = self._messages_listbox.get_first_child()
+        while row is not None:
+            if (
+                isinstance(row, MessageRow)
+                and not getattr(row.message, "out", False)
+                and int(getattr(row.message, "id", 0) or 0) > read_max_id
+            ):
+                return row
+            row = row.get_next_sibling()
+        return None
+
     async def _load_messages(self) -> None:
         """Load messages for current chat."""
         if not self._current_dialog:
@@ -4412,9 +4460,6 @@ class MainWindow(Gtk.ApplicationWindow):
             self._clear_reply()
             self._clear_edit()
             self._clear_pending_attachments()
-            self._announcer.announce(
-                f"{chat_name} is a channel. Posting requires administrator permission."
-            )
         self._chat_read_inbox_max_id = int(
             getattr(getattr(dialog, "dialog", None), "read_inbox_max_id", 0) or 0
         )
@@ -4515,10 +4560,16 @@ class MainWindow(Gtk.ApplicationWindow):
                         self._chat_listbox.grab_focus()
                     elif pending_navigation:
                         self._navigate_to_message_shortcut(pending_navigation)
-                    elif self._compose_box.get_visible():
-                        self._message_entry.grab_focus()
                     else:
-                        self._messages_listbox.grab_focus()
+                        unread_row = self._find_first_unread_message_row(topic)
+                        if unread_row is not None:
+                            self._focus_message_row(unread_row)
+                        else:
+                            first_row = self._messages_listbox.get_row_at_index(0)
+                            if first_row is not None:
+                                self._focus_message_row(first_row)
+                            else:
+                                self._messages_listbox.grab_focus()
                     return False
 
                 GLib.idle_add(focus_and_announce)
