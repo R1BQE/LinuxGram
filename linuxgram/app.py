@@ -531,22 +531,22 @@ class LinuxGramApplication(Gtk.Application):
         shortcuts_content.append(shortcuts_intro)
 
         shortcut_labels = {
-            "copy_message_text": "Copy focused message text",
-            "show_message_text": "Open focused message text for reading",
-            "media_play": "Play video or toggle audio playback",
-            "media_toggle": "Play or pause focused audio message",
-            "media_seek_backward": "Seek audio backward by 5 seconds",
-            "media_seek_forward": "Seek audio forward by 5 seconds",
-            "media_speed": "Change audio playback speed",
-            "announce_chat_status": "Announce current chat status",
-            "toggle_chat_status_announcements": "Toggle automatic chat status announcements",
-            "show_forum_topics": "Return to forum topic list",
+            "copy_message_text": tr("Copy focused message text"),
+            "show_message_text": tr("Open focused message text for reading"),
+            "media_play": tr("Play video or toggle audio playback"),
+            "media_toggle": tr("Play or pause focused audio message"),
+            "media_seek_backward": tr("Seek audio backward by 5 seconds"),
+            "media_seek_forward": tr("Seek audio forward by 5 seconds"),
+            "media_speed": tr("Change audio playback speed"),
+            "announce_chat_status": tr("Announce current chat status"),
+            "toggle_chat_status_announcements": tr("Toggle automatic chat status announcements"),
+            "show_forum_topics": tr("Return to forum topic list"),
             "cancel_voice_recording": tr("Cancel voice recording without sending"),
         }
         shortcut_buttons: dict[str, Gtk.Button] = {}
 
         def announce_shortcut_dialog(dialog: Gtk.Window, message: str) -> None:
-            dialog.announce(message, Gtk.AccessibleAnnouncementPriority.MEDIUM)
+            dialog.announce(tr(message), Gtk.AccessibleAnnouncementPriority.MEDIUM)
 
         def open_shortcut_dialog(
             shortcut_name: str,
@@ -666,7 +666,7 @@ class LinuxGramApplication(Gtk.Application):
                 shortcut_button.set_label(
                     f"{shortcut_label} ({format_shortcut(pending_accelerator)})"
                     if pending_accelerator
-                    else f"{shortcut_label} (Disabled)"
+                    else f"{shortcut_label} ({tr('Disabled')})"
                 )
                 shortcut_button.update_property(
                     [Gtk.AccessibleProperty.LABEL],
@@ -814,7 +814,7 @@ class LinuxGramApplication(Gtk.Application):
                 label=(
                     f"{shortcut_label} ({format_shortcut(current_accelerator)})"
                     if current_accelerator
-                    else f"{shortcut_label} (Disabled)"
+                    else f"{shortcut_label} ({tr('Disabled')})"
                 )
             )
             shortcut_button.set_halign(Gtk.Align.FILL)
