@@ -3390,6 +3390,9 @@ class MainWindow(Gtk.ApplicationWindow):
         """Toggle focus between the compose editor and the message list."""
         if not self._current_dialog or not self._chat_view.get_visible():
             return True
+        if not self._compose_box.get_visible():
+            self._messages_listbox.grab_focus()
+            return True
 
         focus = self.get_focus()
         in_message_list = self._is_widget_inside(focus, self._messages_listbox)
@@ -3436,18 +3439,21 @@ class MainWindow(Gtk.ApplicationWindow):
         self._message_entry.grab_focus()
         return True
 
-    def _find_first_unread_message_row(self) -> MessageRow | None:
+    def _find_first_unread_message_row(self, topic: Any = None) -> MessageRow | None:
         """Return the oldest loaded incoming message that is still unread."""
+        topic = topic or self._current_topic
+        read_max_id = int(
+            getattr(topic, "read_inbox_max_id", 0)
+            or self._chat_read_inbox_max_id
+            or 0
+        )
         for row in sorted(
             self._message_rows.values(),
             key=lambda item: getattr(item.message, "id", 0),
         ):
             message = row.message
             message_id = getattr(message, "id", 0) or 0
-            if (
-                message_id > self._chat_read_inbox_max_id
-                and not getattr(message, "out", False)
-            ):
+            if message_id > read_max_id and not getattr(message, "out", False):
                 return row
         return None
 
@@ -3461,7 +3467,7 @@ class MainWindow(Gtk.ApplicationWindow):
 
         session_token = self._chat_session_token
         chat_id = dialog.id
-        row = self._find_first_unread_message_row()
+        row = self._find_first_unread_message_row(self._current_topic)
 
         while (
             row is None
@@ -3517,7 +3523,7 @@ class MainWindow(Gtk.ApplicationWindow):
                 self._track_message_row(row_to_add, message)
                 insert_index += 1
 
-            row = self._find_first_unread_message_row()
+            row = self._find_first_unread_message_row(self._current_topic)
 
         if (
             self._chat_session_token != session_token
@@ -4486,7 +4492,6 @@ class MainWindow(Gtk.ApplicationWindow):
             return
 
         dialog = self._current_dialog
-        chat_name = dialog.name
         chat_id = dialog.id
         chat_entity = dialog.entity
         topic = self._current_topic
@@ -4615,7 +4620,15 @@ class MainWindow(Gtk.ApplicationWindow):
                     pending_navigation = self._pending_message_navigation
                     self._pending_message_navigation = None
                     if pending_navigation == "chat_list":
-                        self._chat_listbox.grab_focus()
+                        selected_chat = self._chat_listbox.get_selected_row()
+                        if selected_chat is None:
+                            selected_chat = self._chat_listbox.get_row_at_index(0)
+                            if selected_chat is not None:
+                                self._chat_listbox.select_row(selected_chat)
+                        if selected_chat is not None:
+                            selected_chat.grab_focus()
+                        else:
+                            self._chat_listbox.grab_focus()
                     elif pending_navigation:
                         self._navigate_to_message_shortcut(pending_navigation)
                     else:
