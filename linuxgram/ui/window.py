@@ -463,9 +463,9 @@ class MessageRow(Gtk.ListBoxRow):
                 sender = tr("yourself")
             elif reply_msg.sender:
                 if hasattr(reply_msg.sender, "first_name"):
-                    sender = reply_msg.sender.first_name or "Unknown"
+                    sender = reply_msg.sender.first_name or tr("Unknown")
                 elif hasattr(reply_msg.sender, "title"):
-                    sender = reply_msg.sender.title or "Unknown"
+                    sender = reply_msg.sender.title or tr("Unknown")
                 else:
                     sender = tr("Unknown")
             else:
@@ -499,16 +499,16 @@ class MessageRow(Gtk.ListBoxRow):
     def _get_sender_name(self) -> str:
         """Get the sender's display name."""
         if self.message.out:
-            return "You"
+            return tr("You")
         if self.message.sender:
             if hasattr(self.message.sender, "first_name"):
                 name = self.message.sender.first_name or ""
                 if self.message.sender.last_name:
                     name += " " + self.message.sender.last_name
-                return name or "Unknown"
+                return name or tr("Unknown")
             elif hasattr(self.message.sender, "title"):
-                return self.message.sender.title or "Unknown"
-        return "Unknown"
+                return self.message.sender.title or tr("Unknown")
+        return tr("Unknown")
 
     def _is_real_photo_message(self) -> bool:
         """Return whether this message contains an actual attached photo."""
