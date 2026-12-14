@@ -751,6 +751,8 @@ class InlineButtonWidget(Gtk.Box):
         Args:
             message: The message to announce.
         """
+        message = tr(message)
+
         # Find the main window to use its announcer
         widget = self.get_root()
         if widget and hasattr(widget, "announce"):
