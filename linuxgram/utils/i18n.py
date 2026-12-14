@@ -62,14 +62,12 @@ def tr(message: str) -> str:
     for pattern, template, expressions in _TEMPLATE_TRANSLATIONS:
         match = pattern.match(message)
         if match:
-            try:
-                values = {
-                    expression: match.group(f"p{index}")
-                    for index, expression in enumerate(expressions)
-                }
-                return template.format_map(values)
-            except (KeyError, ValueError):
-                break
+            translated = template
+            for index, expression in enumerate(expressions):
+                translated = translated.replace(
+                    "{" + expression + "}", match.group(f"p{index}")
+                )
+            return translated
     return message
 
 
