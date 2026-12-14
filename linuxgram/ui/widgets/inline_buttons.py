@@ -84,7 +84,7 @@ class InlineButtonWidget(Gtk.Box):
                     button.set_hexpand(True)
                     button.update_property(
                         [Gtk.AccessibleProperty.LABEL],
-                        [tr(f"{msg_button.text or ')Button'}, button {index} of {total}"],
+                        [tr(f"{msg_button.text or 'Button'}, button {index} of {total}")],
                     )
                     row_box.append(button)
                     self._buttons.append(button)
