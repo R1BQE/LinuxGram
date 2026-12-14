@@ -291,7 +291,7 @@ class LinuxGramApplication(Gtk.Application):
         sound_effects = get_sound_effects()
 
         for event in SoundEvent:
-            event_label = SOUND_EVENT_LABELS.get(event, event.name)
+            event_label = tr(SOUND_EVENT_LABELS.get(event, event.name))
             config_attr = _event_config_attrs[event]
             current_path = getattr(self._config, config_attr, "")
 
