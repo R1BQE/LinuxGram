@@ -248,5 +248,15 @@
   "Delete for me": "Delete for me",
   "{reply_sender}: ": "{reply_sender}: ",
   "Replying to {reply_sender}: ": "Replying to {reply_sender}: ",
-  "Replying to {sender}: ": "Replying to {sender}: "
+  "Replying to {sender}: ": "Replying to {sender}: ",
+  "yourself": "yourself",
+  "someone": "someone",
+  "Reply: ": "Reply: ",
+  "{media_description} with caption: {self.message.text}": "{media_description} with caption: {self.message.text}",
+  "{media_description}, {duration // 60}:{duration % 60:02d}": "{media_description}, {duration // 60}:{duration % 60:02d}",
+  ", seen": ", seen",
+  ", sent": ", sent",
+  ", has 1 button": ", has 1 button",
+  ", has {button_count} buttons": ", has {button_count} buttons",
+  "No unread messages in this chat": "No unread messages in this chat"
 }
