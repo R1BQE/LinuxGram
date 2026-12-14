@@ -201,7 +201,7 @@ class ChatRow(Gtk.ListBoxRow):
         if delta.days == 0:
             return local_dt.strftime("%H:%M")
         elif delta.days == 1:
-            return "Yesterday"
+            return tr("Yesterday")
         elif delta.days < 7:
             return local_dt.strftime("%a")
         else:
@@ -281,9 +281,9 @@ class ChatRow(Gtk.ListBoxRow):
             parts.append("muted")
 
         if self.dialog.unread_count > 0:
-            parts.append(f"{self.dialog.unread_count} unread messages")
+            parts.append(tr(f"{self.dialog.unread_count} unread messages"))
         elif getattr(getattr(self.dialog, "dialog", None), "unread_mark", False):
-            parts.append("marked as unread")
+            parts.append(tr("marked as unread"))
 
         preview = self._get_preview_text()
         parts.append(f"Last message: {preview}")
@@ -451,7 +451,7 @@ class MessageRow(Gtk.ListBoxRow):
         reply_info = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
 
         # Try to get the reply message for context
-        reply_header = "Replying to a message"
+        reply_header = tr("Replying to a message")
         reply_preview = ""
 
         # Check if we have the reply message available
@@ -469,7 +469,7 @@ class MessageRow(Gtk.ListBoxRow):
                     sender = "Unknown"
             else:
                 sender = "Unknown"
-            reply_header = f"Replying to {sender}"
+            reply_header = tr(f"Replying to {sender}")
 
             # Get preview
             reply_preview = truncate_text(format_message_preview(reply_msg), 40)
@@ -1187,7 +1187,7 @@ class MessageRow(Gtk.ListBoxRow):
                     reply_sender = reply_msg.sender.first_name or "someone"
                 else:
                     reply_sender = "someone"
-                reply_prefix = f"Replying to {reply_sender}: "
+                reply_prefix = tr(f"Replying to {reply_sender}: ")
             else:
                 reply_prefix = "Reply: "
 
@@ -2776,11 +2776,11 @@ class MainWindow(Gtk.ApplicationWindow):
             menu.append(tr("View profile"), "win.view-chat-profile")
 
         menu.append(
-            "Unpin from top" if getattr(dialog, "pinned", False) else "Pin to top",
+            tr("Unpin from top" if getattr(dialog, "pinned", False) else "Pin to top"),
             "win.toggle-pin-dialog",
         )
         menu.append(
-            "Unarchive" if self._is_dialog_archived(dialog) else "Archive",
+            tr("Unarchive" if self._is_dialog_archived(dialog) else "Archive"),
             "win.toggle-archive-dialog",
         )
 
@@ -2791,21 +2791,21 @@ class MainWindow(Gtk.ApplicationWindow):
                 if folder_id <= 1 or folder_id == self._selected_folder_id:
                     continue
                 item = Gio.MenuItem.new(
-                    f"Move to {self._folder_title(folder)}", None
+                    tr(f"Move to {self._folder_title(folder)}"), None
                 )
                 item.set_action_and_target_value(
                     "win.move-chat-to-folder", GLib.Variant("i", folder_id)
                 )
                 folder_menu.append_item(item)
             if self._selected_folder_id > 1:
-                item = Gio.MenuItem.new("Remove from this folder", None)
+                item = Gio.MenuItem.new(tr("Remove from this folder"), None)
                 item.set_action_and_target_value(
                     "win.move-chat-to-folder",
                     GLib.Variant("i", -int(self._selected_folder_id)),
                 )
                 folder_menu.append_item(item)
             if folder_menu.get_n_items():
-                menu.append_submenu("Move to folder", folder_menu)
+                menu.append_submenu(tr("Move to folder"), folder_menu)
 
         if dialog.id in self._muted_chats:
             menu.append(tr("Unmute notifications"), "win.toggle-mute")
@@ -2815,14 +2815,14 @@ class MainWindow(Gtk.ApplicationWindow):
         is_group_or_channel = isinstance(entity, (tl_types.Chat, tl_types.Channel))
         if is_group_or_channel:
             menu.append(
-                "Leave group" if isinstance(entity, tl_types.Chat) else "Leave channel",
+                tr("Leave group" if isinstance(entity, tl_types.Chat) else "Leave channel"),
                 "win.leave-chat",
             )
         elif isinstance(entity, tl_types.User):
             delete_submenu = Gio.Menu()
             delete_submenu.append(tr("Delete just for me"), "win.delete-chat-for-me")
             delete_submenu.append(tr("Delete for both"), "win.delete-chat-for-both")
-            menu.append_submenu("Delete chat", delete_submenu)
+            menu.append_submenu(tr("Delete chat"), delete_submenu)
         return menu
 
     def _show_chat_context_menu(self, row: Gtk.ListBoxRow) -> None:
@@ -2929,7 +2929,7 @@ class MainWindow(Gtk.ApplicationWindow):
 
         if isinstance(entity, (tl_types.Chat, tl_types.Channel)):
             menu.append(
-                "Unpin message" if getattr(message, "pinned", False) else "Pin message",
+                tr("Unpin message" if getattr(message, "pinned", False) else "Pin message"),
                 "win.toggle-pin-message",
             )
 
