@@ -1259,10 +1259,10 @@ class MessageRow(Gtk.ListBoxRow):
 
         if is_read:
             self._status_label.set_label(tr("✓✓"))  # Double checkmark for read
-            self._status_label.set_tooltip_text("Seen")
+            self._status_label.set_tooltip_text(tr("Seen"))
         else:
             self._status_label.set_label(tr("✓"))  # Single checkmark for sent
-            self._status_label.set_tooltip_text("Sent")
+            self._status_label.set_tooltip_text(tr("Sent"))
 
     def mark_as_read(self) -> None:
         """Mark this message as read by the recipient."""
