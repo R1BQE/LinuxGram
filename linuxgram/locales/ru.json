@@ -538,5 +538,7 @@
   "LinuxGram - {user_name}": "LinuxGram — {user_name}",
   "Topic {topic.id}": "Тема {topic.id}",
   "All chats": "Все чаты",
-  "Search": "Поиск"
+  "Search": "Поиск",
+  "1 action button": "Одна кнопка действия",
+  "{button_count} action buttons": "Кнопок действия: {button_count}"
 }
