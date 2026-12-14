@@ -1307,6 +1307,8 @@ class MainWindow(Gtk.ApplicationWindow):
         self._user_name = user_name
         self._current_dialog = None
         self._current_topic = None
+        self._active_hashtag_filter: str | None = None
+        self._hashtag_search_generation = 0
         self._dialogs: list[Any] = []
         self._all_dialogs: list[Any] = []
         # Archive membership survives partial dialog objects produced by live updates.
@@ -3612,6 +3614,15 @@ class MainWindow(Gtk.ApplicationWindow):
             )
             return True
 
+        if self._chat_view.get_visible() and self._active_hashtag_filter:
+            hashtag = self._active_hashtag_filter
+            self._active_hashtag_filter = None
+            self._hashtag_search_generation += 1
+            self._pending_message_navigation = "last"
+            run_async(self._load_messages())
+            self._announcer.announce(f"Поиск по хештегу {hashtag} сброшен")
+            return True
+
         if self._chat_filter.has_focus() and self._chat_filter.get_text():
             self._chat_filter.set_text("")
             self._chat_listbox.grab_focus()
@@ -3693,10 +3704,17 @@ class MainWindow(Gtk.ApplicationWindow):
             return
         chat = self._current_dialog.entity
         session_token = self._chat_session_token
+        self._active_hashtag_filter = hashtag
+        self._hashtag_search_generation += 1
+        search_generation = self._hashtag_search_generation
         self._announcer.announce(f"Поиск по хештегу {hashtag}")
 
         def show_results(messages: list[Any]) -> None:
-            if session_token != self._chat_session_token or self._current_dialog is None:
+            if (
+                session_token != self._chat_session_token
+                or search_generation != self._hashtag_search_generation
+                or self._current_dialog is None
+            ):
                 return
             while True:
                 old_row = self._messages_listbox.get_first_child()
@@ -3713,6 +3731,8 @@ class MainWindow(Gtk.ApplicationWindow):
                 [Gtk.AccessibleProperty.LABEL],
                 [f"Результаты поиска по хештегу {hashtag} в {self._current_dialog.name}"],
             )
+            self._oldest_loaded_message_id = None
+            self._history_exhausted = True
             self._update_load_older_button_state()
             first = self._messages_listbox.get_row_at_index(0)
             if first is not None:
@@ -4252,6 +4272,8 @@ class MainWindow(Gtk.ApplicationWindow):
     def _on_chat_activated(self, listbox: Gtk.ListBox, row: ChatRow) -> None:
         """Open a conversation, or its topic list when it is a forum group."""
         self._clear_selected_messages()
+        self._active_hashtag_filter = None
+        self._hashtag_search_generation += 1
         self._current_dialog = row.dialog
         self._current_topic = None
         self._remember_current_chat_user_status()
@@ -4390,6 +4412,8 @@ class MainWindow(Gtk.ApplicationWindow):
         if topic is None:
             return
         self._current_topic = topic
+        self._active_hashtag_filter = None
+        self._hashtag_search_generation += 1
         self._chat_session_token += 1
         self._messages_loading = True
         self._initial_focus_pending = True
