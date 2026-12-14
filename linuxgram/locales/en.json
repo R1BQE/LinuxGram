@@ -540,5 +540,14 @@
   "All chats": "All chats",
   "Search": "Search",
   "1 action button": "1 action button",
-  "{button_count} action buttons": "{button_count} action buttons"
+  "{button_count} action buttons": "{button_count} action buttons",
+  "pinned to top": "pinned to top",
+  "unpinned": "unpinned",
+  "added to": "added to",
+  "removed from": "removed from",
+  "archived": "archived",
+  "moved out of Archive": "moved out of Archive",
+  "unknown size": "unknown size",
+  "{destination_title}: {len(topic_items)} topics. Press Enter on a topic to forward.": "{destination_title}: {len(topic_items)} topics. Press Enter on a topic to forward.",
+  "Folder": "Folder"
 }
