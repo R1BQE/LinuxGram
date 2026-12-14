@@ -248,5 +248,15 @@
   "Delete for me": "Удалить у меня",
   "{reply_sender}: ": "{reply_sender}: ",
   "Replying to {reply_sender}: ": "Ответ пользователю {reply_sender}: ",
-  "Replying to {sender}: ": "Ответ пользователю {sender}: "
+  "Replying to {sender}: ": "Ответ пользователю {sender}: ",
+  "yourself": "себя",
+  "someone": "кого-то",
+  "Reply: ": "Ответ: ",
+  "{media_description} with caption: {self.message.text}": "{media_description}, подпись: {self.message.text}",
+  "{media_description}, {duration // 60}:{duration % 60:02d}": "{media_description}, {duration // 60}:{duration % 60:02d}",
+  ", seen": ", просмотрено",
+  ", sent": ", отправлено",
+  ", has 1 button": ", одна кнопка",
+  ", has {button_count} buttons": ", кнопок: {button_count}",
+  "No unread messages in this chat": "В этом чате нет непрочитанных сообщений"
 }
