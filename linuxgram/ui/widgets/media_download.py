@@ -65,17 +65,17 @@ class MediaDownloadWidget(Gtk.Box):
             for attr in self.message.document.attributes:
                 if hasattr(attr, "file_name") and attr.file_name:
                     return attr.file_name
-            return f"Document"
+            return tr("Document")
         elif self.message.photo:
-            return "Photo"
+            return tr("Photo")
         elif self.message.video:
-            return "Video"
+            return tr("Video")
         elif self.message.audio:
             for attr in getattr(self.message.audio, "attributes", []):
                 if hasattr(attr, "file_name") and attr.file_name:
                     return attr.file_name
-            return "Audio"
-        return "File"
+            return tr("Audio")
+        return tr("File")
 
     def _get_file_size(self) -> int:
         """Get the file size in bytes."""
