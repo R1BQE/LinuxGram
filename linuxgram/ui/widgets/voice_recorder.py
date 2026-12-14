@@ -14,6 +14,7 @@ gi.require_version("Gtk", "4.0")
 
 from gi.repository import GLib, Gtk
 
+from linuxgram.utils.i18n import tr
 from linuxgram.audio.recorder import RecorderState, get_recorder
 
 logger = logging.getLogger(__name__)
@@ -65,7 +66,7 @@ class VoiceRecorderWidget(Gtk.Box):
         self._record_button.set_icon_name("audio-input-microphone-symbolic")
         self._record_button.update_property(
             [Gtk.AccessibleProperty.LABEL],
-            ["Record voice message"],
+            [tr("Record voice message")],
         )
         self._record_button.connect("clicked", self._on_record_clicked)
         self._idle_box.append(self._record_button)
@@ -79,22 +80,22 @@ class VoiceRecorderWidget(Gtk.Box):
         self._cancel_button.add_css_class("destructive-action")
         self._cancel_button.update_property(
             [Gtk.AccessibleProperty.LABEL],
-            ["Cancel recording"],
+            [tr("Cancel recording")],
         )
         self._cancel_button.connect("clicked", self._on_cancel_clicked)
         self._recording_box.append(self._cancel_button)
 
         indicator_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=4)
 
-        self._recording_dot = Gtk.Label(label="•")
+        self._recording_dot = Gtk.Label(label=tr("•"))
         self._recording_dot.add_css_class("error")
         indicator_box.append(self._recording_dot)
 
-        self._duration_label = Gtk.Label(label="0:00")
+        self._duration_label = Gtk.Label(label=tr("0:00"))
         self._duration_label.set_width_chars(5)
         self._duration_label.update_property(
             [Gtk.AccessibleProperty.LABEL],
-            ["Recording duration"],
+            [tr("Recording duration")],
         )
         indicator_box.append(self._duration_label)
 
@@ -108,7 +109,7 @@ class VoiceRecorderWidget(Gtk.Box):
         self._level_bar.set_size_request(80, -1)
         self._level_bar.update_property(
             [Gtk.AccessibleProperty.LABEL],
-            ["Audio input level"],
+            [tr("Audio input level")],
         )
         self._recording_box.append(self._level_bar)
 
@@ -117,7 +118,7 @@ class VoiceRecorderWidget(Gtk.Box):
         self._send_button.add_css_class("suggested-action")
         self._send_button.update_property(
             [Gtk.AccessibleProperty.LABEL],
-            ["Send voice message"],
+            [tr("Send voice message")],
         )
         self._send_button.connect("clicked", self._on_send_clicked)
         self._recording_box.append(self._send_button)
@@ -132,17 +133,17 @@ class VoiceRecorderWidget(Gtk.Box):
         self._review_cancel_button.add_css_class("destructive-action")
         self._review_cancel_button.update_property(
             [Gtk.AccessibleProperty.LABEL],
-            ["Discard recorded voice message"],
+            [tr("Discard recorded voice message")],
         )
         self._review_cancel_button.connect("clicked", self._on_review_cancel_clicked)
         self._review_box.append(self._review_cancel_button)
 
-        self._review_label = Gtk.Label(label="Voice message ready")
+        self._review_label = Gtk.Label(label=tr("Voice message ready"))
         self._review_label.set_xalign(0)
         self._review_label.set_hexpand(True)
         self._review_label.update_property(
             [Gtk.AccessibleProperty.LABEL],
-            ["Voice message ready for review"],
+            [tr("Voice message ready for review")],
         )
         self._review_box.append(self._review_label)
 
@@ -151,7 +152,7 @@ class VoiceRecorderWidget(Gtk.Box):
         self._review_send_button.add_css_class("suggested-action")
         self._review_send_button.update_property(
             [Gtk.AccessibleProperty.LABEL],
-            ["Send recorded voice message"],
+            [tr("Send recorded voice message")],
         )
         self._review_send_button.connect("clicked", self._on_review_send_clicked)
         self._review_box.append(self._review_send_button)
@@ -212,7 +213,7 @@ class VoiceRecorderWidget(Gtk.Box):
 
         self._pending_output_path = output_path
         self._pending_duration_seconds = duration_seconds
-        self._review_label.set_label(f"Voice message ready ({self._duration_label.get_label()})")
+        self._review_label.set_label(tr(f"Voice message ready ({self._duration_label.get_label()})"))
         self._stack.set_visible_child_name("review")
         self._level_bar.set_value(0)
         self._review_send_button.grab_focus()
@@ -317,17 +318,17 @@ class VoiceRecorderWidget(Gtk.Box):
         duration = self._recorder.get_duration()
         mins = int(duration) // 60
         secs = int(duration) % 60
-        self._duration_label.set_label(f"{mins}:{secs:02d}")
+        self._duration_label.set_label(tr(f"{mins}:{secs:02d}"))
         self._duration_label.update_property(
             [Gtk.AccessibleProperty.LABEL],
-            [f"Recording duration: {mins} minutes {secs} seconds"],
+            [tr(f"Recording duration: {mins} minutes {secs} seconds")],
         )
         return True
 
     def _reset_ui(self) -> None:
         """Reset UI to initial state."""
-        self._duration_label.set_label("0:00")
-        self._review_label.set_label("Voice message ready")
+        self._duration_label.set_label(tr("0:00"))
+        self._review_label.set_label(tr("Voice message ready"))
         self._level_bar.set_value(0)
 
     @property
