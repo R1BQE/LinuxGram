@@ -15,6 +15,7 @@ gi.require_version("Gtk", "4.0")
 
 from gi.repository import GLib, Gtk
 
+from linuxgram.utils.i18n import tr
 from linuxgram.core.media import MediaManager, format_file_size
 from linuxgram.utils.async_bridge import create_task_with_callback
 
@@ -142,7 +143,7 @@ class MediaDownloadWidget(Gtk.Box):
         self._action_button.set_icon_name("folder-download-symbolic")
         self._action_button.update_property(
             [Gtk.AccessibleProperty.LABEL],
-            [f"Download {self._filename}"],
+            [tr(f"Download {self._filename}")],
         )
         self._action_button.connect("clicked", self._on_action_clicked)
         self.append(self._action_button)
@@ -151,7 +152,7 @@ class MediaDownloadWidget(Gtk.Box):
         self.update_property(
             [Gtk.AccessibleProperty.LABEL],
             [
-                f"{self._media_type.capitalize()}: {self._filename}, {format_file_size(self._file_size) if self._file_size else 'unknown size'}"
+                tr(f"{self._media_type.capitalize()}: {self._filename}, {format_file_size(self._file_size) if self._file_size else ')unknown size'}"
             ],
         )
 
@@ -252,7 +253,7 @@ class MediaDownloadWidget(Gtk.Box):
             self._action_button.set_icon_name("document-open-symbolic")
             self._action_button.update_property(
                 [Gtk.AccessibleProperty.LABEL],
-                [f"Open {self._filename}"],
+                [tr(f"Open {self._filename}")],
             )
             logger.info("Downloaded to: %s", path)
             if self._auto_open_when_done:
