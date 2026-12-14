@@ -79,22 +79,22 @@ class SearchResultRow(Gtk.ListBoxRow):
             name = self.entity.first_name or ""
             if self.entity.last_name:
                 name += " " + self.entity.last_name
-            return name or "Unknown User"
+            return name or tr("Unknown User")
         elif hasattr(self.entity, "title"):
             # Chat or channel
-            return self.entity.title or "Unknown"
-        return "Unknown"
+            return self.entity.title or tr("Unknown")
+        return tr("Unknown")
 
     def _get_subtitle(self) -> str:
         """Get subtitle (username or type)."""
         if hasattr(self.entity, "username") and self.entity.username:
             return f"@{self.entity.username}"
         if hasattr(self.entity, "broadcast") and self.entity.broadcast:
-            return "Channel"
+            return tr("Channel")
         if hasattr(self.entity, "megagroup") and self.entity.megagroup:
-            return "Group"
+            return tr("Group")
         if hasattr(self.entity, "participants_count"):
-            return f"{self.entity.participants_count} members"
+            return tr(f"{self.entity.participants_count} members")
         return ""
 
     def _get_icon_name(self) -> str:
