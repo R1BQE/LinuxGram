@@ -861,6 +861,8 @@ class MessageRow(Gtk.ListBoxRow):
                     accessible_text = f"Ссылка {visible_text}"
                 elif action == "reveal":
                     accessible_text = f"Показать {visible_text}"
+                elif action == "hashtag":
+                    accessible_text = f"Открыть сообщения с хештегом {visible_text}"
                 else:
                     accessible_text = f"Копировать {visible_text}"
 
@@ -1921,14 +1923,19 @@ class MainWindow(Gtk.ApplicationWindow):
         else:
             next_widget = self._chat_filter
 
-        # Tab backward returns to the folder list, which remains visible.
-        prev_widget = self._folder_listbox
+        # Tab backward returns to the selected folder row.
+        prev_widget = (
+            self._folder_listbox.get_selected_row()
+            or self._folder_listbox.get_row_at_index(0)
+            or self._folder_listbox
+        )
 
         return next_widget, prev_widget
 
     def _get_folder_list_tab_targets(self) -> tuple[Gtk.Widget | None, Gtk.Widget | None]:
-        """Move from folders to chats and back to the chat filter."""
-        return self._chat_listbox, self._chat_filter
+        """Move from folders to the first chat and back to the chat filter."""
+        first_chat = self._chat_listbox.get_row_at_index(0) or self._chat_listbox
+        return first_chat, self._chat_filter
 
     def _get_topics_list_tab_targets(self) -> tuple[Gtk.Widget | None, Gtk.Widget | None]:
         """Move focus between the forum topic list and the conversation list."""
@@ -3480,6 +3487,8 @@ class MainWindow(Gtk.ApplicationWindow):
                     dialog.entity,
                     limit=self._config.max_messages_to_load,
                     offset_id=self._oldest_loaded_message_id,
+                    reply_to=(int(getattr(self._current_topic, "id", 0))
+                              if self._current_topic is not None else None),
                 )
             except Exception:
                 logger.exception("Could not load older messages for unread navigation")
