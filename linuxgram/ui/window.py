@@ -267,7 +267,7 @@ class ChatRow(Gtk.ListBoxRow):
 
         entity = getattr(self.dialog, "entity", None)
         parts = [
-            self.dialog.name or "Unknown chat",
+            self.dialog.name or tr("Unknown chat"),
             self._get_dialog_kind(entity),
         ]
 
@@ -275,10 +275,10 @@ class ChatRow(Gtk.ListBoxRow):
         if isinstance(entity, User) and self._client and not getattr(entity, "bot", False):
             status_info = self._client.get_user_status(entity)
             if status_info.get("is_online"):
-                parts.append("online")
+                parts.append(tr("online"))
 
         if self._muted:
-            parts.append("muted")
+            parts.append(tr("muted"))
 
         if self.dialog.unread_count > 0:
             parts.append(tr(f"{self.dialog.unread_count} unread messages"))
@@ -286,7 +286,7 @@ class ChatRow(Gtk.ListBoxRow):
             parts.append(tr("marked as unread"))
 
         preview = self._get_preview_text()
-        parts.append(f"Last message: {preview}")
+        parts.append(tr(f"Last message: {preview}"))
 
         accessible_label = ", ".join(parts)
         self.update_property(
@@ -303,7 +303,7 @@ class ChatRow(Gtk.ListBoxRow):
     def update_dialog(self, dialog: Any) -> None:
         """Update the row with new dialog data."""
         self.dialog = dialog
-        self._name_label.set_label(dialog.name or "Unknown")
+        self._name_label.set_label(dialog.name or tr("Unknown"))
         self._type_label.set_label(self._get_dialog_kind(dialog.entity))
         self._preview_label.set_label(self._get_preview_text())
 
