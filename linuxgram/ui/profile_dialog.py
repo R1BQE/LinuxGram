@@ -40,7 +40,7 @@ class ProfileDialog(Gtk.Window):
             on_message: Callback when "Message" button is clicked.
         """
         super().__init__(
-            title="Profile",
+            title=tr("Profile"),
             transient_for=parent,
             modal=True,
             default_width=400,
