@@ -570,5 +570,22 @@
   "last seen within a month": "был(а) в течение месяца",
   "last seen a long time ago": "был(а) давно",
   "Bio: {about}": "О себе: {about}",
-  "{button_name}, button {index} of {total}": "{button_name}, кнопка {index} из {total}"
+  "{button_name}, button {index} of {total}": "{button_name}, кнопка {index} из {total}",
+  "Mon": "Пн",
+  "Tue": "Вт",
+  "Wed": "Ср",
+  "Thu": "Чт",
+  "Fri": "Пт",
+  "Sat": "Сб",
+  "Sun": "Вс",
+  "Monday": "понедельник",
+  "Tuesday": "вторник",
+  "Wednesday": "среда",
+  "Thursday": "четверг",
+  "Friday": "пятница",
+  "Saturday": "суббота",
+  "Sunday": "воскресенье",
+  "last seen yesterday at {time}": "был(а) вчера в {time}",
+  "last seen {day_name} at {was_online.strftime('%H:%M')}": "был(а) {day_name} в {was_online.strftime('%H:%M')}",
+  "last seen {date}": "был(а) {date}"
 }
