@@ -16,7 +16,9 @@ clear
 ./run.sh
 ```
 
-Тесты (после установки dev-зависимостей в .venv):
+Скрипт `./build.sh` устанавливает `pytest` и `pytest-asyncio` в `.venv`. Асинхронные тесты используют `pytest.mark.asyncio`, поэтому одного pytest недостаточно.
+
+Тесты:
 
 ```bash
 clear

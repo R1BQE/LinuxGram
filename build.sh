@@ -42,6 +42,9 @@ echo "Обновление инструментов установки..."
 echo "Установка Telethon..."
 "$PYTHON" -m pip install "Telethon>=1.42.0"
 
+echo "Установка инструментов тестирования..."
+"$PYTHON" -m pip install "pytest>=7.0" "pytest-asyncio>=0.21"
+
 echo "Установка LinuxGram..."
 "$PYTHON" -m pip install --no-deps -e .
 
