@@ -4618,30 +4618,45 @@ class MainWindow(Gtk.ApplicationWindow):
         session_token = self._chat_session_token
         self._messages_loading = True
 
-        can_compose = True
         is_broadcast_channel = (
             isinstance(chat_entity, tl_types.Channel)
             and bool(getattr(chat_entity, "broadcast", False))
         )
         if is_broadcast_channel:
+            # Permission lookup is a network request. Keep it off the critical
+            # path so the message history can load and receive focus first.
             self._compose_box.set_visible(False)
-            try:
-                can_compose = await self._client.can_post_to_channel(chat_entity)
-            except Exception:
-                logger.exception("Could not check channel posting permissions")
-                can_compose = False
 
-        if (
-            self._chat_session_token != session_token
-            or self._current_dialog is not dialog
-            or self._current_topic is not topic
-        ):
-            return
-        self._compose_box.set_visible(can_compose)
-        if not can_compose:
-            self._clear_reply()
-            self._clear_edit()
-            self._clear_pending_attachments()
+            def apply_compose_permission(can_compose: bool) -> None:
+                # A permission result belongs only to the chat/topic session
+                # that started the request; ignore stale background results.
+                if (
+                    self._chat_session_token != session_token
+                    or self._current_dialog is not dialog
+                    or self._current_topic is not topic
+                ):
+                    return
+                self._compose_box.set_visible(can_compose)
+                if not can_compose:
+                    self._clear_reply()
+                    self._clear_edit()
+                    self._clear_pending_attachments()
+
+            def on_permission_error(error: Exception) -> None:
+                logger.error(
+                    "Could not check channel posting permissions: %s",
+                    error,
+                    exc_info=(type(error), error, error.__traceback__),
+                )
+                apply_compose_permission(False)
+
+            create_task_with_callback(
+                self._client.can_post_to_channel(chat_entity),
+                apply_compose_permission,
+                on_permission_error,
+            )
+        else:
+            self._compose_box.set_visible(True)
         self._chat_read_inbox_max_id = int(
             getattr(getattr(dialog, "dialog", None), "read_inbox_max_id", 0) or 0
         )
