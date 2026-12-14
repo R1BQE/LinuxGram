@@ -2578,7 +2578,7 @@ class MainWindow(Gtk.ApplicationWindow):
             return
 
         editor = Gtk.Window(
-            title=f"Edit folder: {self._folder_title(folder)}",
+            title=tr(f"Edit folder: {self._folder_title(folder)}"),
             transient_for=self,
             modal=True,
             default_width=460,
@@ -2607,18 +2607,18 @@ class MainWindow(Gtk.ApplicationWindow):
         content.append(title_entry)
 
         options = [
-            ("contacts", "Contacts"),
-            ("non_contacts", "Non-contacts"),
-            ("groups", "Groups"),
-            ("broadcasts", "Channels"),
-            ("bots", "Bots"),
-            ("exclude_muted", "Exclude muted chats"),
-            ("exclude_read", "Exclude read chats"),
-            ("exclude_archived", "Exclude archived chats"),
+            ("contacts", tr("Contacts")),
+            ("non_contacts", tr("Non-contacts")),
+            ("groups", tr("Groups")),
+            ("broadcasts", tr("Channels")),
+            ("bots", tr("Bots")),
+            ("exclude_muted", tr("Exclude muted chats")),
+            ("exclude_read", tr("Exclude read chats")),
+            ("exclude_archived", tr("Exclude archived chats")),
         ]
         controls: dict[str, Gtk.CheckButton] = {}
         for name, label in options:
-            check = Gtk.CheckButton(label=label)
+            check = Gtk.CheckButton(label=tr(label))
             check.set_active(bool(getattr(folder, name, False)))
             controls[name] = check
             content.append(check)
@@ -3220,7 +3220,7 @@ class MainWindow(Gtk.ApplicationWindow):
             return True
 
         dialog = Gtk.Window(
-            title="Message text",
+            title=tr("Message text"),
             transient_for=self,
             modal=True,
             default_width=650,
@@ -6402,9 +6402,9 @@ class MainWindow(Gtk.ApplicationWindow):
 
         # Create confirmation dialog
         dialog = Gtk.AlertDialog()
-        dialog.set_message(f"Leave {chat_name}?")
-        dialog.set_detail("You will no longer receive messages from this group or channel.")
-        dialog.set_buttons(["Cancel", "Leave"])
+        dialog.set_message(tr(f"Leave {chat_name}?"))
+        dialog.set_detail(tr("You will no longer receive messages from this group or channel."))
+        dialog.set_buttons([tr("Cancel"), tr("Leave")])
         dialog.set_default_button(0)
         dialog.set_cancel_button(0)
 
@@ -6492,18 +6492,18 @@ class MainWindow(Gtk.ApplicationWindow):
         # Create confirmation dialog
         dialog = Gtk.AlertDialog()
         if revoke:
-            dialog.set_message(f"Delete conversation with {chat_name} for both?")
+            dialog.set_message(tr(f"Delete conversation with {chat_name} for both?"))
             dialog.set_detail(
-                "This will delete the chat history for you and the other person. "
-                "This action cannot be undone."
+                tr("This will delete the chat history for you and the other person. ")
+                tr("This action cannot be undone.")
             )
         else:
-            dialog.set_message(f"Delete conversation with {chat_name}?")
+            dialog.set_message(tr(f"Delete conversation with {chat_name}?"))
             dialog.set_detail(
-                "This will delete the chat history just for you. "
-                "The other person will still have the conversation."
+                tr("This will delete the chat history just for you. ")
+                tr("The other person will still have the conversation.")
             )
-        dialog.set_buttons(["Cancel", "Delete"])
+        dialog.set_buttons([tr("Cancel"), tr("Delete")])
         dialog.set_default_button(0)
         dialog.set_cancel_button(0)
 
