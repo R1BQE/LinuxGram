@@ -767,13 +767,13 @@ class InlineButtonWidget(Gtk.Box):
             return
 
         if button_count == 1:
-            label = "1 action button"
+            label = tr("1 action button")
         else:
-            label = f"{button_count} action buttons"
+            label = tr(f"{button_count} action buttons")
 
         self.update_property(
             [Gtk.AccessibleProperty.LABEL],
-            [label],
+            [tr(label)],
         )
 
     def _focus_button(self, index: int) -> bool:
