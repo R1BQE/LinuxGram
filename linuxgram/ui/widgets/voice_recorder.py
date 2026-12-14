@@ -346,9 +346,11 @@ class VoiceRecorderWidget(Gtk.Box):
             self._review_send_button.grab_focus()
 
     def cancel_recording(self) -> None:
-        """Cancel any active recording."""
+        """Cancel an active recording or discard its review copy."""
         if self.is_recording:
             self._cancel_recording()
+        elif self.is_in_review:
+            self._discard_pending_review()
 
     def toggle_recording_shortcut(self) -> bool:
         """Handle the Ctrl+Shift+R shortcut.
