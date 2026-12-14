@@ -39,7 +39,7 @@ def set_language(language: str) -> None:
             pieces.append(re.escape(source[cursor:]))
             try:
                 pattern = re.compile("^" + "".join(pieces) + "$")
-                # Keep the original placeholder expressions as format-map keys.
+                # Keep the original placeholder expressions for direct substitution.
                 expressions = [item.group(1) for item in placeholders]
                 _TEMPLATE_TRANSLATIONS.append(
                     (pattern, translated, expressions)
