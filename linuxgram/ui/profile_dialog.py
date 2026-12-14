@@ -164,7 +164,7 @@ class ProfileDialog(Gtk.Window):
         accessible_label: str | None = None,
     ) -> Gtk.Label:
         """Create a label that can participate in keyboard focus order."""
-        label = Gtk.Label(label=tr(text))
+        label = Gtk.Label(label=text)
         label.set_xalign(0)
         label.set_focusable(True)
         label.set_can_focus(True)
@@ -186,7 +186,7 @@ class ProfileDialog(Gtk.Window):
         # Name
         first_name = info.get("first_name", "")
         last_name = info.get("last_name", "")
-        full_name = f"{first_name} {last_name}".strip() or "Unknown"
+        full_name = f"{first_name} {last_name}".strip() or tr("Unknown")
 
         name_label = self._make_focusable_label(
             full_name,
@@ -208,7 +208,7 @@ class ProfileDialog(Gtk.Window):
             self._content_box.append(username_label)
 
         # Status (online/last seen)
-        status = info.get("status", "")
+        status = tr(info.get("status", ""))
         if status:
             status_css = ["success"] if info.get("is_online") else ["dim-label"]
             self._status_label = self._make_focusable_label(
@@ -222,11 +222,11 @@ class ProfileDialog(Gtk.Window):
         # Badges (verified, premium, bot)
         badges = []
         if info.get("verified"):
-            badges.append("Verified")
+            badges.append(tr("Verified"))
         if info.get("premium"):
-            badges.append("Premium")
+            badges.append(tr("Premium"))
         if info.get("bot"):
-            badges.append("Bot")
+            badges.append(tr("Bot"))
 
         if badges:
             badges_text = " | ".join(badges)
@@ -261,7 +261,7 @@ class ProfileDialog(Gtk.Window):
             self._content_box.append(bio_label)
         else:
             no_bio_label = self._make_focusable_label(
-                "No bio",
+                tr("No bio"),
                 css_classes=["dim-label"],
                 accessible_label="Bio: no bio",
             )
@@ -295,7 +295,7 @@ class ProfileDialog(Gtk.Window):
             separator3.set_margin_bottom(8)
             self._content_box.append(separator3)
 
-            common_text = f"{common_chats} group{'s' if common_chats != 1 else ''} in common"
+            common_text = tr(f"{common_chats} group{'s' if common_chats != 1 else ''} in common")
             common_label = self._make_focusable_label(
                 common_text,
                 selectable=True,
@@ -309,12 +309,12 @@ class ProfileDialog(Gtk.Window):
 
         # Update accessibility
         status = info.get("status", "")
-        accessible_parts = [f"Profile for {full_name}"]
+        accessible_parts = [tr(f"Profile for {full_name}")]
         if status:
-            accessible_parts.append(status)
+            accessible_parts.append(tr(status))
         self.update_property(
             [Gtk.AccessibleProperty.LABEL],
-            [tr(", ").join(accessible_parts)],
+            [", ".join(accessible_parts)],
         )
 
     def _on_message_clicked(self, button: Gtk.Button) -> None:
