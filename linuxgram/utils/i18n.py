@@ -9,7 +9,7 @@ logger = logging.getLogger(__name__)
 _LOCALE_DIR = Path(__file__).resolve().parent.parent / "locales"
 _LANGUAGE = "ru"
 _TRANSLATIONS: dict[str, str] = {}
-_TEMPLATE_TRANSLATIONS: list[tuple[re.Pattern[str], str]] = []
+_TEMPLATE_TRANSLATIONS: list[tuple[re.Pattern[str], str, list[str]]] = []
 
 
 def set_language(language: str) -> None:
@@ -27,19 +27,22 @@ def set_language(language: str) -> None:
         }
         _TEMPLATE_TRANSLATIONS = []
         for source, translated in _TRANSLATIONS.items():
-            placeholders = list(re.finditer(r"\{([a-zA-Z_]\w*)\}", source))
+            placeholders = list(re.finditer(r"\{([^{}]+)\}", source))
             if not placeholders:
                 continue
             pieces = []
             cursor = 0
-            for placeholder in placeholders:
+            for index, placeholder in enumerate(placeholders):
                 pieces.append(re.escape(source[cursor:placeholder.start()]))
-                pieces.append(f"(?P<{placeholder.group(1)}>.+?)")
+                pieces.append(f"(?P<p{index}>.+?)")
                 cursor = placeholder.end()
             pieces.append(re.escape(source[cursor:]))
             try:
+                pattern = re.compile("^" + "".join(pieces) + "$")
+                # Keep the original placeholder expressions as format-map keys.
+                expressions = [item.group(1) for item in placeholders]
                 _TEMPLATE_TRANSLATIONS.append(
-                    (re.compile("^" + "".join(pieces) + "$"), translated)
+                    (pattern, translated, expressions)
                 )
             except re.error:
                 logger.warning("Invalid translation template: %s", source)
@@ -56,11 +59,15 @@ def tr(message: str) -> str:
     translated = _TRANSLATIONS.get(message)
     if translated is not None:
         return translated
-    for pattern, template in _TEMPLATE_TRANSLATIONS:
+    for pattern, template, expressions in _TEMPLATE_TRANSLATIONS:
         match = pattern.match(message)
         if match:
             try:
-                return template.format(**match.groupdict())
+                values = {
+                    expression: match.group(f"p{index}")
+                    for index, expression in enumerate(expressions)
+                }
+                return template.format_map(values)
             except (KeyError, ValueError):
                 break
     return message
