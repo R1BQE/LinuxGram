@@ -507,5 +507,12 @@
   "Recording duration: {mins} minutes {secs} seconds": "Длительность записи: {mins} мин. {secs} сек.",
   "Choose a shortcut and press Enter or Space to change it. In the recording window, press the desired combination, then Enter to save or Escape to cancel.": "Выберите сочетание клавиш и нажмите Enter или пробел, чтобы изменить его. В окне записи нажмите нужное сочетание, затем Enter для сохранения или Escape для отмены.",
   "Press the key combination you want to use. Then press Enter to save, or Escape to cancel.": "Нажмите нужное сочетание клавиш. Затем нажмите Enter для сохранения или Escape для отмены.",
-  "Chats explicitly added or removed through the chat context menu will remain in the folder membership lists.": "Чаты, добавленные или удалённые через контекстное меню чата, останутся в списках участников папки."
+  "Chats explicitly added or removed through the chat context menu will remain in the folder membership lists.": "Чаты, добавленные или удалённые через контекстное меню чата, останутся в списках участников папки.",
+  "voice message": "голосовое сообщение",
+  "audio file": "аудиофайл",
+  "File": "Файл",
+  "Unknown User": "Неизвестный пользователь",
+  "Button": "Кнопка",
+  "{self.entity.participants_count} members": "Участников: {self.entity.participants_count}",
+  "{count} members": "Участников: {count}"
 }
