@@ -552,5 +552,6 @@
   "Folder": "Папка",
   "online": "в сети",
   "muted": "без звука",
-  "{shortcut_label} shortcut saved.": "Сочетание клавиш для действия «{shortcut_label}» сохранено."
+  "{shortcut_label} shortcut saved.": "Сочетание клавиш для действия «{shortcut_label}» сохранено.",
+  "{title}, {unread_chats} unread chats": "{title}, непрочитанных чатов: {unread_chats}"
 }
