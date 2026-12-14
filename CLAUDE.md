@@ -76,6 +76,24 @@ GTK and asyncio are integrated with PyGObject's `GLibEventLoopPolicy`.
 
 Never commit credentials, session files, private chat content, or personal user data. Cache cleanup must not remove the session in the data directory.
 
+## Mandatory documentation workflow
+
+Documentation is part of every implementation task. Do not treat it as optional cleanup or defer it to a later task.
+
+Before changing code, read the relevant documentation and identify which documents the planned change affects. Update those documents alongside the implementation, preferably in the same logical commit.
+
+Update the applicable files:
+- `docs/FEATURES.md` for feature behavior, status, limitations, and verification state.
+- `docs/ROADMAP.md` for progress, completed items, priorities, and new follow-up work.
+- `docs/ARCHITECTURE.md` / `docs/MODULES.md` for architecture, module responsibilities, data flow, and new files.
+- `docs/ACCESSIBILITY.md` for keyboard interaction, focus, accessible labels/roles, announcements, and AT-SPI.
+- `docs/DEVELOPMENT.md` for dependencies, setup, build/run instructions, configuration, and diagnostics.
+- `docs/TESTING.md` for tests and regression procedures, including actual results.
+- `docs/DECISIONS.md` for significant design decisions and rationale.
+- `README.md` for user-facing changes, installation, usage, and shortcuts.
+
+Before declaring the task complete, compare the documentation with the final code and ensure that planned, implemented, and manually verified states are clearly distinguished. Never claim tests or manual checks that were not run. Do not leave documentation for a future task. If no document needs changing, explain why in the completion report. Always list the documents updated.
+
 ## Working rules
 
 - `main` is the primary branch; do not introduce branch/PR workflow without agreement.
