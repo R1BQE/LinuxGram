@@ -882,8 +882,8 @@ class LinuxGramApplication(Gtk.Application):
             [tr("Preferences pages")],
         )
 
-        general_tab = _PreferencesTab(label="General settings")
-        shortcuts_tab = _PreferencesTab(label="Keyboard shortcuts")
+        general_tab = _PreferencesTab(label=tr("General settings"))
+        shortcuts_tab = _PreferencesTab(label=tr("Keyboard shortcuts"))
         shortcuts_tab.set_group(general_tab)
 
         for tab, label, page in (
