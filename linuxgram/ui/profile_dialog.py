@@ -164,7 +164,7 @@ class ProfileDialog(Gtk.Window):
         accessible_label: str | None = None,
     ) -> Gtk.Label:
         """Create a label that can participate in keyboard focus order."""
-        label = Gtk.Label(label=text)
+        label = Gtk.Label(label=tr(text))
         label.set_xalign(0)
         label.set_focusable(True)
         label.set_can_focus(True)
