@@ -1236,7 +1236,7 @@ class MessageRow(Gtk.ListBoxRow):
                 buttons_suffix = tr(f", has {button_count} buttons")
 
         selection_prefix = (
-            "Selected for forwarding. "
+            tr("Selected for forwarding. ")
             if getattr(self, "_selected_for_forwarding", False)
             else ""
         )
