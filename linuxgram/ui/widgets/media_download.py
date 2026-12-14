@@ -152,7 +152,7 @@ class MediaDownloadWidget(Gtk.Box):
         self.update_property(
             [Gtk.AccessibleProperty.LABEL],
             [
-                tr(f"{self._media_type.capitalize()}: {self._filename}, {format_file_size(self._file_size) if self._file_size else ')unknown size'}"
+                tr(f"{self._media_type.capitalize()}: {self._filename}, {format_file_size(self._file_size) if self._file_size else 'unknown size'}")
             ],
         )
 
