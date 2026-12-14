@@ -224,7 +224,7 @@
   "Unpin from top": "Открепить сверху",
   "Pin to top": "Закрепить сверху",
   "Unarchive": "Разархивировать",
-  "Archive": "Архивировать",
+  "Archive": "Архив",
   "Move to {self._folder_title(folder)}": "Переместить в папку {self._folder_title(folder)}",
   "Remove from this folder": "Убрать из этой папки",
   "Move to folder": "Переместить в папку",
@@ -534,5 +534,9 @@
   "Delete": "Удалить",
   "An accessible Telegram client for Linux": "Доступный клиент Telegram для Linux",
   "LinuxGram - Preferences": "LinuxGram — Настройки",
-  "LinuxGram - Login": "LinuxGram — Вход"
+  "LinuxGram - Login": "LinuxGram — Вход",
+  "LinuxGram - {user_name}": "LinuxGram — {user_name}",
+  "Topic {topic.id}": "Тема {topic.id}",
+  "All chats": "Все чаты",
+  "Search": "Поиск"
 }
