@@ -28,6 +28,7 @@ DEFAULT_SHORTCUTS = {
     "announce_chat_status": "physical:28:8",  # Alt + physical T
     "toggle_chat_status_announcements": "physical:28:5",  # Ctrl + Shift + physical T
     "show_forum_topics": "physical:28:4",  # Ctrl + physical T
+    "cancel_voice_recording": "physical:40:4",  # Ctrl + physical D
 }
 
 
