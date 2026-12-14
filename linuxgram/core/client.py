@@ -305,15 +305,68 @@ class LinuxGramClient:
             chat, limit=limit, offset_id=offset_id, reply_to=reply_to
         )
 
-        # Fetch reply messages for messages that are replies
+        # Fetch same-chat reply targets in one request instead of issuing
+        # one sequential Telegram request for every reply in the history page.
+        reply_ids: list[int] = []
+        individual_replies: list[Message] = []
         for message in messages:
-            if message.reply_to:
-                try:
-                    reply_msg = await message.get_reply_message()
-                    if reply_msg:
-                        message.reply_to_msg = reply_msg
-                except Exception as e:
-                    logger.debug("Could not fetch reply message: %s", e)
+            reply_to = getattr(message, "reply_to", None)
+            reply_id = getattr(reply_to, "reply_to_msg_id", None)
+            if not reply_id:
+                continue
+
+            # Telegram can represent cross-peer replies. Keep Telethon's
+            # per-message resolver for those because the target belongs to
+            # another peer and may require a different input entity.
+            if getattr(reply_to, "reply_to_peer_id", None) is not None:
+                individual_replies.append(message)
+            else:
+                reply_ids.append(int(reply_id))
+
+        if reply_ids:
+            unique_reply_ids = list(dict.fromkeys(reply_ids))
+            try:
+                reply_messages = await self._client.get_messages(
+                    chat, ids=unique_reply_ids
+                )
+                if not isinstance(reply_messages, (list, tuple)):
+                    reply_messages = [reply_messages]
+                replies_by_id = {
+                    reply.id: reply
+                    for reply in reply_messages
+                    if reply is not None and getattr(reply, "id", None) is not None
+                }
+                logger.debug(
+                    "Fetched %d same-chat reply targets in one batch",
+                    len(replies_by_id),
+                )
+            except Exception:
+                logger.debug(
+                    "Could not fetch reply targets in a batch; using individual lookups",
+                    exc_info=True,
+                )
+                replies_by_id = {}
+
+            for message in messages:
+                reply_to = getattr(message, "reply_to", None)
+                reply_id = getattr(reply_to, "reply_to_msg_id", None)
+                if not reply_id or getattr(reply_to, "reply_to_peer_id", None) is not None:
+                    continue
+                reply_message = replies_by_id.get(int(reply_id))
+                if reply_message is not None:
+                    message.reply_to_msg = reply_message
+                else:
+                    individual_replies.append(message)
+
+        # Preserve Telethon's resolver for cross-peer replies and as a
+        # fallback when a batched target is unavailable.
+        for message in individual_replies:
+            try:
+                reply_msg = await message.get_reply_message()
+                if reply_msg:
+                    message.reply_to_msg = reply_msg
+            except Exception as e:
+                logger.debug("Could not fetch reply message: %s", e)
 
         return messages
 
