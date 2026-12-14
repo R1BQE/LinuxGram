@@ -23,7 +23,7 @@ class ForwardDialog(Gtk.Window):
         on_select: Callable[[Any, int | None], None],
     ) -> None:
         super().__init__(
-            title="Forward messages",
+            title=tr("Forward messages"),
             transient_for=parent,
             modal=True,
             default_width=480,
