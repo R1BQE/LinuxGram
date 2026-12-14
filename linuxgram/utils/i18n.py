@@ -2,17 +2,19 @@
 
 import json
 import logging
+import re
 from pathlib import Path
 
 logger = logging.getLogger(__name__)
 _LOCALE_DIR = Path(__file__).resolve().parent.parent / "locales"
 _LANGUAGE = "ru"
 _TRANSLATIONS: dict[str, str] = {}
+_TEMPLATE_TRANSLATIONS: list[tuple[re.Pattern[str], str]] = []
 
 
 def set_language(language: str) -> None:
     """Load a supported language dictionary; unknown languages fall back to English."""
-    global _LANGUAGE, _TRANSLATIONS
+    global _LANGUAGE, _TRANSLATIONS, _TEMPLATE_TRANSLATIONS
     selected = language if language in {"ru", "en"} else "en"
     path = _LOCALE_DIR / f"{selected}.json"
     try:
@@ -23,16 +25,45 @@ def set_language(language: str) -> None:
             for source, translated in data.items()
             if isinstance(source, str) and isinstance(translated, str)
         }
+        _TEMPLATE_TRANSLATIONS = []
+        for source, translated in _TRANSLATIONS.items():
+            placeholders = list(re.finditer(r"\{([a-zA-Z_]\w*)\}", source))
+            if not placeholders:
+                continue
+            pieces = []
+            cursor = 0
+            for placeholder in placeholders:
+                pieces.append(re.escape(source[cursor:placeholder.start()]))
+                pieces.append(f"(?P<{placeholder.group(1)}>.+?)")
+                cursor = placeholder.end()
+            pieces.append(re.escape(source[cursor:]))
+            try:
+                _TEMPLATE_TRANSLATIONS.append(
+                    (re.compile("^" + "".join(pieces) + "$"), translated)
+                )
+            except re.error:
+                logger.warning("Invalid translation template: %s", source)
         _LANGUAGE = selected
     except (OSError, json.JSONDecodeError) as error:
         logger.warning("Could not load %s translations: %s", selected, error)
         _LANGUAGE = "en"
         _TRANSLATIONS = {}
+        _TEMPLATE_TRANSLATIONS = []
 
 
 def tr(message: str) -> str:
-    """Translate a UI string, returning the source text when no translation exists."""
-    return _TRANSLATIONS.get(message, message)
+    """Translate a UI string, including messages built from named templates."""
+    translated = _TRANSLATIONS.get(message)
+    if translated is not None:
+        return translated
+    for pattern, template in _TEMPLATE_TRANSLATIONS:
+        match = pattern.match(message)
+        if match:
+            try:
+                return template.format(**match.groupdict())
+            except (KeyError, ValueError):
+                break
+    return message
 
 
 def get_language() -> str:
