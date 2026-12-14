@@ -34,6 +34,7 @@ from linuxgram.ui.widgets.voice_player import VoicePlayerWidget
 from linuxgram.ui.widgets.voice_recorder import VoiceRecorderWidget
 from linuxgram.utils.async_bridge import create_task_with_callback, run_async
 from linuxgram.utils.config import Config, get_cache_dir
+from linuxgram.utils.i18n import tr
 from linuxgram.utils.formatting import (
     format_message_preview,
     get_media_duration,
@@ -1375,14 +1376,14 @@ class MainWindow(Gtk.ApplicationWindow):
         menu_button.set_icon_name("open-menu-symbolic")
         menu_button.update_property(
             [Gtk.AccessibleProperty.LABEL],
-            ["Main menu"],
+            [tr("Main menu")],
         )
 
         # Create menu
         menu = Gio.Menu()
-        menu.append("Preferences", "app.preferences")
-        menu.append("About", "app.about")
-        menu.append("Quit", "app.quit")
+        menu.append(tr("Preferences"), "app.preferences")
+        menu.append(tr("About"), "app.about")
+        menu.append(tr("Quit"), "app.quit")
         menu_button.set_menu_model(menu)
         header.pack_end(menu_button)
 
@@ -1407,14 +1408,14 @@ class MainWindow(Gtk.ApplicationWindow):
 
         # Chat filter entry
         self._chat_filter = Gtk.SearchEntry()
-        self._chat_filter.set_placeholder_text("Filter chats...")
+        self._chat_filter.set_placeholder_text(tr("Filter chats..."))
         self._chat_filter.set_margin_start(8)
         self._chat_filter.set_margin_end(8)
         self._chat_filter.set_margin_top(8)
         self._chat_filter.set_margin_bottom(8)
         self._chat_filter.update_property(
             [Gtk.AccessibleProperty.LABEL],
-            ["Filter conversations"],
+            [tr("Filter conversations")],
         )
         self._chat_filter.connect("search-changed", self._on_filter_changed)
         left_box.append(self._chat_filter)
@@ -1425,7 +1426,7 @@ class MainWindow(Gtk.ApplicationWindow):
         self._folder_listbox.set_activate_on_single_click(True)
         self._folder_listbox.update_property(
             [Gtk.AccessibleProperty.LABEL],
-            ["Chat folders"],
+            [tr("Chat folders")],
         )
         self._folder_listbox.connect("row-activated", self._on_folder_activated)
         folder_click = Gtk.GestureClick()
@@ -1449,7 +1450,7 @@ class MainWindow(Gtk.ApplicationWindow):
         self._chat_listbox.set_activate_on_single_click(True)
         self._chat_listbox.update_property(
             [Gtk.AccessibleProperty.LABEL],
-            ["Conversations list"],
+            [tr("Conversations list")],
         )
         self._chat_listbox.connect("row-activated", self._on_chat_activated)
         self._setup_list_tab_behavior(self._chat_listbox, self._get_chat_list_tab_targets)
@@ -1463,7 +1464,7 @@ class MainWindow(Gtk.ApplicationWindow):
         self._right_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
 
         # Placeholder when no chat selected
-        self._placeholder = Gtk.Label(label="Select a chat to start messaging")
+        self._placeholder = Gtk.Label(label=tr("Select a chat to start messaging"))
         self._placeholder.set_vexpand(True)
         self._placeholder.add_css_class("dim-label")
         self._right_box.append(self._placeholder)
@@ -1520,7 +1521,7 @@ class MainWindow(Gtk.ApplicationWindow):
         self._messages_listbox.set_activate_on_single_click(True)
         self._messages_listbox.update_property(
             [Gtk.AccessibleProperty.LABEL],
-            ["Messages - press Enter to reply"],
+            [tr("Messages - press Enter to reply")],
         )
         self._messages_listbox.connect("row-activated", self._on_message_activated)
         self._setup_messages_list_tab_behavior()
@@ -1682,7 +1683,7 @@ class MainWindow(Gtk.ApplicationWindow):
         self._message_entry.set_right_margin(8)
         self._message_entry.update_property(
             [Gtk.AccessibleProperty.LABEL],
-            ["Message input"],
+            [tr("Message input")],
         )
         self._message_entry.update_property(
             [Gtk.AccessibleProperty.DESCRIPTION],
@@ -1704,7 +1705,7 @@ class MainWindow(Gtk.ApplicationWindow):
         self._attach_button.set_icon_name("mail-attachment-symbolic")
         self._attach_button.update_property(
             [Gtk.AccessibleProperty.LABEL],
-            ["Attach file"],
+            [tr("Attach file")],
         )
         self._attach_button.connect("clicked", self._on_attach_clicked)
         controls_row.append(self._attach_button)
@@ -1723,7 +1724,7 @@ class MainWindow(Gtk.ApplicationWindow):
         self._send_button.add_css_class("suggested-action")
         self._send_button.update_property(
             [Gtk.AccessibleProperty.LABEL],
-            ["Send message"],
+            [tr("Send message")],
         )
         self._send_button.connect("clicked", self._on_send_message)
         controls_row.append(self._send_button)
