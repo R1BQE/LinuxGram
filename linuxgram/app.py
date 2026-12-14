@@ -155,7 +155,7 @@ class LinuxGramApplication(Gtk.Application):
             modal=True,
             program_name="LinuxGram",
             version="0.1.0",
-            comments="An accessible Telegram client for Linux",
+            comments=tr("An accessible Telegram client for Linux"),
             website="https://github.com/R1BQE/LinuxGram",
             license_type=Gtk.License.MIT_X11,
             authors=["LinuxGram Contributors"],
@@ -175,7 +175,7 @@ class LinuxGramApplication(Gtk.Application):
         )
 
         preferences = Gtk.Window(
-            title="LinuxGram - Preferences",
+            title=tr("LinuxGram - Preferences"),
             default_width=640,
             default_height=650,
             transient_for=self._main_window or self._login_window,
@@ -350,7 +350,7 @@ class LinuxGramApplication(Gtk.Application):
                     dialog.set_title(tr(f"Select sound for {SOUND_EVENT_LABELS.get(ev, '')}"))
 
                     audio_filter = Gtk.FileFilter()
-                    audio_filter.set_name("Audio files")
+                    audio_filter.set_name(tr("Audio files"))
                     for pattern in ("*.wav", "*.ogg", "*.opus", "*.mp3", "*.m4a", "*.flac"):
                         audio_filter.add_pattern(pattern)
 
@@ -556,7 +556,7 @@ class LinuxGramApplication(Gtk.Application):
             pending_accelerator: str | None = None
 
             dialog = Gtk.Window(
-                title=f"Change shortcut: {shortcut_label}",
+                title=tr(f"Change shortcut: {shortcut_label}"),
                 transient_for=preferences,
                 modal=True,
                 default_width=440,
@@ -978,7 +978,7 @@ class LinuxGramApplication(Gtk.Application):
             return
 
         self._login_window = Gtk.Window(
-            title="LinuxGram - Login",
+            title=tr("LinuxGram - Login"),
             default_width=400,
             default_height=350,
         )
@@ -1041,8 +1041,8 @@ class LinuxGramApplication(Gtk.Application):
         self._release_hold()
 
         dialog = Gtk.AlertDialog(
-            message=title,
-            detail=message,
+            message=tr(title),
+            detail=tr(message),
         )
         dialog.show(self._main_window or self._login_window)
 
