@@ -82,9 +82,10 @@ class InlineButtonWidget(Gtk.Box):
                     index += 1
                     button.set_focusable(True)
                     button.set_hexpand(True)
+                    button_name = msg_button.text or tr("Button")
                     button.update_property(
                         [Gtk.AccessibleProperty.LABEL],
-                        [tr(f"{msg_button.text or tr("Button")}, button {index} of {total}")],
+                        [tr(f"{button_name}, button {index} of {total}")],
                     )
                     row_box.append(button)
                     self._buttons.append(button)
@@ -101,7 +102,7 @@ class InlineButtonWidget(Gtk.Box):
         """
         button = Gtk.Button()
         button.set_focusable(True)
-        text = msg_button.text or "Button"
+        text = msg_button.text or tr("Button")
         button.set_label(text)
         button.add_css_class("inline-button")
         button.update_property(
