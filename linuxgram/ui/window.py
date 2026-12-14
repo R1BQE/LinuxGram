@@ -2231,9 +2231,9 @@ class MainWindow(Gtk.ApplicationWindow):
                         return buttons_widget.focus_button_at(0)
                     next_widget = self._get_first_compose_focus_widget()
                     if next_widget is None:
-                        # Read-only channel: keep Tab within the message view
-                        # instead of focusing a hidden compose editor.
-                        return True
+                        # Read-only channel: skip the hidden composer and let
+                        # GTK move to the next visible control in the window.
+                        return False
                     return self._grab_focus_and_verify(next_widget)
 
                 if entity_index is not None:
@@ -2245,9 +2245,9 @@ class MainWindow(Gtk.ApplicationWindow):
                         return buttons_widget.focus_button_at(0)
                     next_widget = self._get_first_compose_focus_widget()
                     if next_widget is None:
-                        # Read-only channel: keep Tab within the message view
-                        # instead of focusing a hidden compose editor.
-                        return True
+                        # Read-only channel: skip the hidden composer and let
+                        # GTK move to the next visible control in the window.
+                        return False
                     return self._grab_focus_and_verify(next_widget)
 
                 if inline_index is not None:
@@ -2255,9 +2255,9 @@ class MainWindow(Gtk.ApplicationWindow):
                         return buttons_widget.focus_button_at(inline_index + 1)
                     next_widget = self._get_first_compose_focus_widget()
                     if next_widget is None:
-                        # Read-only channel: keep Tab within the message view
-                        # instead of focusing a hidden compose editor.
-                        return True
+                        # Read-only channel: skip the hidden composer and let
+                        # GTK move to the next visible control in the window.
+                        return False
                     return self._grab_focus_and_verify(next_widget)
 
             elif is_shift_tab:
