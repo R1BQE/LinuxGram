@@ -1923,19 +1923,27 @@ class MainWindow(Gtk.ApplicationWindow):
         else:
             next_widget = self._chat_filter
 
-        # Tab backward returns to the selected folder row.
-        prev_widget = (
-            self._folder_listbox.get_selected_row()
-            or self._folder_listbox.get_row_at_index(0)
-            or self._folder_listbox
-        )
+        # Ensure a real folder row is selected before moving focus into the list.
+        prev_widget = self._folder_listbox.get_selected_row()
+        if prev_widget is None:
+            prev_widget = self._folder_rows.get(self._selected_folder_id)
+            if prev_widget is None:
+                prev_widget = self._folder_listbox.get_row_at_index(0)
+            if prev_widget is not None:
+                self._folder_listbox.select_row(prev_widget)
+        if prev_widget is None:
+            prev_widget = self._folder_listbox
 
         return next_widget, prev_widget
 
     def _get_folder_list_tab_targets(self) -> tuple[Gtk.Widget | None, Gtk.Widget | None]:
         """Move from folders to the first chat and back to the chat filter."""
-        first_chat = self._chat_listbox.get_row_at_index(0) or self._chat_listbox
-        return first_chat, self._chat_filter
+        first_chat = self._chat_listbox.get_selected_row()
+        if first_chat is None:
+            first_chat = self._chat_listbox.get_row_at_index(0)
+            if first_chat is not None:
+                self._chat_listbox.select_row(first_chat)
+        return first_chat or self._chat_listbox, self._chat_filter
 
     def _get_topics_list_tab_targets(self) -> tuple[Gtk.Widget | None, Gtk.Widget | None]:
         """Move focus between the forum topic list and the conversation list."""
@@ -3813,6 +3821,9 @@ class MainWindow(Gtk.ApplicationWindow):
             self._folder_listbox.append(row)
             self._folder_rows[folder_id] = row
 
+        selected_folder = self._folder_rows.get(self._selected_folder_id)
+        if selected_folder is not None:
+            self._folder_listbox.select_row(selected_folder)
         self._update_folder_counts()
 
     @staticmethod
