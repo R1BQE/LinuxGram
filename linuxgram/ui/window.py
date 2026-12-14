@@ -6225,9 +6225,8 @@ class MainWindow(Gtk.ApplicationWindow):
                 target.pinned = pinned
                 self._all_dialogs.sort(key=lambda item: not bool(getattr(item, "pinned", False)))
                 self._render_dialog_list()
-                self._announcer.announce(
-                    f"{name} {'pinned to top' if pinned else 'unpinned'}"
-                )
+                pin_status = tr("pinned to top") if pinned else tr("unpinned")
+                self._announcer.announce(f"{name}: {pin_status}")
             else:
                 self._announcer.announce(f"Could not change pin state for {name}")
 
@@ -6291,9 +6290,8 @@ class MainWindow(Gtk.ApplicationWindow):
         self._folder_filters = filters
         self._build_folder_rows()
         self._render_dialog_list()
-        self._announcer.announce(
-            f"Chat {'added to' if included else 'removed from'} {folder_title}"
-        )
+        membership_status = tr("added to") if included else tr("removed from")
+        self._announcer.announce(f"Chat {membership_status} {folder_title}")
 
     def _on_toggle_archive_dialog(self, action: Gio.SimpleAction, param: None) -> None:
         """Archive or unarchive the target conversation."""
@@ -6313,9 +6311,8 @@ class MainWindow(Gtk.ApplicationWindow):
                 raw_dialog.folder_id = 1 if archived else 0
             self._build_folder_rows()
             self._render_dialog_list()
-            self._announcer.announce(
-                f"{name} {'archived' if archived else 'moved out of Archive'}"
-            )
+            archive_status = tr("archived") if archived else tr("moved out of Archive")
+            self._announcer.announce(f"{name}: {archive_status}")
 
         create_task_with_callback(
             self._client.archive_dialog(target.entity, archived=archived),
