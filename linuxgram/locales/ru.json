@@ -569,5 +569,6 @@
   "last seen within a week": "был(а) в течение недели",
   "last seen within a month": "был(а) в течение месяца",
   "last seen a long time ago": "был(а) давно",
-  "Bio: {about}": "О себе: {about}"
+  "Bio: {about}": "О себе: {about}",
+  "{button_name}, button {index} of {total}": "{button_name}, кнопка {index} из {total}"
 }
