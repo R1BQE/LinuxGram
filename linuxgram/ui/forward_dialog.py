@@ -235,7 +235,7 @@ class ForwardDialog(Gtk.Window):
             row = Gtk.ListBoxRow()
             row.destination = destination
             row.topic_id = int(topic.id)
-            title = str(getattr(topic, "title", "") or f"Topic {topic.id}")
+            title = str(getattr(topic, "title", "") or tr(f"Topic {topic.id}"))
             label = Gtk.Label(label=title)
             label.set_xalign(0)
             label.set_margin_start(10)
@@ -248,9 +248,12 @@ class ForwardDialog(Gtk.Window):
             )
             self._topic_list.append(row)
 
+        destination_title = getattr(destination, "title", None) or tr("Forum group")
         self._status.set_label(
-            f"{getattr(destination, 'title', 'Forum group')}: "
-            f"{len(topic_items)} topics. Press Enter on a topic to forward."
+            tr(
+                f"{destination_title}: {len(topic_items)} topics. "
+                "Press Enter on a topic to forward."
+            )
         )
         first = self._topic_list.get_row_at_index(0)
         if first is not None:
