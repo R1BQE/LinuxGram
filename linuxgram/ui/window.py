@@ -2624,8 +2624,10 @@ class MainWindow(Gtk.ApplicationWindow):
             content.append(check)
 
         help_label = Gtk.Label(
-            label=tr("Chats explicitly added or removed through the chat context menu ")
-            "will remain in the folder membership lists."
+            label=tr(
+                "Chats explicitly added or removed through the chat context menu "
+                "will remain in the folder membership lists."
+            )
         )
         help_label.set_xalign(0)
         help_label.set_wrap(True)
@@ -4495,8 +4497,10 @@ class MainWindow(Gtk.ApplicationWindow):
         self._messages_listbox.update_property(
             [Gtk.AccessibleProperty.LABEL],
             [
-                tr(f"Messages in topic {getattr(topic, ')title', tr('Topic'))}, tr("
-                f")group {self._current_dialog.name}"
+                tr(
+                    f"Messages in topic {getattr(topic, 'title', 'Topic')}, "
+                    f"group {self._current_dialog.name}"
+                )
             ],
         )
         run_async(self._load_messages())
