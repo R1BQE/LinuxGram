@@ -507,5 +507,12 @@
   "Download is unavailable": "Download is unavailable",
   "Could not open downloaded file: {e}": "Could not open downloaded file: {e}",
   "Не удалось начать воспроизведение": "Не удалось начать воспроизведение",
-  "Could not load audio file": "Could not load audio file"
+  "Could not load audio file": "Could not load audio file",
+  "voice message": "voice message",
+  "audio file": "audio file",
+  "File": "File",
+  "Unknown User": "Unknown User",
+  "Button": "Button",
+  "{self.entity.participants_count} members": "{self.entity.participants_count} members",
+  "{count} members": "{count} members"
 }
