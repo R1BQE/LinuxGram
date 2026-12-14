@@ -365,11 +365,11 @@ class SearchDialog(Gtk.Window):
         if self._can_join_entity(entity):
             menu.append(self._get_join_action_label(entity), "search.join-entity")
 
-        menu.append("Message", "search.message-entity")
+        menu.append(tr("Message"), "search.message-entity")
 
         # Only show "View profile" for users (not channels/groups)
         if self._is_user_entity(entity):
-            menu.append("View profile", "search.view-profile")
+            menu.append(tr("View profile"), "search.view-profile")
 
         return menu
 
