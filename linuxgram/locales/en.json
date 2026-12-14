@@ -552,5 +552,6 @@
   "Folder": "Folder",
   "online": "online",
   "muted": "muted",
-  "{shortcut_label} shortcut saved.": "{shortcut_label} shortcut saved."
+  "{shortcut_label} shortcut saved.": "{shortcut_label} shortcut saved.",
+  "{title}, {unread_chats} unread chats": "{title}, {unread_chats} unread chats"
 }
