@@ -1297,7 +1297,7 @@ class MainWindow(Gtk.ApplicationWindow):
         """
         super().__init__(
             application=application,
-            title=f"LinuxGram - {user_name}",
+            title=tr(f"LinuxGram - {user_name}"),
             default_width=900,
             default_height=600,
         )
@@ -4425,7 +4425,7 @@ class MainWindow(Gtk.ApplicationWindow):
                 for topic in topics:
                     if not hasattr(topic, "title"):
                         continue
-                    title = getattr(topic, "title", None) or f"Topic {topic.id}"
+                    title = getattr(topic, "title", None) or tr(f"Topic {topic.id}")
                     unread_count = int(getattr(topic, "unread_count", 0) or 0)
                     row = Gtk.ListBoxRow()
                     row._linuxgram_topic = topic
