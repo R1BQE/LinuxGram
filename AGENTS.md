@@ -1,53 +1,79 @@
 # Repository Guidelines
 
-## Project Structure & Module Organization
-- `linuxgram/` is the main package.
-  - `core/` wraps Telethon and handles auth, client operations, and media.
-  - `ui/` contains GTK4 windows, dialogs, and widgets.
-  - `audio/` handles GStreamer-based playback/recording.
-  - `accessibility/` provides screen reader announcements and focus helpers.
-  - `utils/` contains config, formatting, and async/GLib bridging.
-- There is no dedicated `tests/` directory in this repository.
+## Project entry point
 
-## Build, Test, and Development Commands
-Activate the virtual environment before running tools:
+Before changing code, read [docs/AI_CONTEXT.md](docs/AI_CONTEXT.md). It links to the architecture, module map, feature status, roadmap, accessibility requirements, development instructions, tests, and architecture decisions.
+
+The project is an accessible GTK 4 / Python Telegram client. Keyboard and screen-reader accessibility are core requirements.
+
+## Project Structure
+
+- `linuxgram/core/`: Telethon wrapper, authentication, and media operations.
+- `linuxgram/ui/`: GTK4 main window, dialogs, and reusable widgets.
+- `linuxgram/accessibility/`: screen-reader announcements and focus helpers.
+- `linuxgram/audio/`: GStreamer playback, recording, and sound effects.
+- `linuxgram/utils/`: configuration, formatting, and GLib/asyncio bridge.
+- `tests/`: automated tests. Current coverage is limited; see [docs/TESTING.md](docs/TESTING.md).
+- `docs/`: technical documentation and roadmap.
+
+## Build and Run
+
+Use the repository scripts:
+
 ```bash
-source venv/bin/activate
+clear
+./build.sh
+./run.sh
 ```
-Run the application:
+
+The build script creates/uses `.venv` and pulls `origin/main` before building. Check `git status` before running it if local changes exist.
+
+For Python commands:
+
 ```bash
+clear
+source .venv/bin/activate
 python -m linuxgram
-```
-Install in editable mode with dev extras:
-```bash
-pip install -e ".[dev]"
-```
-Quality checks:
-```bash
-black linuxgram/
-ruff check linuxgram/
-mypy linuxgram/
+python -m pytest -q
 ```
 
-## Coding Style & Naming Conventions
-- Python codebase; use 4-space indentation.
-- Format with `black` and lint with `ruff`.
-- Type hints are expected; use `mypy` to validate.
-- Naming follows standard Python conventions: `snake_case` for functions/variables, `PascalCase` for classes.
+Debian/Ubuntu system dependencies are listed in `packaging/debian/system-dependencies.txt`.
 
-## Testing Guidelines
-- No automated test framework is configured in the current repo.
-- When adding tests, place them in a new `tests/` directory and use clear, descriptive names (e.g., `test_client_auth.py`).
-- Document any manual test steps in the PR description.
+## Code and UI Rules
 
-## Commit & Pull Request Guidelines
-- Commit history uses short, imperative, present-tense subjects (e.g., “Add …”, “Fix …”).
-- Keep commits focused on a single change set.
-- PRs should include:
-  - A brief summary of changes and rationale.
-  - Manual verification steps (commands or UI flows).
+- Use Python 4-space indentation and type hints consistent with nearby code.
+- Follow the configured Black/Ruff style in `pyproject.toml`.
+- Inspect all call sites before changing a shared method or callback.
+- Do not rewrite large parts of `ui/window.py` for a local change.
+- GTK widgets must only be updated in the GTK/GLib main context.
+- Use `utils/async_bridge.py` for async operations initiated from GTK callbacks.
+- Preserve chat-session token checks and other stale-result guards.
+- Every interactive widget needs a meaningful accessible name and correct role.
+- Test keyboard navigation, focus restoration, and screen-reader announcements.
+- Keep layout-independent shortcuts in the physical XKB keycode format already used by the project.
+- Do not treat code presence as proof of manual verification.
 
-## Configuration & Runtime Notes
-- Config is stored at `~/.config/linuxgram/config.json`.
-- Telethon sessions and downloads live in `~/.local/share/linuxgram/`.
-- GTK accessibility announcements are routed through `linuxgram/accessibility/announcer.py`.
+## Tests and Documentation
+
+- Add focused automated tests where practical.
+- Record manual test steps and actual results.
+- Update `docs/FEATURES.md` and `docs/ROADMAP.md` when feature status changes.
+- Update `README.md` when user-visible installation steps or shortcuts change.
+- Update architecture/accessibility documentation when implementation patterns change.
+
+## Git Workflow
+
+- `main` is the primary working branch.
+- Keep changes focused and commits descriptive.
+- Do not create branches or pull requests as a routine requirement without agreement.
+- Never commit Telegram credentials, session files, private user data, or chat contents.
+
+## Runtime Data
+
+- Config: `~/.config/linuxgram/config.json`
+- Credentials: `~/.config/linuxgram/credentials.json`
+- Telethon session: `~/.local/share/linuxgram/session.session`
+- Downloads: `~/.local/share/linuxgram/downloads/`
+- Cache: `~/.cache/linuxgram/`
+
+Do not delete the data directory when cleaning the cache; it contains the Telegram session.
