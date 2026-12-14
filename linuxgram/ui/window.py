@@ -369,6 +369,7 @@ class MessageRow(Gtk.ListBoxRow):
 
     def _announce(self, message: str) -> None:
         """Send an accessibility announcement from this message row."""
+        message = tr(message)
         priority_type = getattr(Gtk, "AccessibleAnnouncementPriority", None)
         if priority_type is None or not hasattr(self, "announce"):
             logger.info("Accessibility announcement: %s", message)
@@ -396,7 +397,7 @@ class MessageRow(Gtk.ListBoxRow):
         header = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
 
         sender_name = self._get_sender_name()
-        sender_label = Gtk.Label(label=tr(sender_name))
+        sender_label = Gtk.Label(label=sender_name)
         sender_label.set_xalign(0)
         sender_label.add_css_class("heading")
         header.append(sender_label)
@@ -459,14 +460,14 @@ class MessageRow(Gtk.ListBoxRow):
             reply_msg = self.message.reply_to_msg
             # Get sender name
             if reply_msg.out:
-                sender = "yourself"
+                sender = tr("yourself")
             elif reply_msg.sender:
                 if hasattr(reply_msg.sender, "first_name"):
                     sender = reply_msg.sender.first_name or "Unknown"
                 elif hasattr(reply_msg.sender, "title"):
                     sender = reply_msg.sender.title or "Unknown"
                 else:
-                    sender = "Unknown"
+                    sender = tr("Unknown")
             else:
                 sender = "Unknown"
             reply_header = tr(f"Replying to {sender}")
@@ -482,7 +483,7 @@ class MessageRow(Gtk.ListBoxRow):
 
         # Reply preview if available
         if reply_preview:
-            preview_label = Gtk.Label(label=tr(reply_preview))
+            preview_label = Gtk.Label(label=reply_preview)
             preview_label.set_xalign(0)
             preview_label.set_ellipsize(True)
             preview_label.add_css_class("caption")
@@ -725,7 +726,7 @@ class MessageRow(Gtk.ListBoxRow):
         # entity slicing so offsets and characters share the same coordinate space.
         text = self._get_raw_message_text()
         container = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
-        label = Gtk.Label(label=tr(text))
+        label = Gtk.Label(label=text)
         label.set_xalign(0)
         label.set_yalign(0)
         label.set_wrap(True)
