@@ -26,6 +26,7 @@ from telethon.tl.types import (
 
 from linuxgram.utils.config import Config, get_session_path
 from linuxgram.utils.formatting import to_local_datetime
+from linuxgram.utils.i18n import tr
 
 logger = logging.getLogger(__name__)
 
