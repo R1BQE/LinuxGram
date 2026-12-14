@@ -4075,7 +4075,7 @@ class MainWindow(Gtk.ApplicationWindow):
         folder_id = getattr(row, "_linuxgram_folder_id", 0)
         self._selected_folder_id = folder_id
         self._render_dialog_list()
-        self._folder_listbox.set_visible(False)
+        self._folder_listbox.set_visible(True)
         self._chat_listbox.set_visible(True)
         self._chat_filter.set_visible(True)
         title = "All chats" if folder_id == 0 else (
