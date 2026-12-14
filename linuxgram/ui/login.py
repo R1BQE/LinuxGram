@@ -342,7 +342,7 @@ class LoginView(Gtk.Box):
         self._set_loading("phone", False)
 
         if result.is_error:
-            self._phone_error.set_label(result.error or "Unknown error")
+            self._phone_error.set_label(tr(result.error or "Unknown error"))
             self._phone_error.set_visible(True)
             return
 
@@ -394,7 +394,7 @@ class LoginView(Gtk.Box):
             return
 
         if result.is_error:
-            self._code_error.set_label(result.error or "Unknown error")
+            self._code_error.set_label(tr(result.error or "Unknown error"))
             self._code_error.set_visible(True)
             # Check if we need to go back to phone
             if result.state == AuthState.AWAITING_PHONE:
@@ -444,7 +444,7 @@ class LoginView(Gtk.Box):
             return
 
         if result.is_error:
-            self._password_error.set_label(result.error or "Unknown error")
+            self._password_error.set_label(tr(result.error or "Unknown error"))
             self._password_error.set_visible(True)
             return
 
