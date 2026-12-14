@@ -8,6 +8,7 @@ import gi
 gi.require_version("Gtk", "4.0")
 from gi.repository import Gtk
 
+from linuxgram.utils.i18n import tr
 from linuxgram.utils.async_bridge import create_task_with_callback
 
 
@@ -45,12 +46,12 @@ class ForwardDialog(Gtk.Window):
         ):
             setter(12)
 
-        self._status = Gtk.Label(label="Choose a folder. Press Enter to open it.")
+        self._status = Gtk.Label(label=tr("Choose a folder. Press Enter to open it."))
         self._status.set_xalign(0)
         self._status.set_wrap(True)
         box.append(self._status)
 
-        folder_label = Gtk.Label(label="Folders")
+        folder_label = Gtk.Label(label=tr("Folders"))
         folder_label.set_xalign(0)
         box.append(folder_label)
 
@@ -60,13 +61,13 @@ class ForwardDialog(Gtk.Window):
         self._folder_list.set_selection_mode(Gtk.SelectionMode.SINGLE)
         self._folder_list.set_activate_on_single_click(False)
         self._folder_list.update_property(
-            [Gtk.AccessibleProperty.LABEL], ["Folders"]
+            [Gtk.AccessibleProperty.LABEL], [tr("Folders")]
         )
         self._folder_list.connect("row-activated", self._on_folder_activated)
         folder_scroll.set_child(self._folder_list)
         box.append(folder_scroll)
 
-        chat_label = Gtk.Label(label="Chats in selected folder")
+        chat_label = Gtk.Label(label=tr("Chats in selected folder"))
         chat_label.set_xalign(0)
         box.append(chat_label)
 
@@ -76,23 +77,23 @@ class ForwardDialog(Gtk.Window):
         self._chat_list.set_selection_mode(Gtk.SelectionMode.SINGLE)
         self._chat_list.set_activate_on_single_click(False)
         self._chat_list.update_property(
-            [Gtk.AccessibleProperty.LABEL], ["Chats in selected folder"]
+            [Gtk.AccessibleProperty.LABEL], [tr("Chats in selected folder")]
         )
         self._chat_list.connect("row-activated", self._on_chat_activated)
         chat_scroll.set_child(self._chat_list)
         box.append(chat_scroll)
 
         self._search = Gtk.SearchEntry()
-        self._search.set_placeholder_text("Filter chats")
+        self._search.set_placeholder_text(tr("Filter chats"))
         self._search.update_property(
-            [Gtk.AccessibleProperty.LABEL], ["Filter chats in selected folder"]
+            [Gtk.AccessibleProperty.LABEL], [tr("Filter chats in selected folder")]
         )
         self._search.connect("search-changed", self._render_chats)
         box.append(self._search)
 
-        self._back_button = Gtk.Button(label="Back to chats")
+        self._back_button = Gtk.Button(label=tr("Back to chats"))
         self._back_button.update_property(
-            [Gtk.AccessibleProperty.LABEL], ["Back to chat list"]
+            [Gtk.AccessibleProperty.LABEL], [tr("Back to chat list")]
         )
         self._back_button.set_visible(False)
         self._back_button.connect("clicked", self._on_back_to_chats)
@@ -104,12 +105,12 @@ class ForwardDialog(Gtk.Window):
         self._topic_list.set_selection_mode(Gtk.SelectionMode.SINGLE)
         self._topic_list.set_activate_on_single_click(False)
         self._topic_list.update_property(
-            [Gtk.AccessibleProperty.LABEL], ["Forum topics"]
+            [Gtk.AccessibleProperty.LABEL], [tr("Forum topics")]
         )
         self._topic_list.connect("row-activated", self._on_topic_activated)
         topic_scroll.set_child(self._topic_list)
         self._topic_scroll = topic_scroll
-        self._topic_label = Gtk.Label(label="Forum topics")
+        self._topic_label = Gtk.Label(label=tr("Forum topics"))
         self._topic_label.set_xalign(0)
         self._topic_label.set_visible(False)
         self._topic_scroll.set_visible(False)
@@ -130,7 +131,7 @@ class ForwardDialog(Gtk.Window):
             row.set_child(label)
             row.update_property(
                 [Gtk.AccessibleProperty.LABEL],
-                [f"{name}, {len(dialogs)} chats"],
+                [tr(f"{name}, {len(dialogs)} chats")],
             )
             self._folder_list.append(row)
 
@@ -151,7 +152,7 @@ class ForwardDialog(Gtk.Window):
         self._render_chats()
         name = row.get_child().get_label()
         self._status.set_label(
-            f"{name} selected. Press Tab to move to its chat list."
+            tr(f"{name} selected. Press Tab to move to its chat list.")
         )
 
     def _render_chats(self, *_args: Any) -> None:
@@ -175,7 +176,7 @@ class ForwardDialog(Gtk.Window):
             self._chat_list.append(row)
             shown += 1
         self._status.set_label(
-            f"{shown} chats. Focus the chat list and press Enter to select a destination."
+            tr(f"{shown} chats. Focus the chat list and press Enter to select a destination.")
         )
 
     def _on_chat_activated(
@@ -192,7 +193,7 @@ class ForwardDialog(Gtk.Window):
         self.close()
 
     def _load_topics(self, destination: Any) -> None:
-        self._status.set_label("Loading forum topics…")
+        self._status.set_label(tr("Loading forum topics…"))
         self._chat_list.set_sensitive(False)
         create_task_with_callback(
             self._client.get_forum_topics(destination),
@@ -202,7 +203,7 @@ class ForwardDialog(Gtk.Window):
 
     def _topics_failed(self, error: Exception) -> None:
         self._chat_list.set_sensitive(True)
-        self._status.set_label(f"Could not load topics: {error}")
+        self._status.set_label(tr(f"Could not load topics: {error}"))
         self._chat_list.grab_focus()
 
     def _show_topics(self, destination: Any, topics: list[Any]) -> None:
@@ -224,9 +225,9 @@ class ForwardDialog(Gtk.Window):
             general = Gtk.ListBoxRow()
             general.destination = destination
             general.topic_id = 1
-            general.set_child(Gtk.Label(label="General topic", xalign=0))
+            general.set_child(Gtk.Label(label=tr("General topic"), xalign=0))
             general.update_property(
-                [Gtk.AccessibleProperty.LABEL], ["General topic"]
+                [Gtk.AccessibleProperty.LABEL], [tr("General topic")]
             )
             self._topic_list.append(general)
 
@@ -243,7 +244,7 @@ class ForwardDialog(Gtk.Window):
             label.set_margin_bottom(7)
             row.set_child(label)
             row.update_property(
-                [Gtk.AccessibleProperty.LABEL], [f"{title}, topic"]
+                [Gtk.AccessibleProperty.LABEL], [tr(f"{title}, topic")]
             )
             self._topic_list.append(row)
 
@@ -270,4 +271,4 @@ class ForwardDialog(Gtk.Window):
         self._chat_list.set_visible(True)
         self._search.set_visible(True)
         self._chat_list.grab_focus()
-        self._status.set_label("Choose a chat from the selected folder.")
+        self._status.set_label(tr("Choose a chat from the selected folder."))
