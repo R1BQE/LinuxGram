@@ -157,40 +157,40 @@ class ChatRow(Gtk.ListBoxRow):
     def _get_dialog_kind(entity: Any) -> str:
         """Return a human-readable Telegram peer type."""
         if isinstance(entity, tl_types.User):
-            return "Bot" if getattr(entity, "bot", False) else "Private chat"
+            return tr("Bot") if getattr(entity, "bot", False) else tr("Private chat")
         if isinstance(entity, tl_types.Chat):
-            return "Group"
+            return tr("Group")
         if isinstance(entity, tl_types.Channel):
             if getattr(entity, "broadcast", False):
-                return "Channel"
+                return tr("Channel")
             if getattr(entity, "forum", False):
-                return "Forum group"
+                return tr("Forum group")
             if getattr(entity, "megagroup", False):
                 return "Group"
-        return "Chat"
+        return tr("Chat")
 
     def _get_preview_text(self) -> str:
         """Get preview text for the last message."""
         if not self.dialog.message:
-            return "No messages"
+            return tr("No messages")
 
         msg = self.dialog.message
         if msg.text:
             return msg.text[:50].replace("\n", " ")
         elif msg.photo:
-            return "Photo"
+            return tr("Photo")
         elif msg.video:
-            return "Video"
+            return tr("Video")
         elif msg.voice:
-            return "Voice message"
+            return tr("Voice message")
         elif msg.audio:
-            return "Audio"
+            return tr("Audio")
         elif msg.document:
-            return "Document"
+            return tr("Document")
         elif msg.sticker:
-            return "Sticker"
+            return tr("Sticker")
         else:
-            return "Message"
+            return tr("Message")
 
     def _format_time(self, dt: datetime) -> str:
         """Format a datetime for display."""
@@ -396,14 +396,14 @@ class MessageRow(Gtk.ListBoxRow):
         header = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
 
         sender_name = self._get_sender_name()
-        sender_label = Gtk.Label(label=sender_name)
+        sender_label = Gtk.Label(label=tr(sender_name))
         sender_label.set_xalign(0)
         sender_label.add_css_class("heading")
         header.append(sender_label)
 
         if self.message.date:
             time_str = to_local_datetime(self.message.date).strftime("%H:%M")
-            time_label = Gtk.Label(label=time_str)
+            time_label = Gtk.Label(label=tr(time_str))
             time_label.add_css_class("dim-label")
             time_label.add_css_class("caption")
             header.append(time_label)
@@ -475,14 +475,14 @@ class MessageRow(Gtk.ListBoxRow):
             reply_preview = truncate_text(format_message_preview(reply_msg), 40)
 
         # Reply header label
-        header_label = Gtk.Label(label=reply_header)
+        header_label = Gtk.Label(label=tr(reply_header))
         header_label.set_xalign(0)
         header_label.add_css_class("caption")
         reply_info.append(header_label)
 
         # Reply preview if available
         if reply_preview:
-            preview_label = Gtk.Label(label=reply_preview)
+            preview_label = Gtk.Label(label=tr(reply_preview))
             preview_label.set_xalign(0)
             preview_label.set_ellipsize(True)
             preview_label.add_css_class("caption")
@@ -725,7 +725,7 @@ class MessageRow(Gtk.ListBoxRow):
         # entity slicing so offsets and characters share the same coordinate space.
         text = self._get_raw_message_text()
         container = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
-        label = Gtk.Label(label=text)
+        label = Gtk.Label(label=tr(text))
         label.set_xalign(0)
         label.set_yalign(0)
         label.set_wrap(True)
@@ -870,7 +870,7 @@ class MessageRow(Gtk.ListBoxRow):
                 # the correct BUTTON role. The accessible name describes the
                 # action; URLs are not assigned LINK role and cannot launch
                 # a browser through GTK's default link activation.
-                action_widget = Gtk.Button(label=accessible_text)
+                action_widget = Gtk.Button(label=tr(accessible_text))
                 action_widget.set_halign(Gtk.Align.START)
                 action_widget.set_hexpand(False)
                 action_widget.add_css_class("entity-action")
@@ -2450,12 +2450,12 @@ class MainWindow(Gtk.ApplicationWindow):
             self._folder_context_menu.unparent()
         menu = Gio.Menu()
         if folder_id not in (0, 1):
-            menu.append("Edit folder", "win.edit-folder")
-        menu.append("Mark all as read", "win.mark-folder-as-read")
+            menu.append(tr("Edit folder"), "win.edit-folder")
+        menu.append(tr("Mark all as read"), "win.mark-folder-as-read")
         if folder_id == 1:
-            menu.append("Unarchive all chats", "win.unarchive-all-dialogs")
+            menu.append(tr("Unarchive all chats"), "win.unarchive-all-dialogs")
         elif folder_id not in (0, 1):
-            menu.append("Delete folder", "win.delete-folder")
+            menu.append(tr("Delete folder"), "win.delete-folder")
         self._folder_context_menu = Gtk.PopoverMenu.new_from_model(menu)
         self._folder_context_menu.set_parent(row)
         self._folder_context_menu.set_has_arrow(False)
@@ -2768,12 +2768,12 @@ class MainWindow(Gtk.ApplicationWindow):
             or getattr(raw_dialog, "unread_mark", False)
         )
         if has_unread:
-            menu.append("Mark as read", "win.mark-as-read")
+            menu.append(tr("Mark as read"), "win.mark-as-read")
         else:
-            menu.append("Mark as unread", "win.mark-as-unread")
+            menu.append(tr("Mark as unread"), "win.mark-as-unread")
 
         if isinstance(entity, tl_types.User):
-            menu.append("View profile", "win.view-chat-profile")
+            menu.append(tr("View profile"), "win.view-chat-profile")
 
         menu.append(
             "Unpin from top" if getattr(dialog, "pinned", False) else "Pin to top",
@@ -2808,9 +2808,9 @@ class MainWindow(Gtk.ApplicationWindow):
                 menu.append_submenu("Move to folder", folder_menu)
 
         if dialog.id in self._muted_chats:
-            menu.append("Unmute notifications", "win.toggle-mute")
+            menu.append(tr("Unmute notifications"), "win.toggle-mute")
         else:
-            menu.append("Mute notifications", "win.toggle-mute")
+            menu.append(tr("Mute notifications"), "win.toggle-mute")
 
         is_group_or_channel = isinstance(entity, (tl_types.Chat, tl_types.Channel))
         if is_group_or_channel:
@@ -2820,8 +2820,8 @@ class MainWindow(Gtk.ApplicationWindow):
             )
         elif isinstance(entity, tl_types.User):
             delete_submenu = Gio.Menu()
-            delete_submenu.append("Delete just for me", "win.delete-chat-for-me")
-            delete_submenu.append("Delete for both", "win.delete-chat-for-both")
+            delete_submenu.append(tr("Delete just for me"), "win.delete-chat-for-me")
+            delete_submenu.append(tr("Delete for both"), "win.delete-chat-for-both")
             menu.append_submenu("Delete chat", delete_submenu)
         return menu
 
@@ -2904,7 +2904,7 @@ class MainWindow(Gtk.ApplicationWindow):
     def _build_message_context_menu_model(self, message: Any) -> Gio.Menu:
         """Build context actions according to message content and peer type."""
         menu = Gio.Menu()
-        menu.append("Reply", "win.reply-to-message")
+        menu.append(tr("Reply"), "win.reply-to-message")
 
         entity = getattr(self, "_context_menu_message_chat", None)
         protected_content = bool(
@@ -2913,19 +2913,19 @@ class MainWindow(Gtk.ApplicationWindow):
         )
         if not protected_content:
             if message.text:
-                menu.append("Copy text", "win.copy-message-text")
+                menu.append(tr("Copy text"), "win.copy-message-text")
 
             if entity is not None and (
                 getattr(entity, "username", None)
                 or isinstance(entity, tl_types.Channel)
             ):
-                menu.append("Copy message link", "win.copy-message-link")
+                menu.append(tr("Copy message link"), "win.copy-message-link")
 
-            menu.append("Forward", "win.forward-message")
-            menu.append("Save to Saved Messages", "win.save-to-saved-messages")
+            menu.append(tr("Forward"), "win.forward-message")
+            menu.append(tr("Save to Saved Messages"), "win.save-to-saved-messages")
 
             if getattr(message, "file", None) is not None:
-                menu.append("Save media as...", "win.save-message-media")
+                menu.append(tr("Save media as..."), "win.save-message-media")
 
         if isinstance(entity, (tl_types.Chat, tl_types.Channel)):
             menu.append(
@@ -2934,10 +2934,10 @@ class MainWindow(Gtk.ApplicationWindow):
             )
 
         if not message.out and message.sender:
-            menu.append("View sender profile", "win.view-sender-profile")
+            menu.append(tr("View sender profile"), "win.view-sender-profile")
 
         if message.out and message.text:
-            menu.append("Edit", "win.edit-message")
+            menu.append(tr("Edit"), "win.edit-message")
 
         can_delete_for_everyone = bool(message.out)
         if isinstance(entity, tl_types.User):
@@ -2949,8 +2949,8 @@ class MainWindow(Gtk.ApplicationWindow):
                 or getattr(rights, "delete_messages", False)
             )
         if can_delete_for_everyone:
-            menu.append("Delete for everyone", "win.delete-message-for-all")
-        menu.append("Delete for me", "win.delete-message-for-me")
+            menu.append(tr("Delete for everyone"), "win.delete-message-for-all")
+        menu.append(tr("Delete for me"), "win.delete-message-for-me")
         return menu
 
     def _show_message_context_menu(self, row: Gtk.ListBoxRow) -> None:
