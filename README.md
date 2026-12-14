@@ -1,11 +1,11 @@
 # LinuxGram
 
-An accessible Telegram client for Linux, designed to work with screen readers such as Orca.
+An accessible Telegram client for Linux, designed for keyboard-first use and screen reader support through GTK Accessibility / AT-SPI.
 
 ## Features
 
 - Keyboard navigation and screen reader support.
-- Private chats, groups, and channels.
+- Private chats, groups, channels, and forum topics.
 - Sending and receiving text messages.
 - Multi-line message composer: `Enter` sends, `Shift+Enter` inserts a new line.
 - Voice message recording and playback.
@@ -14,12 +14,31 @@ An accessible Telegram client for Linux, designed to work with screen readers su
 - File uploads and downloads.
 - Search for users, groups, and channels.
 - Keyboard-accessible user profiles and selectable profile fields.
+- Telegram chat folders and archive navigation.
 - Mute and unmute chats.
-- Message replies and read receipts.
+- Message replies, editing, deletion, forwarding, and read receipts.
 - Configurable sound effects.
 - Typing, recording, and uploading status announcements for the current chat.
 - Loading older messages on demand.
 - Keyboard navigation for inline bot keyboards.
+
+Some functions are still being refined and require regression testing. The documentation distinguishes implemented features from planned work.
+
+## Project documentation
+
+The `docs/` directory contains the technical documentation and is the starting point for contributors and AI coding agents:
+
+- [AI agent context and working rules](docs/AI_CONTEXT.md)
+- [Architecture](docs/ARCHITECTURE.md)
+- [Source module map](docs/MODULES.md)
+- [Implemented features and current status](docs/FEATURES.md)
+- [Development roadmap](docs/ROADMAP.md)
+- [Accessibility requirements](docs/ACCESSIBILITY.md)
+- [Development, configuration, and runtime paths](docs/DEVELOPMENT.md)
+- [Testing and manual regression scenarios](docs/TESTING.md)
+- [Architecture decisions](docs/DECISIONS.md)
+
+Start with [docs/AI_CONTEXT.md](docs/AI_CONTEXT.md) before assigning repository work to an AI agent.
 
 ## Installation
 
@@ -54,7 +73,7 @@ clear
 ./build.sh
 ```
 
-The build script creates the local `.venv` virtual environment, installs the required Python packages, installs LinuxGram into that environment, and checks the main imports. It does not install system packages; those are installed in the previous step.
+The build script creates the local `.venv` virtual environment, installs the required Python packages, installs LinuxGram into that environment, and checks the main imports. It does not install system packages; those are installed in the previous step. The script updates from `origin/main` before building, so check your local Git status before running it if you have uncommitted changes.
 
 **4. Configure Telegram API credentials:**
 
@@ -81,7 +100,7 @@ clear
 ./run.sh
 ```
 
-That's it. After the initial setup, use `./run.sh` to start the application. To update the source and rebuild, run `./build.sh` again; it pulls the latest changes from the `main` branch before building.
+After initial setup, use `./run.sh` to start the application. To update the source and rebuild, run `./build.sh` after checking the working tree.
 
 ### Other distributions
 
@@ -101,12 +120,20 @@ The current AppImage bundles LinuxGram and its Python Telegram client dependenci
 
 | Shortcut | Action |
 |----------|--------|
-| `Ctrl+N` | Search |
-| `Ctrl+F` | Filter chat list |
+| `Ctrl+N` | Search for users, groups, and channels |
+| `Ctrl+F` | Filter the chat list |
 | `Ctrl+Q` | Quit |
 | `Alt+1` | Focus the conversations list |
 | `Alt+2` | Focus the latest message in the current chat |
 | `Alt+3` | Focus the first unread incoming message in the current chat |
+| `Alt+4` | Focus the folders list |
+| `Ctrl+0` | Open Favorites |
+| `Ctrl+1` | Open All chats |
+| `Ctrl+2` … `Ctrl+8` | Open the corresponding chat folder |
+| `Ctrl+9` | Open Archive |
+| `Alt+D` | Switch between the composer and message list |
+| `Ctrl+T` | Open forum topics |
+| `Alt+R` | Mark the current chat as read |
 | `Alt+B` | Focus the inline bot keyboard on the focused message |
 | `Ctrl+C` (on a message) | Copy the complete text of the focused message |
 | `Alt+C` (on a message) | Open the complete message text in a separate reading window |
@@ -128,7 +155,7 @@ The current AppImage bundles LinuxGram and its Python Telegram client dependenci
 | `Enter` (on a message) | Reply to that message and focus the composer |
 | `Enter` (on a command action) | Send the command to the current chat |
 | `Enter` (on a link action) | Ask for confirmation, then open the link |
-| `Escape` | Go back / cancel active voice recording |
+| `Escape` | Go back / cancel the active operation, depending on context |
 | `Enter` | Send message / activate the focused control |
 | `Shift+Enter` | Insert a new line in the message composer |
 | `Tab` / `Shift+Tab` | Move through message actions, bot buttons, and the composer in forward or reverse order |
@@ -136,6 +163,8 @@ The current AppImage bundles LinuxGram and its Python Telegram client dependenci
 | `Escape` (on a bot button) | Return focus to its message |
 
 Message navigation order is consistent in both directions: focus the message row, press Tab to visit its detected text actions (commands, links, and copyable fragments), then the inline bot keyboard, then the composer. Shift+Tab follows the same sequence in reverse. Links from messages require explicit confirmation before they are opened.
+
+Letter shortcuts that must work independently of the active keyboard layout use physical XKB keycodes. User assignments can be changed in Preferences.
 
 ## Accessibility and preferences
 
