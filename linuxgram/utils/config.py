@@ -165,6 +165,7 @@ class Config:
     api_hash: str = field(default_factory=lambda: _load_api_credentials()[1])
 
     # UI preferences
+    language: str = "ru"
     message_preview_length: int = 50
     max_messages_to_load: int = 100
 
@@ -200,6 +201,7 @@ class Config:
     def save(self) -> None:
         """Save configuration to disk."""
         data = {
+            "language": self.language,
             "message_preview_length": self.message_preview_length,
             "max_messages_to_load": self.max_messages_to_load,
             "announce_new_messages": self.announce_new_messages,
@@ -258,6 +260,8 @@ class Config:
                 self.api_hash = str(data["api_hash"])
             except (TypeError, ValueError):
                 logger.warning("Ignoring invalid legacy Telegram API credentials")
+        if data.get("language") in {"ru", "en"}:
+            self.language = str(data["language"])
         if "message_preview_length" in data:
             self.message_preview_length = int(data["message_preview_length"])
         if "max_messages_to_load" in data:
