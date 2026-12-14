@@ -538,5 +538,7 @@
   "LinuxGram - {user_name}": "LinuxGram - {user_name}",
   "Topic {topic.id}": "Topic {topic.id}",
   "All chats": "All chats",
-  "Search": "Search"
+  "Search": "Search",
+  "1 action button": "1 action button",
+  "{button_count} action buttons": "{button_count} action buttons"
 }
