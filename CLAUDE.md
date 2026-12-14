@@ -1,79 +1,87 @@
 # CLAUDE.md
 
-This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+Claude Code instructions for the LinuxGram repository.
 
-## Build and Development Commands
+## First read
+
+Read [docs/AI_CONTEXT.md](docs/AI_CONTEXT.md) before starting a task. Then consult the relevant architecture, module, feature, roadmap, accessibility, development, and testing documents under `docs/`.
+
+LinuxGram is an accessible Telegram client for Linux built with Python, GTK 4, Telethon, asyncio/GLib, and GStreamer. Keyboard and screen-reader support are core product requirements.
+
+## Build and development
+
+Use the repository scripts:
 
 ```bash
-# Activate virtual environment (required for all commands)
-source venv/bin/activate
-
-# Run the application
-python -m linuxgram
-
-# Install in development mode
-pip install -e ".[dev]"
-
-# Code quality
-black linuxgram/           # Format code
-ruff check linuxgram/      # Lint
-mypy linuxgram/            # Type check
+clear
+./build.sh
+./run.sh
 ```
 
-## Architecture
+The build script creates/uses `.venv` and pulls the latest `origin/main` before building. Check the Git working tree before running it if local modifications exist.
 
-### Event Loop Integration
+For Python tools:
 
-The application bridges GTK's GLib main loop with Python's asyncio to support Telethon's async operations:
-
-- `utils/async_bridge.py` sets up `GLibEventLoopPolicy` (PyGObject 3.50+)
-- `run_async(coro)` schedules coroutines from synchronous GTK callbacks
-- `create_task_with_callback()` provides callback-based async for UI updates
-
-### Application Flow
-
-1. `__main__.py` initializes GStreamer and sets up the async-GLib bridge
-2. `app.py` (`LinuxGramApplication`) manages lifecycle, shows credentials/login dialogs, transitions to main window
-3. `core/auth.py` (`AuthManager`) handles phone/code/2FA authentication flow with state machine
-4. `core/client.py` (`LinuxGramClient`) wraps Telethon, manages event callbacks for messages/edits/deletes/reads
-5. `ui/window.py` (`MainWindow`) contains the chat list and message view
-
-### Key Patterns
-
-**UI Updates from Async Code**: Use `GLib.idle_add()` to safely update GTK widgets from async callbacks:
-```python
-def _on_event(self, event):
-    def update_ui():
-        self._label.set_text(event.text)
-        return False  # Don't repeat
-    GLib.idle_add(update_ui)
+```bash
+clear
+source .venv/bin/activate
+python -m pytest -q
+ruff check linuxgram tests
+black --check linuxgram tests
+mypy linuxgram
 ```
 
-**Telegram Event Handling**: Register callbacks via `LinuxGramClient`:
-```python
-self._client.on_new_message(self._on_new_message_event)
-self._client.on_message_read(self._on_message_read_event)
-```
+The current automated test coverage is limited. See [docs/TESTING.md](docs/TESTING.md).
 
-**Accessibility**: Every interactive widget needs:
-- `update_property([Gtk.AccessibleProperty.LABEL], ["description"])` for accessible labels
-- `update_relation([Gtk.AccessibleRelation.LABELLED_BY], [label_widget])` for form fields
-- Use `ScreenReaderAnnouncer` for dynamic announcements (new messages, actions)
+## Architecture essentials
 
-### Data Flow
+- `linuxgram/__main__.py` initializes GTK/GStreamer and configures the GLib asyncio policy.
+- `linuxgram/app.py` owns Gtk.Application lifecycle, authentication startup, windows, and Preferences.
+- `linuxgram/core/auth.py` implements phone/code/2FA authentication.
+- `linuxgram/core/client.py` wraps Telethon operations and dispatches Telegram events.
+- `linuxgram/ui/window.py` contains MainWindow, ChatRow, MessageRow, keyboard handling, chat/message lists, and much of the UI behavior.
+- `linuxgram/utils/async_bridge.py` provides `run_async()` and `create_task_with_callback()`.
+- `linuxgram/accessibility/` contains announcements and focus helpers.
+- `linuxgram/audio/` contains GStreamer playback, recording, and sound effects.
 
-- Config stored in `~/.config/linuxgram/config.json`
-- Session file in `~/.local/share/linuxgram/`
-- Downloads go to `~/.local/share/linuxgram/downloads/`
+The main window is large and highly connected. Before changing it, locate all relevant methods and call sites. Do not replace whole sections without understanding state, focus, async tasks, and event callbacks.
 
-## UI Structure
+## Event loop and UI updates
 
-- `ChatRow` / `MessageRow` are `Gtk.ListBoxRow` subclasses in `ui/window.py`
-- `ui/widgets/` contains reusable widgets: `VoicePlayerWidget`, `VoiceRecorderWidget`, `MediaDownloadWidget`
-- All use GTK4's `GtkListBox` (not `GtkListView`) for better screen reader support
+GTK and asyncio are integrated with PyGObject's `GLibEventLoopPolicy`.
 
-## Audio
+- Schedule coroutines from GTK callbacks through the existing async bridge.
+- Update GTK widgets only in the GTK/GLib main context.
+- Use `GLib.idle_add()` where appropriate to schedule UI updates.
+- Keep stale-result/session-token checks when chat or topic changes during a request.
+- Handle exceptions from background tasks; do not silently discard them.
 
-- `audio/player.py`: GStreamer pipeline for OGG/Opus playback
-- `audio/recorder.py`: GStreamer pipeline for voice recording
-- Both use callbacks for state/level/position changes, updated via `GLib.idle_add()`
+## Accessibility requirements
+
+- Every interactive widget needs a useful accessible label and correct semantic role.
+- Preserve keyboard operation and logical Tab/Shift+Tab order.
+- Ensure focus is restored after dialogs and asynchronous operations.
+- Announce important state changes and errors without excessive duplicate announcements.
+- Do not turn every focusable element into a link or button.
+- Layout-independent letter shortcuts use physical XKB keycodes in the format documented in `docs/ACCESSIBILITY.md`.
+- Test with an actual screen reader/AT-SPI where possible; source inspection alone is not verification.
+
+## Data and secrets
+
+- Config: `~/.config/linuxgram/config.json`
+- Credentials: `~/.config/linuxgram/credentials.json` or environment variables / build config.
+- Telethon session: `~/.local/share/linuxgram/session.session`
+- Downloads: `~/.local/share/linuxgram/downloads/`
+- Cache: `~/.cache/linuxgram/`
+
+Never commit credentials, session files, private chat content, or personal user data. Cache cleanup must not remove the session in the data directory.
+
+## Working rules
+
+- `main` is the primary branch; do not introduce branch/PR workflow without agreement.
+- Inspect relevant code and all call sites before modifying behavior.
+- Keep changes focused and avoid unrelated refactors.
+- Preserve existing shortcut behavior unless a change is explicitly requested.
+- Add tests where practical and report exactly which tests were run.
+- Update documentation whenever behavior, architecture, shortcuts, or task status changes.
+- Distinguish implemented, verified, and planned functionality. Never claim a manual test was run if it was not.
