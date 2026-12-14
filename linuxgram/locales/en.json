@@ -570,5 +570,22 @@
   "last seen within a month": "last seen within a month",
   "last seen a long time ago": "last seen a long time ago",
   "Bio: {about}": "Bio: {about}",
-  "{button_name}, button {index} of {total}": "{button_name}, button {index} of {total}"
+  "{button_name}, button {index} of {total}": "{button_name}, button {index} of {total}",
+  "Mon": "Mon",
+  "Tue": "Tue",
+  "Wed": "Wed",
+  "Thu": "Thu",
+  "Fri": "Fri",
+  "Sat": "Sat",
+  "Sun": "Sun",
+  "Monday": "Monday",
+  "Tuesday": "Tuesday",
+  "Wednesday": "Wednesday",
+  "Thursday": "Thursday",
+  "Friday": "Friday",
+  "Saturday": "Saturday",
+  "Sunday": "Sunday",
+  "last seen yesterday at {time}": "last seen yesterday at {time}",
+  "last seen {day_name} at {was_online.strftime('%H:%M')}": "last seen {day_name} at {was_online.strftime('%H:%M')}",
+  "last seen {date}": "last seen {date}"
 }
