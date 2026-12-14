@@ -203,7 +203,7 @@ class ChatRow(Gtk.ListBoxRow):
         elif delta.days == 1:
             return tr("Yesterday")
         elif delta.days < 7:
-            return local_dt.strftime("%a")
+            return tr(local_dt.strftime("%a"))
         else:
             return local_dt.strftime("%d/%m/%y")
 
