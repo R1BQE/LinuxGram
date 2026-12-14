@@ -3874,7 +3874,7 @@ class MainWindow(Gtk.ApplicationWindow):
         title = getattr(folder, "title", "")
         if hasattr(title, "text"):
             title = title.text
-        return str(title or "Folder")
+        return str(title) if title else tr("Folder")
 
     def _build_folder_rows(self) -> None:
         while True:
@@ -3884,13 +3884,13 @@ class MainWindow(Gtk.ApplicationWindow):
             self._folder_listbox.remove(row)
         self._folder_rows.clear()
 
-        folders: list[tuple[int, str, Any]] = [(0, "All chats", None)]
+        folders: list[tuple[int, str, Any]] = [(0, tr("All chats"), None)]
         folders.extend(
             (int(folder.id), self._folder_title(folder), folder)
             for folder in self._folder_filters
             if hasattr(folder, "id")
         )
-        folders.append((1, "Archive", None))
+        folders.append((1, tr("Archive"), None))
 
         for folder_id, title, folder in folders:
             row = Gtk.ListBoxRow()
@@ -4047,14 +4047,14 @@ class MainWindow(Gtk.ApplicationWindow):
 
     def _update_folder_counts(self) -> None:
         for folder_id, row in self._folder_rows.items():
-            title = "All chats" if folder_id == 0 else (
-                "Archive" if folder_id == 1 else self._folder_title(row._linuxgram_folder)
+            title = tr("All chats") if folder_id == 0 else (
+                tr("Archive") if folder_id == 1 else self._folder_title(row._linuxgram_folder)
             )
             dialogs = self._get_dialogs_for_folder(folder_id)
             unread_chats = sum(1 for dialog in dialogs if self._dialog_has_unread_state(dialog))
-            label_text = f"{title}, {unread_chats} unread chats"
+            label_text = tr(f"{title}, {unread_chats} unread chats")
             row._linuxgram_folder_label.set_label(
-                f"{title} ({unread_chats})" if unread_chats else title
+                tr(f"{title} ({unread_chats})") if unread_chats else title
             )
             row.update_property([Gtk.AccessibleProperty.LABEL], [label_text])
 
@@ -4195,8 +4195,8 @@ class MainWindow(Gtk.ApplicationWindow):
         self._folder_listbox.set_visible(True)
         self._chat_listbox.set_visible(True)
         self._chat_filter.set_visible(True)
-        title = "All chats" if folder_id == 0 else (
-            "Archive" if folder_id == 1 else self._folder_title(row._linuxgram_folder)
+        title = tr("All chats") if folder_id == 0 else (
+            tr("Archive") if folder_id == 1 else self._folder_title(row._linuxgram_folder)
         )
         self._announcer.announce(f"{title}, {len(self._dialogs)} chats")
         first_row = self._chat_listbox.get_row_at_index(0)
