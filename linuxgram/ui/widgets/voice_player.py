@@ -14,6 +14,7 @@ gi.require_version("Gtk", "4.0")
 
 from gi.repository import GLib, Gtk
 
+from linuxgram.utils.i18n import tr
 from linuxgram.audio.player import AudioPlayer, PlayerState, get_player
 from linuxgram.core.media import MediaManager
 from linuxgram.utils.async_bridge import create_task_with_callback
@@ -77,7 +78,7 @@ class VoicePlayerWidget(Gtk.Box):
         self._play_button.add_css_class("circular")
         self._play_button.update_property(
             [Gtk.AccessibleProperty.LABEL],
-            [f"Play {self._media_label}"],
+            [tr(f"Play {self._media_label}")],
         )
         self._play_button.connect("clicked", self._on_play_clicked)
         self.append(self._play_button)
@@ -92,7 +93,7 @@ class VoicePlayerWidget(Gtk.Box):
         self._progress.set_hexpand(True)
         self._progress.update_property(
             [Gtk.AccessibleProperty.LABEL],
-            ["Playback progress"],
+            [tr("Playback progress")],
         )
         time_box.append(self._progress)
 
@@ -100,7 +101,7 @@ class VoicePlayerWidget(Gtk.Box):
         time_labels = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL)
         time_labels.set_hexpand(True)
 
-        self._position_label = Gtk.Label(label="0:00")
+        self._position_label = Gtk.Label(label=tr("0:00"))
         self._position_label.add_css_class("caption")
         self._position_label.add_css_class("dim-label")
         self._position_label.set_xalign(0)
@@ -282,7 +283,7 @@ class VoicePlayerWidget(Gtk.Box):
             self._is_current = False
             self._update_button_state(PlayerState.STOPPED)
             self._progress.set_fraction(0)
-            self._position_label.set_label("0:00")
+            self._position_label.set_label(tr("0:00"))
             return False
 
         GLib.idle_add(reset)
@@ -298,13 +299,13 @@ class VoicePlayerWidget(Gtk.Box):
             self._play_button.set_icon_name("media-playback-pause-symbolic")
             self._play_button.update_property(
                 [Gtk.AccessibleProperty.LABEL],
-                [f"Pause {self._media_label}"],
+                [tr(f"Pause {self._media_label}")],
             )
         else:
             self._play_button.set_icon_name("media-playback-start-symbolic")
             self._play_button.update_property(
                 [Gtk.AccessibleProperty.LABEL],
-                [f"Play {self._media_label}"],
+                [tr(f"Play {self._media_label}")],
             )
 
     def _set_loading(self, loading: bool) -> None:
