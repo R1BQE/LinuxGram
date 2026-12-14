@@ -549,5 +549,8 @@
   "moved out of Archive": "moved out of Archive",
   "unknown size": "unknown size",
   "{destination_title}: {len(topic_items)} topics. Press Enter on a topic to forward.": "{destination_title}: {len(topic_items)} topics. Press Enter on a topic to forward.",
-  "Folder": "Folder"
+  "Folder": "Folder",
+  "online": "online",
+  "muted": "muted",
+  "{shortcut_label} shortcut saved.": "{shortcut_label} shortcut saved."
 }
