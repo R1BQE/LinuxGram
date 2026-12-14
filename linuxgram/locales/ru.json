@@ -556,5 +556,17 @@
   "{title}, {unread_chats} unread chats": "{title}, непрочитанных чатов: {unread_chats}",
   "Message received (active chat)": "Сообщение в открытом чате",
   "Message in another chat": "Сообщение в другом чате",
-  "System notification": "Системное уведомление"
+  "System notification": "Системное уведомление",
+  "Profile for {full_name}": "Профиль пользователя: {full_name}",
+  "Bio: no bio": "О себе: описание отсутствует",
+  "last seen just now": "был(а) только что",
+  "last seen {minutes} minute{'s' if minutes != 1 else ''} ago": "был(а) {minutes} мин. назад",
+  "last seen {hours} hour{'s' if hours != 1 else ''} ago": "был(а) {hours} ч. назад",
+  "last seen yesterday at {was_online.strftime('%H:%M')}": "был(а) вчера в {was_online.strftime('%H:%M')}",
+  "last seen {was_online.strftime('%A at %H:%M')}": "был(а) {was_online.strftime('%A at %H:%M')}",
+  "last seen {was_online.strftime('%d/%m/%y')}": "был(а) {was_online.strftime('%d/%m/%y')}",
+  "last seen recently": "был(а) недавно",
+  "last seen within a week": "был(а) в течение недели",
+  "last seen within a month": "был(а) в течение месяца",
+  "last seen a long time ago": "был(а) давно"
 }
