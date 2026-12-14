@@ -4538,6 +4538,7 @@ class MainWindow(Gtk.ApplicationWindow):
 
         dialog = self._current_dialog
         chat_id = dialog.id
+        chat_name = getattr(dialog, "name", None) or "chat"
         chat_entity = dialog.entity
         topic = self._current_topic
         topic_reply_id = int(getattr(topic, "id", 0)) if topic is not None else None
