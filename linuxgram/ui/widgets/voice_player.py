@@ -48,7 +48,7 @@ class VoicePlayerWidget(Gtk.Box):
         self.message = message
         self._media_manager = media_manager
         self._is_voice = is_voice
-        self._media_label = "voice message" if is_voice else "audio file"
+        self._media_label = tr("voice message") if is_voice else tr("audio file")
         self._on_announce = on_announce
         self._player = get_player()
         self._voice_path: Path | None = None
