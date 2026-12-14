@@ -520,9 +520,11 @@ class LinuxGramApplication(Gtk.Application):
         shortcuts_content.set_margin_end(24)
 
         shortcuts_intro = Gtk.Label(
-            label=tr("Choose a shortcut and press Enter or Space to change it. ")
-            "In the recording window, press the desired combination, then Enter to save "
-            "or Escape to cancel."
+            label=tr(
+                "Choose a shortcut and press Enter or Space to change it. "
+                "In the recording window, press the desired combination, then Enter to save "
+                "or Escape to cancel."
+            )
         )
         shortcuts_intro.set_xalign(0)
         shortcuts_intro.set_wrap(True)
@@ -576,8 +578,10 @@ class LinuxGramApplication(Gtk.Application):
             dialog_content.set_margin_end(24)
 
             instruction = Gtk.Label(
-                label=tr("Press the key combination you want to use. ")
-                "Then press Enter to save, or Escape to cancel."
+                label=tr(
+                    "Press the key combination you want to use. "
+                    "Then press Enter to save, or Escape to cancel."
+                )
             )
             instruction.set_xalign(0)
             instruction.set_wrap(True)
@@ -667,8 +671,10 @@ class LinuxGramApplication(Gtk.Application):
                 shortcut_button.update_property(
                     [Gtk.AccessibleProperty.LABEL],
                     [
-                        tr(f"{shortcut_label}. Current shortcut: ")
-                        tr(f"{format_shortcut(pending_accelerator) if pending_accelerator else ')Disabled'}"
+                        tr(
+                            f"{shortcut_label}. Current shortcut: "
+                            f"{format_shortcut(pending_accelerator) if pending_accelerator else 'Disabled'}"
+                        )
                     ],
                 )
                 if self._main_window:
