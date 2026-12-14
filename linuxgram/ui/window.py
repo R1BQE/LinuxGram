@@ -127,7 +127,7 @@ class ChatRow(Gtk.ListBoxRow):
         right_box.append(self._time_label)
 
         # Muted indicator
-        self._muted_label = Gtk.Label(label="(muted)")
+        self._muted_label = Gtk.Label(label=tr("(muted)"))
         self._muted_label.add_css_class("dim-label")
         self._muted_label.add_css_class("caption")
         self._muted_label.set_halign(Gtk.Align.END)
@@ -227,12 +227,12 @@ class ChatRow(Gtk.ListBoxRow):
         is_online = status_info.get("is_online", False)
 
         if is_online:
-            self._status_label.set_label("(online)")
+            self._status_label.set_label(tr("(online)"))
             self._status_label.remove_css_class("dim-label")
             self._status_label.add_css_class("success")
         else:
             # For offline users, just show a dot indicator
-            self._status_label.set_label("")
+            self._status_label.set_label(tr(""))
             self._status_label.remove_css_class("success")
             self._status_label.add_css_class("dim-label")
 
@@ -311,7 +311,7 @@ class ChatRow(Gtk.ListBoxRow):
             self._time_label.set_label(self._format_time(dialog.message.date))
             self._time_label.set_visible(True)
         else:
-            self._time_label.set_label("")
+            self._time_label.set_label(tr(""))
             self._time_label.set_visible(False)
 
         # Update unread badge or Telegram's manual unread marker.
@@ -322,10 +322,10 @@ class ChatRow(Gtk.ListBoxRow):
             self._unread_label.set_label(str(dialog.unread_count))
             self._unread_label.set_visible(True)
         elif unread_mark:
-            self._unread_label.set_label("•")
+            self._unread_label.set_label(tr("•"))
             self._unread_label.set_visible(True)
         else:
-            self._unread_label.set_label("")
+            self._unread_label.set_label(tr(""))
             self._unread_label.set_visible(False)
 
         # Update status display
@@ -848,7 +848,7 @@ class MessageRow(Gtk.ListBoxRow):
 
         if accepted:
             actions_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
-            actions_label = Gtk.Label(label="Действия в сообщении")
+            actions_label = Gtk.Label(label=tr("Действия в сообщении"))
             actions_label.set_xalign(0)
             actions_label.add_css_class("heading")
             actions_box.append(actions_label)
@@ -886,7 +886,7 @@ class MessageRow(Gtk.ListBoxRow):
                     selected_description=description,
                 ):
                     if selected_action == "reveal":
-                        button.set_label(f"Спойлер раскрыт: {selected_text}")
+                        button.set_label(tr(f"Спойлер раскрыт: {selected_text}"))
                         button.set_sensitive(False)
                         self._announce(f"Спойлер раскрыт: {selected_text}")
                         return
@@ -997,12 +997,12 @@ class MessageRow(Gtk.ListBoxRow):
                     if hasattr(attr, "alt"):
                         emoji = attr.alt
                         break
-            label = Gtk.Label(label=f"[Sticker {emoji}]")
+            label = Gtk.Label(label=tr(f"[Sticker {emoji}]"))
             label.set_xalign(0)
             return label
 
         # Fallback
-        label = Gtk.Label(label="[Message]")
+        label = Gtk.Label(label=tr("[Message]"))
         label.set_xalign(0)
         label.add_css_class("dim-label")
         return label
@@ -1258,10 +1258,10 @@ class MessageRow(Gtk.ListBoxRow):
         is_read = getattr(self, "_is_read", False)
 
         if is_read:
-            self._status_label.set_label("✓✓")  # Double checkmark for read
+            self._status_label.set_label(tr("✓✓"))  # Double checkmark for read
             self._status_label.set_tooltip_text("Seen")
         else:
-            self._status_label.set_label("✓")  # Single checkmark for sent
+            self._status_label.set_label(tr("✓"))  # Single checkmark for sent
             self._status_label.set_tooltip_text("Sent")
 
     def mark_as_read(self) -> None:
@@ -1366,7 +1366,7 @@ class MainWindow(Gtk.ApplicationWindow):
         # Set up accessibility
         self.update_property(
             [Gtk.AccessibleProperty.LABEL],
-            [f"LinuxGram main window, logged in as {user_name}"],
+            [tr(f"LinuxGram main window, logged in as {user_name}")],
         )
 
     def _build_ui(self) -> None:
@@ -1496,10 +1496,10 @@ class MainWindow(Gtk.ApplicationWindow):
         self._chat_title.add_css_class("title-2")
         chat_header.append(self._chat_title)
 
-        self._back_to_topics_button = Gtk.Button(label="Back to topics")
+        self._back_to_topics_button = Gtk.Button(label=tr("Back to topics"))
         self._back_to_topics_button.update_property(
             [Gtk.AccessibleProperty.LABEL],
-            ["Back to forum topics"],
+            [tr("Back to forum topics")],
         )
         self._back_to_topics_button.connect("clicked", self._on_back_to_topics)
         self._back_to_topics_button.set_visible(False)
@@ -1507,7 +1507,7 @@ class MainWindow(Gtk.ApplicationWindow):
 
         self._chat_view.append(chat_header)
 
-        self._load_older_button = Gtk.Button(label="Load older messages")
+        self._load_older_button = Gtk.Button(label=tr("Load older messages"))
         self._load_older_button.set_margin_start(12)
         self._load_older_button.set_margin_end(12)
         self._load_older_button.set_margin_top(4)
@@ -1515,7 +1515,7 @@ class MainWindow(Gtk.ApplicationWindow):
         self._load_older_button.set_halign(Gtk.Align.CENTER)
         self._load_older_button.update_property(
             [Gtk.AccessibleProperty.LABEL],
-            ["Load older messages"],
+            [tr("Load older messages")],
         )
         self._load_older_button.connect("clicked", self._on_load_older_messages_clicked)
         self._chat_view.append(self._load_older_button)
@@ -1547,7 +1547,7 @@ class MainWindow(Gtk.ApplicationWindow):
         self._topics_listbox.set_activate_on_single_click(True)
         self._topics_listbox.update_property(
             [Gtk.AccessibleProperty.LABEL],
-            ["Forum topics"],
+            [tr("Forum topics")],
         )
         self._topics_listbox.connect("row-activated", self._on_topic_activated)
         self._setup_list_tab_behavior(
@@ -1569,7 +1569,7 @@ class MainWindow(Gtk.ApplicationWindow):
         reply_info = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
         reply_info.set_hexpand(True)
 
-        self._reply_to_label = Gtk.Label(label="Replying to")
+        self._reply_to_label = Gtk.Label(label=tr("Replying to"))
         self._reply_to_label.set_xalign(0)
         self._reply_to_label.add_css_class("dim-label")
         self._reply_to_label.add_css_class("caption")
@@ -1588,7 +1588,7 @@ class MainWindow(Gtk.ApplicationWindow):
         cancel_reply_button.add_css_class("flat")
         cancel_reply_button.update_property(
             [Gtk.AccessibleProperty.LABEL],
-            ["Cancel reply"],
+            [tr("Cancel reply")],
         )
         cancel_reply_button.connect("clicked", self._on_cancel_reply)
         self._reply_box.append(cancel_reply_button)
@@ -1608,7 +1608,7 @@ class MainWindow(Gtk.ApplicationWindow):
         edit_info = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
         edit_info.set_hexpand(True)
 
-        self._edit_label = Gtk.Label(label="Editing message")
+        self._edit_label = Gtk.Label(label=tr("Editing message"))
         self._edit_label.set_xalign(0)
         self._edit_label.add_css_class("dim-label")
         self._edit_label.add_css_class("caption")
@@ -1627,7 +1627,7 @@ class MainWindow(Gtk.ApplicationWindow):
         cancel_edit_button.add_css_class("flat")
         cancel_edit_button.update_property(
             [Gtk.AccessibleProperty.LABEL],
-            ["Cancel edit"],
+            [tr("Cancel edit")],
         )
         cancel_edit_button.connect("clicked", self._on_cancel_edit)
         self._edit_box.append(cancel_edit_button)
@@ -1649,7 +1649,7 @@ class MainWindow(Gtk.ApplicationWindow):
         attachments_icon = Gtk.Image.new_from_icon_name("mail-attachment-symbolic")
         attachments_header.append(attachments_icon)
 
-        self._attachments_label = Gtk.Label(label="Pending attachments")
+        self._attachments_label = Gtk.Label(label=tr("Pending attachments"))
         self._attachments_label.set_xalign(0)
         self._attachments_label.add_css_class("dim-label")
         self._attachments_label.add_css_class("caption")
@@ -1661,7 +1661,7 @@ class MainWindow(Gtk.ApplicationWindow):
         self._clear_attachments_button.add_css_class("flat")
         self._clear_attachments_button.update_property(
             [Gtk.AccessibleProperty.LABEL],
-            ["Clear pending attachments"],
+            [tr("Clear pending attachments")],
         )
         self._clear_attachments_button.connect("clicked", self._on_clear_attachments_clicked)
         self._add_attachment_navigation_controller(self._clear_attachments_button)
@@ -1696,7 +1696,7 @@ class MainWindow(Gtk.ApplicationWindow):
         )
         self._message_entry.update_property(
             [Gtk.AccessibleProperty.DESCRIPTION],
-            ["Type your message here. Press Enter to send, or Shift+Enter for a new line"],
+            [tr("Type your message here. Press Enter to send, or Shift+Enter for a new line")],
         )
         message_key_controller = Gtk.EventControllerKey()
         message_key_controller.connect("key-pressed", self._on_message_entry_key_pressed)
@@ -2587,7 +2587,7 @@ class MainWindow(Gtk.ApplicationWindow):
         editor.set_application(self)
         editor.update_property(
             [Gtk.AccessibleProperty.LABEL],
-            [f"Edit folder {self._folder_title(folder)}"],
+            [tr(f"Edit folder {self._folder_title(folder)}")],
         )
         content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
         content.set_margin_top(20)
@@ -2595,14 +2595,14 @@ class MainWindow(Gtk.ApplicationWindow):
         content.set_margin_start(20)
         content.set_margin_end(20)
 
-        title_label = Gtk.Label(label="Folder name")
+        title_label = Gtk.Label(label=tr("Folder name"))
         title_label.set_xalign(0)
         content.append(title_label)
         title_entry = Gtk.Entry()
         title_entry.set_text(self._folder_title(folder))
         title_entry.set_activates_default(True)
         title_entry.update_property(
-            [Gtk.AccessibleProperty.LABEL], ["Folder name"]
+            [Gtk.AccessibleProperty.LABEL], [tr("Folder name")]
         )
         content.append(title_entry)
 
@@ -2624,7 +2624,7 @@ class MainWindow(Gtk.ApplicationWindow):
             content.append(check)
 
         help_label = Gtk.Label(
-            label="Chats explicitly added or removed through the chat context menu "
+            label=tr("Chats explicitly added or removed through the chat context menu ")
             "will remain in the folder membership lists."
         )
         help_label.set_xalign(0)
@@ -2637,8 +2637,8 @@ class MainWindow(Gtk.ApplicationWindow):
             spacing=8,
             halign=Gtk.Align.END,
         )
-        cancel = Gtk.Button(label="Cancel")
-        save = Gtk.Button(label="Save")
+        cancel = Gtk.Button(label=tr("Cancel"))
+        save = Gtk.Button(label=tr("Save"))
         save.add_css_class("suggested-action")
         buttons.append(cancel)
         buttons.append(save)
@@ -3226,7 +3226,7 @@ class MainWindow(Gtk.ApplicationWindow):
         )
         dialog.update_property(
             [Gtk.AccessibleProperty.LABEL],
-            ["Message text"],
+            [tr("Message text")],
         )
 
         content = Gtk.Box(
@@ -3247,7 +3247,7 @@ class MainWindow(Gtk.ApplicationWindow):
         text_view.set_monospace(False)
         text_view.update_property(
             [Gtk.AccessibleProperty.LABEL],
-            ["Full text of the focused message"],
+            [tr("Full text of the focused message")],
         )
 
         scrolled = Gtk.ScrolledWindow()
@@ -3256,7 +3256,7 @@ class MainWindow(Gtk.ApplicationWindow):
         scrolled.set_child(text_view)
         content.append(scrolled)
 
-        close_button = Gtk.Button(label="Close")
+        close_button = Gtk.Button(label=tr("Close"))
         close_button.set_halign(Gtk.Align.END)
         close_button.connect("clicked", lambda _button: dialog.close())
         content.append(close_button)
@@ -3756,11 +3756,11 @@ class MainWindow(Gtk.ApplicationWindow):
     def _update_load_older_button_state(self) -> None:
         """Update the load-older button label and sensitivity."""
         if self._loading_older_messages:
-            self._load_older_button.set_label("Loading older messages...")
+            self._load_older_button.set_label(tr("Loading older messages..."))
             self._load_older_button.set_sensitive(False)
             return
 
-        self._load_older_button.set_label("Load older messages")
+        self._load_older_button.set_label(tr("Load older messages"))
         has_chat = self._current_dialog is not None
         can_load_more = has_chat and self._oldest_loaded_message_id is not None and not self._history_exhausted
         self._load_older_button.set_sensitive(bool(can_load_more))
@@ -3797,7 +3797,7 @@ class MainWindow(Gtk.ApplicationWindow):
                     self._track_message_row(result_row, message)
             self._messages_listbox.update_property(
                 [Gtk.AccessibleProperty.LABEL],
-                [f"Результаты поиска по хештегу {hashtag} в {self._current_dialog.name}"],
+                [tr(f"Результаты поиска по хештегу {hashtag} в {self._current_dialog.name}")],
             )
             self._oldest_loaded_message_id = None
             self._history_exhausted = True
@@ -3904,7 +3904,7 @@ class MainWindow(Gtk.ApplicationWindow):
             row.set_child(label)
             row.update_property(
                 [Gtk.AccessibleProperty.LABEL],
-                [f"{title}, 0 unread chats"],
+                [tr(f"{title}, 0 unread chats")],
             )
             self._folder_listbox.append(row)
             self._folder_rows[folder_id] = row
@@ -4371,10 +4371,10 @@ class MainWindow(Gtk.ApplicationWindow):
         if self._current_dialog:
             name = self._current_dialog.name or "Chat"
             kind = ChatRow._get_dialog_kind(self._current_dialog.entity)
-            self._chat_title.set_label(f"{name} — {kind}")
+            self._chat_title.set_label(tr(f"{name} — {kind}"))
             self._messages_listbox.update_property(
                 [Gtk.AccessibleProperty.LABEL],
-                [f"Messages in {name}, {kind}"],
+                [tr(f"Messages in {name}, {kind}")],
             )
 
     def _show_topics_view(self) -> None:
@@ -4397,9 +4397,9 @@ class MainWindow(Gtk.ApplicationWindow):
         name = self._current_dialog.name or "group"
         self._topics_listbox.update_property(
             [Gtk.AccessibleProperty.LABEL],
-            [f"Topics in {name}"],
+            [tr(f"Topics in {name}")],
         )
-        self._chat_title.set_label(f"{name} — Forum topics")
+        self._chat_title.set_label(tr(f"{name} — Forum topics"))
         self._topics_listbox.grab_focus()
 
     async def _load_forum_topics(self) -> None:
@@ -4442,8 +4442,8 @@ class MainWindow(Gtk.ApplicationWindow):
                     row.update_property(
                         [Gtk.AccessibleProperty.LABEL],
                         [
-                            f"{title}, topic"
-                            + (f", {unread_count} unread messages" if unread_count else "")
+                            tr(f"{title}, topic")
+                            + (tr(f", {unread_count} unread messages") if unread_count else tr(""))
                         ],
                     )
                     self._topics_listbox.append(row)
@@ -4495,8 +4495,8 @@ class MainWindow(Gtk.ApplicationWindow):
         self._messages_listbox.update_property(
             [Gtk.AccessibleProperty.LABEL],
             [
-                f"Messages in topic {getattr(topic, 'title', 'Topic')}, "
-                f"group {self._current_dialog.name}"
+                tr(f"Messages in topic {getattr(topic, ')title', tr('Topic'))}, tr("
+                f")group {self._current_dialog.name}"
             ],
         )
         run_async(self._load_messages())
@@ -4536,7 +4536,7 @@ class MainWindow(Gtk.ApplicationWindow):
         self._messages_scrolled.set_visible(False)
         self._compose_box.set_visible(False)
         self._back_to_topics_button.set_visible(False)
-        self._chat_title.set_label(f"{self._current_dialog.name} — Forum topics")
+        self._chat_title.set_label(tr(f"{self._current_dialog.name} — Forum topics"))
         self._topics_listbox.grab_focus()
 
     def _close_current_chat(self) -> None:
@@ -4573,7 +4573,7 @@ class MainWindow(Gtk.ApplicationWindow):
         self._chat_listbox.select_row(None)
         self._placeholder.set_visible(True)
         self._chat_view.set_visible(False)
-        self._chat_title.set_label("")
+        self._chat_title.set_label(tr(""))
         self._topics_scrolled.set_visible(False)
         self._messages_scrolled.set_visible(True)
         self._compose_box.set_visible(True)
@@ -4836,7 +4836,7 @@ class MainWindow(Gtk.ApplicationWindow):
 
         # Update reply indicator
         sender = self._get_message_sender_name(message)
-        self._reply_to_label.set_label(f"Replying to {sender}")
+        self._reply_to_label.set_label(tr(f"Replying to {sender}"))
 
         # Set preview text
         preview = truncate_text(format_message_preview(message), 60)
@@ -4859,8 +4859,8 @@ class MainWindow(Gtk.ApplicationWindow):
         """Clear the reply state."""
         self._reply_to_message = None
         self._reply_box.set_visible(False)
-        self._reply_to_label.set_label("Replying to")
-        self._reply_preview_label.set_label("")
+        self._reply_to_label.set_label(tr("Replying to"))
+        self._reply_preview_label.set_label(tr(""))
 
     def _get_message_sender_name(self, message: Any) -> str:
         """Get the sender name for a message."""
@@ -4920,7 +4920,7 @@ class MainWindow(Gtk.ApplicationWindow):
             return
 
         self._attachments_label.set_label(
-            f"Pending attachment{'s' if count != 1 else ''}: {count}"
+            tr(f"Pending attachment{'s' if count != 1 else ''}: {count}")
         )
 
         for index, file_path in enumerate(self._pending_attachments):
@@ -4948,7 +4948,7 @@ class MainWindow(Gtk.ApplicationWindow):
             remove_button.add_css_class("flat")
             remove_button.update_property(
                 [Gtk.AccessibleProperty.LABEL],
-                [f"Remove attachment {file_path.name}"],
+                [tr(f"Remove attachment {file_path.name}")],
             )
             remove_button.connect(
                 "clicked",
@@ -5961,7 +5961,7 @@ class MainWindow(Gtk.ApplicationWindow):
 
         # Create file dialog
         dialog = Gtk.FileDialog()
-        dialog.set_title("Select file to attach")
+        dialog.set_title(tr("Select file to attach"))
         dialog.set_modal(True)
 
         # Open file chooser
@@ -6785,7 +6785,7 @@ class MainWindow(Gtk.ApplicationWindow):
 
         # Update reply indicator
         sender = self._get_message_sender_name(message)
-        self._reply_to_label.set_label(f"Replying to {sender}")
+        self._reply_to_label.set_label(tr(f"Replying to {sender}"))
 
         # Set preview text
         preview = truncate_text(format_message_preview(message), 60)
@@ -6870,7 +6870,7 @@ class MainWindow(Gtk.ApplicationWindow):
         """Clear the edit state."""
         self._editing_message = None
         self._edit_box.set_visible(False)
-        self._edit_preview_label.set_label("")
+        self._edit_preview_label.set_label(tr(""))
         self._set_message_entry_text("")
 
     # =========================================================================
