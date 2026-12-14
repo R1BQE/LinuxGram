@@ -15,6 +15,7 @@ gi.require_version("Gtk", "4.0")
 
 from gi.repository import GLib, Gtk
 
+from linuxgram.utils.i18n import tr
 from linuxgram.core.media import MediaManager, format_file_size
 from linuxgram.utils.async_bridge import create_task_with_callback
 
@@ -64,17 +65,17 @@ class MediaDownloadWidget(Gtk.Box):
             for attr in self.message.document.attributes:
                 if hasattr(attr, "file_name") and attr.file_name:
                     return attr.file_name
-            return f"Document"
+            return tr("Document")
         elif self.message.photo:
-            return "Photo"
+            return tr("Photo")
         elif self.message.video:
-            return "Video"
+            return tr("Video")
         elif self.message.audio:
             for attr in getattr(self.message.audio, "attributes", []):
                 if hasattr(attr, "file_name") and attr.file_name:
                     return attr.file_name
-            return "Audio"
-        return "File"
+            return tr("Audio")
+        return tr("File")
 
     def _get_file_size(self) -> int:
         """Get the file size in bytes."""
@@ -142,17 +143,21 @@ class MediaDownloadWidget(Gtk.Box):
         self._action_button.set_icon_name("folder-download-symbolic")
         self._action_button.update_property(
             [Gtk.AccessibleProperty.LABEL],
-            [f"Download {self._filename}"],
+            [tr(f"Download {self._filename}")],
         )
         self._action_button.connect("clicked", self._on_action_clicked)
         self.append(self._action_button)
 
         # Update accessibility
+        media_type_label = tr(self._media_type.capitalize())
+        size_label = (
+            format_file_size(self._file_size)
+            if self._file_size
+            else tr("unknown size")
+        )
         self.update_property(
             [Gtk.AccessibleProperty.LABEL],
-            [
-                f"{self._media_type.capitalize()}: {self._filename}, {format_file_size(self._file_size) if self._file_size else 'unknown size'}"
-            ],
+            [f"{media_type_label}: {self._filename}, {size_label}"],
         )
 
     def _announce(self, message: str) -> None:
@@ -252,7 +257,7 @@ class MediaDownloadWidget(Gtk.Box):
             self._action_button.set_icon_name("document-open-symbolic")
             self._action_button.update_property(
                 [Gtk.AccessibleProperty.LABEL],
-                [f"Open {self._filename}"],
+                [tr(f"Open {self._filename}")],
             )
             logger.info("Downloaded to: %s", path)
             if self._auto_open_when_done:

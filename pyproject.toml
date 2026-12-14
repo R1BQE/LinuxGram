@@ -53,6 +53,7 @@ include = ["linuxgram*"]
 
 [tool.setuptools.package-data]
 "linuxgram.audio" = ["sounds/*.m4a", "sounds/*.mp3"]
+"linuxgram" = ["locales/*.json"]
 
 [tool.black]
 line-length = 100

@@ -22,6 +22,7 @@ from linuxgram.ui.login import LoginView
 from linuxgram.ui.window import MainWindow
 from linuxgram.utils.async_bridge import run_async
 from linuxgram.utils.config import DEFAULT_SHORTCUTS, Config
+from linuxgram.utils.i18n import set_language, tr
 
 logger = logging.getLogger(__name__)
 
@@ -70,6 +71,7 @@ class LinuxGramApplication(Gtk.Application):
         )
 
         self._config = Config.load()
+        set_language(self._config.language)
         self._auth_manager: AuthManager | None = None
         self._client: LinuxGramClient | None = None
         self._main_window: MainWindow | None = None
@@ -152,7 +154,7 @@ class LinuxGramApplication(Gtk.Application):
             modal=True,
             program_name="LinuxGram",
             version="0.1.0",
-            comments="An accessible Telegram client for Linux",
+            comments=tr("An accessible Telegram client for Linux"),
             website="https://github.com/R1BQE/LinuxGram",
             license_type=Gtk.License.MIT_X11,
             authors=["LinuxGram Contributors"],
@@ -172,7 +174,7 @@ class LinuxGramApplication(Gtk.Application):
         )
 
         preferences = Gtk.Window(
-            title="LinuxGram - Preferences",
+            title=tr("LinuxGram - Preferences"),
             default_width=640,
             default_height=650,
             transient_for=self._main_window or self._login_window,
@@ -182,7 +184,7 @@ class LinuxGramApplication(Gtk.Application):
 
         preferences.update_property(
             [Gtk.AccessibleProperty.LABEL],
-            ["LinuxGram Preferences"],
+            [tr("LinuxGram Preferences")],
         )
 
         scroll = Gtk.ScrolledWindow(vexpand=True)
@@ -194,14 +196,48 @@ class LinuxGramApplication(Gtk.Application):
         content.set_margin_start(24)
         content.set_margin_end(24)
 
-        title = Gtk.Label(label="Preferences")
+        title = Gtk.Label(label=tr("Preferences"))
         title.add_css_class("title-2")
         title.set_xalign(0)
         content.append(title)
 
+        language_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
+        language_label = Gtk.Label(label=tr("Interface language"))
+        language_label.set_xalign(0)
+        language_label.set_hexpand(True)
+        language_row.append(language_label)
+
+        # Gtk.DropDown exposes its selected item and model strings to AT-SPI.
+        # Gtk.ComboBoxText was announced by some screen readers as anonymous panels.
+        language_model = Gtk.StringList.new(["Русский", "English"])
+        language_selector = Gtk.DropDown.new(language_model, None)
+        language_selector.set_selected(0 if self._config.language == "ru" else 1)
+        language_selector.set_enable_search(False)
+        language_selector.update_property(
+            [Gtk.AccessibleProperty.LABEL, Gtk.AccessibleProperty.HELP_TEXT],
+            [tr("Interface language"), tr("Choose the language used by LinuxGram")],
+        )
+        language_row.append(language_selector)
+        content.append(language_row)
+
+        def on_language_changed(selector: Gtk.DropDown, _property: object) -> None:
+            selected_index = selector.get_selected()
+            selected_language = {0: "ru", 1: "en"}.get(selected_index)
+            if selected_language and selected_language != self._config.language:
+                self._config.language = selected_language
+                self._config.save()
+                set_language(selected_language)
+                language_label.set_text(tr("Interface language"))
+                if self._main_window:
+                    self._main_window._announcer.announce(
+                        tr("Language saved. Restart LinuxGram to apply it everywhere.")
+                    )
+
+        language_selector.connect("notify::selected", on_language_changed)
+
         # -- Sounds section ------------------------------------------------
 
-        sounds_heading = Gtk.Label(label="Sounds")
+        sounds_heading = Gtk.Label(label=tr("Sounds"))
         sounds_heading.add_css_class("heading")
         sounds_heading.set_xalign(0)
         content.append(sounds_heading)
@@ -209,7 +245,7 @@ class LinuxGramApplication(Gtk.Application):
         sounds_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
         sounds_row.set_hexpand(True)
 
-        sounds_label = Gtk.Label(label="Enable sounds")
+        sounds_label = Gtk.Label(label=tr("Enable sounds"))
         sounds_label.set_xalign(0)
         sounds_label.set_hexpand(True)
         sounds_row.append(sounds_label)
@@ -218,7 +254,7 @@ class LinuxGramApplication(Gtk.Application):
         sounds_switch.set_active(self._config.sound_effects_enabled)
         sounds_switch.update_property(
             [Gtk.AccessibleProperty.LABEL, Gtk.AccessibleProperty.HELP_TEXT],
-            ["Enable sounds", "Toggle UI sounds on or off"],
+            [tr("Enable sounds"), tr("Toggle UI sounds on or off")],
         )
         sounds_row.append(sounds_switch)
         content.append(sounds_row)
@@ -226,7 +262,7 @@ class LinuxGramApplication(Gtk.Application):
         voice_shortcut_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
         voice_shortcut_row.set_hexpand(True)
 
-        voice_shortcut_label = Gtk.Label(label="Voice shortcut stops and sends immediately")
+        voice_shortcut_label = Gtk.Label(label=tr("Voice shortcut stops and sends immediately"))
         voice_shortcut_label.set_xalign(0)
         voice_shortcut_label.set_hexpand(True)
         voice_shortcut_row.append(voice_shortcut_label)
@@ -236,8 +272,8 @@ class LinuxGramApplication(Gtk.Application):
         voice_shortcut_switch.update_property(
             [Gtk.AccessibleProperty.LABEL, Gtk.AccessibleProperty.HELP_TEXT],
             [
-                "Voice shortcut stops and sends immediately",
-                "If enabled, pressing Control Shift R to stop a recording sends the voice message immediately. If disabled, stopping enters review mode and focuses the send and cancel controls.",
+                tr("Voice shortcut stops and sends immediately"),
+                tr("If enabled, pressing Control Shift R to stop a recording sends the voice message immediately. If disabled, stopping enters review mode and focuses the send and cancel controls."),
             ],
         )
         voice_shortcut_row.append(voice_shortcut_switch)
@@ -254,13 +290,13 @@ class LinuxGramApplication(Gtk.Application):
         sound_effects = get_sound_effects()
 
         for event in SoundEvent:
-            event_label = SOUND_EVENT_LABELS.get(event, event.name)
+            event_label = tr(SOUND_EVENT_LABELS.get(event, event.name))
             config_attr = _event_config_attrs[event]
             current_path = getattr(self._config, config_attr, "")
 
             event_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
 
-            label_widget = Gtk.Label(label=event_label)
+            label_widget = Gtk.Label(label=tr(event_label))
             label_widget.set_xalign(0)
             label_widget.add_css_class("caption-heading")
             event_box.append(label_widget)
@@ -275,28 +311,28 @@ class LinuxGramApplication(Gtk.Application):
             file_label.set_hexpand(True)
             file_label.update_property(
                 [Gtk.AccessibleProperty.LABEL],
-                [f"Current sound for {event_label}"],
+                [tr(f"Current sound for {event_label}")],
             )
             row.append(file_label)
 
-            choose_btn = Gtk.Button(label="Choose...")
+            choose_btn = Gtk.Button(label=tr("Choose..."))
             choose_btn.update_property(
                 [Gtk.AccessibleProperty.LABEL],
-                [f"Choose sound file for {event_label}"],
+                [tr(f"Choose sound file for {event_label}")],
             )
             row.append(choose_btn)
 
-            preview_btn = Gtk.Button(label="Preview")
+            preview_btn = Gtk.Button(label=tr("Preview"))
             preview_btn.update_property(
                 [Gtk.AccessibleProperty.LABEL],
-                [f"Preview sound for {event_label}"],
+                [tr(f"Preview sound for {event_label}")],
             )
             row.append(preview_btn)
 
-            reset_btn = Gtk.Button(label="Reset")
+            reset_btn = Gtk.Button(label=tr("Reset"))
             reset_btn.update_property(
                 [Gtk.AccessibleProperty.LABEL],
-                [f"Reset {event_label} to bundled Telegram default sound"],
+                [tr(f"Reset {event_label} to bundled Telegram default sound")],
             )
             row.append(reset_btn)
 
@@ -310,10 +346,10 @@ class LinuxGramApplication(Gtk.Application):
             ):  # type: ignore[no-untyped-def]
                 def on_choose(_btn: Gtk.Button) -> None:
                     dialog = Gtk.FileDialog()
-                    dialog.set_title(f"Select sound for {SOUND_EVENT_LABELS.get(ev, '')}")
+                    dialog.set_title(tr(f"Select sound for {SOUND_EVENT_LABELS.get(ev, '')}"))
 
                     audio_filter = Gtk.FileFilter()
-                    audio_filter.set_name("Audio files")
+                    audio_filter.set_name(tr("Audio files"))
                     for pattern in ("*.wav", "*.ogg", "*.opus", "*.mp3", "*.m4a", "*.flac"):
                         audio_filter.add_pattern(pattern)
 
@@ -363,7 +399,7 @@ class LinuxGramApplication(Gtk.Application):
                     setattr(self._config, attr, "")
                     self._config.save()
                     sound_effects.clear_custom_sound(ev)
-                    lbl.set_label("Telegram default")
+                    lbl.set_label(tr("Telegram default"))
 
                 return on_reset
 
@@ -374,7 +410,7 @@ class LinuxGramApplication(Gtk.Application):
         accessibility_separator = Gtk.Separator(orientation=Gtk.Orientation.HORIZONTAL)
         content.append(accessibility_separator)
 
-        accessibility_title = Gtk.Label(label="Accessibility")
+        accessibility_title = Gtk.Label(label=tr("Accessibility"))
         accessibility_title.add_css_class("heading")
         accessibility_title.set_xalign(0)
         content.append(accessibility_title)
@@ -382,7 +418,7 @@ class LinuxGramApplication(Gtk.Application):
         typing_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
         typing_row.set_hexpand(True)
 
-        typing_label = Gtk.Label(label="Announce chat status and activity")
+        typing_label = Gtk.Label(label=tr("Announce chat status and activity"))
         typing_label.set_xalign(0)
         typing_label.set_hexpand(True)
         typing_row.append(typing_label)
@@ -392,8 +428,8 @@ class LinuxGramApplication(Gtk.Application):
         typing_switch.update_property(
             [Gtk.AccessibleProperty.LABEL, Gtk.AccessibleProperty.HELP_TEXT],
             [
-                "Announce chat status and activity",
-                "Toggle screen reader announcements for online status, typing, recording, and uploading in the current chat",
+                tr("Announce chat status and activity"),
+                tr("Toggle screen reader announcements for online status, typing, recording, and uploading in the current chat"),
             ],
         )
         typing_row.append(typing_switch)
@@ -402,7 +438,7 @@ class LinuxGramApplication(Gtk.Application):
         typing_timeout_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
         typing_timeout_box.set_hexpand(True)
 
-        typing_timeout_label = Gtk.Label(label="Typing activity timeout (seconds)")
+        typing_timeout_label = Gtk.Label(label=tr("Typing activity timeout (seconds)"))
         typing_timeout_label.set_xalign(0)
         typing_timeout_label.set_hexpand(True)
         typing_timeout_box.append(typing_timeout_label)
@@ -421,8 +457,8 @@ class LinuxGramApplication(Gtk.Application):
         typing_timeout_spin.update_property(
             [Gtk.AccessibleProperty.LABEL, Gtk.AccessibleProperty.HELP_TEXT],
             [
-                "Typing activity timeout in seconds",
-                "How long someone stays in the typing activity summary before LinuxGram assumes the activity has stopped if no further update arrives",
+                tr("Typing activity timeout in seconds"),
+                tr("How long someone stays in the typing activity summary before LinuxGram assumes the activity has stopped if no further update arrives"),
             ],
         )
         typing_timeout_box.append(typing_timeout_spin)
@@ -483,30 +519,33 @@ class LinuxGramApplication(Gtk.Application):
         shortcuts_content.set_margin_end(24)
 
         shortcuts_intro = Gtk.Label(
-            label="Choose a shortcut and press Enter or Space to change it. "
-            "In the recording window, press the desired combination, then Enter to save "
-            "or Escape to cancel."
+            label=tr(
+                "Choose a shortcut and press Enter or Space to change it. "
+                "In the recording window, press the desired combination, then Enter to save "
+                "or Escape to cancel."
+            )
         )
         shortcuts_intro.set_xalign(0)
         shortcuts_intro.set_wrap(True)
         shortcuts_content.append(shortcuts_intro)
 
         shortcut_labels = {
-            "copy_message_text": "Copy focused message text",
-            "show_message_text": "Open focused message text for reading",
-            "media_play": "Play video or toggle audio playback",
-            "media_toggle": "Play or pause focused audio message",
-            "media_seek_backward": "Seek audio backward by 5 seconds",
-            "media_seek_forward": "Seek audio forward by 5 seconds",
-            "media_speed": "Change audio playback speed",
-            "announce_chat_status": "Announce current chat status",
-            "toggle_chat_status_announcements": "Toggle automatic chat status announcements",
-            "show_forum_topics": "Return to forum topic list",
+            "copy_message_text": tr("Copy focused message text"),
+            "show_message_text": tr("Open focused message text for reading"),
+            "media_play": tr("Play video or toggle audio playback"),
+            "media_toggle": tr("Play or pause focused audio message"),
+            "media_seek_backward": tr("Seek audio backward by 5 seconds"),
+            "media_seek_forward": tr("Seek audio forward by 5 seconds"),
+            "media_speed": tr("Change audio playback speed"),
+            "announce_chat_status": tr("Announce current chat status"),
+            "toggle_chat_status_announcements": tr("Toggle automatic chat status announcements"),
+            "show_forum_topics": tr("Return to forum topic list"),
+            "cancel_voice_recording": tr("Cancel voice recording without sending"),
         }
         shortcut_buttons: dict[str, Gtk.Button] = {}
 
         def announce_shortcut_dialog(dialog: Gtk.Window, message: str) -> None:
-            dialog.announce(message, Gtk.AccessibleAnnouncementPriority.MEDIUM)
+            dialog.announce(tr(message), Gtk.AccessibleAnnouncementPriority.MEDIUM)
 
         def open_shortcut_dialog(
             shortcut_name: str,
@@ -516,7 +555,7 @@ class LinuxGramApplication(Gtk.Application):
             pending_accelerator: str | None = None
 
             dialog = Gtk.Window(
-                title=f"Change shortcut: {shortcut_label}",
+                title=tr(f"Change shortcut: {shortcut_label}"),
                 transient_for=preferences,
                 modal=True,
                 default_width=440,
@@ -525,7 +564,7 @@ class LinuxGramApplication(Gtk.Application):
             dialog.set_application(self)
             dialog.update_property(
                 [Gtk.AccessibleProperty.LABEL],
-                [f"Change shortcut for {shortcut_label}"],
+                [tr(f"Change shortcut for {shortcut_label}")],
             )
 
             dialog_content = Gtk.Box(
@@ -538,19 +577,21 @@ class LinuxGramApplication(Gtk.Application):
             dialog_content.set_margin_end(24)
 
             instruction = Gtk.Label(
-                label="Press the key combination you want to use. "
-                "Then press Enter to save, or Escape to cancel."
+                label=tr(
+                    "Press the key combination you want to use. "
+                    "Then press Enter to save, or Escape to cancel."
+                )
             )
             instruction.set_xalign(0)
             instruction.set_wrap(True)
             dialog_content.append(instruction)
 
-            selected_label = Gtk.Label(label="No combination selected yet.")
+            selected_label = Gtk.Label(label=tr("No combination selected yet."))
             selected_label.set_xalign(0)
             selected_label.set_wrap(True)
             selected_label.update_property(
                 [Gtk.AccessibleProperty.LABEL],
-                ["Selected shortcut"],
+                [tr("Selected shortcut")],
             )
             dialog_content.append(selected_label)
 
@@ -559,15 +600,15 @@ class LinuxGramApplication(Gtk.Application):
                 spacing=8,
                 halign=Gtk.Align.END,
             )
-            save_button = Gtk.Button(label="Save shortcut")
+            save_button = Gtk.Button(label=tr("Save shortcut"))
             save_button.update_property(
                 [Gtk.AccessibleProperty.LABEL],
-                ["Save the selected keyboard shortcut"],
+                [tr("Save the selected keyboard shortcut")],
             )
-            cancel_button = Gtk.Button(label="Cancel")
+            cancel_button = Gtk.Button(label=tr("Cancel"))
             cancel_button.update_property(
                 [Gtk.AccessibleProperty.LABEL],
-                ["Cancel changing the keyboard shortcut"],
+                [tr("Cancel changing the keyboard shortcut")],
             )
             buttons.append(save_button)
             buttons.append(cancel_button)
@@ -624,13 +665,15 @@ class LinuxGramApplication(Gtk.Application):
                 shortcut_button.set_label(
                     f"{shortcut_label} ({format_shortcut(pending_accelerator)})"
                     if pending_accelerator
-                    else f"{shortcut_label} (Disabled)"
+                    else f"{shortcut_label} ({tr('Disabled')})"
                 )
                 shortcut_button.update_property(
                     [Gtk.AccessibleProperty.LABEL],
                     [
-                        f"{shortcut_label}. Current shortcut: "
-                        f"{format_shortcut(pending_accelerator) if pending_accelerator else 'Disabled'}"
+                        tr(
+                            f"{shortcut_label}. Current shortcut: "
+                            f"{format_shortcut(pending_accelerator) if pending_accelerator else 'Disabled'}"
+                        )
                     ],
                 )
                 if self._main_window:
@@ -770,7 +813,7 @@ class LinuxGramApplication(Gtk.Application):
                 label=(
                     f"{shortcut_label} ({format_shortcut(current_accelerator)})"
                     if current_accelerator
-                    else f"{shortcut_label} (Disabled)"
+                    else f"{shortcut_label} ({tr('Disabled')})"
                 )
             )
             shortcut_button.set_halign(Gtk.Align.FILL)
@@ -778,8 +821,8 @@ class LinuxGramApplication(Gtk.Application):
             shortcut_button.update_property(
                 [Gtk.AccessibleProperty.LABEL, Gtk.AccessibleProperty.HELP_TEXT],
                 [
-                    f"{shortcut_label}. Current shortcut: {format_shortcut(current_accelerator)}",
-                    "Press Enter or Space to change this shortcut.",
+                    tr(f"{shortcut_label}. Current shortcut: {format_shortcut(current_accelerator)}"),
+                    tr("Press Enter or Space to change this shortcut."),
                 ],
             )
             shortcut_button.connect(
@@ -790,7 +833,7 @@ class LinuxGramApplication(Gtk.Application):
             shortcuts_content.append(shortcut_button)
             shortcut_buttons[shortcut_name] = shortcut_button
 
-        reset_shortcuts = Gtk.Button(label="Restore default shortcuts")
+        reset_shortcuts = Gtk.Button(label=tr("Restore default shortcuts"))
         reset_shortcuts.set_halign(Gtk.Align.START)
 
         def on_reset_shortcuts(_button: Gtk.Button) -> None:
@@ -799,10 +842,10 @@ class LinuxGramApplication(Gtk.Application):
             for name, button in shortcut_buttons.items():
                 label = shortcut_labels[name]
                 accelerator = DEFAULT_SHORTCUTS[name]
-                button.set_label(f"{label} ({format_shortcut(accelerator)})")
+                button.set_label(tr(f"{label} ({format_shortcut(accelerator)})"))
                 button.update_property(
                     [Gtk.AccessibleProperty.LABEL],
-                    [f"{label}. Current shortcut: {format_shortcut(accelerator)}"],
+                    [tr(f"{label}. Current shortcut: {format_shortcut(accelerator)}")],
                 )
             if self._main_window:
                 self._main_window._setup_custom_shortcuts()
@@ -835,11 +878,11 @@ class LinuxGramApplication(Gtk.Application):
         )
         tab_bar.update_property(
             [Gtk.AccessibleProperty.LABEL],
-            ["Preferences pages"],
+            [tr("Preferences pages")],
         )
 
-        general_tab = _PreferencesTab(label="General settings")
-        shortcuts_tab = _PreferencesTab(label="Keyboard shortcuts")
+        general_tab = _PreferencesTab(label=tr("General settings"))
+        shortcuts_tab = _PreferencesTab(label=tr("Keyboard shortcuts"))
         shortcuts_tab.set_group(general_tab)
 
         for tab, label, page in (
@@ -934,7 +977,7 @@ class LinuxGramApplication(Gtk.Application):
             return
 
         self._login_window = Gtk.Window(
-            title="LinuxGram - Login",
+            title=tr("LinuxGram - Login"),
             default_width=400,
             default_height=350,
         )
@@ -997,8 +1040,8 @@ class LinuxGramApplication(Gtk.Application):
         self._release_hold()
 
         dialog = Gtk.AlertDialog(
-            message=title,
-            detail=message,
+            message=tr(title),
+            detail=tr(message),
         )
         dialog.show(self._main_window or self._login_window)
 

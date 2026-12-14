@@ -14,6 +14,7 @@ gi.require_version("Gtk", "4.0")
 
 from gi.repository import Gtk
 
+from linuxgram.utils.i18n import tr
 from linuxgram.core.client import LinuxGramClient
 from linuxgram.utils.async_bridge import create_task_with_callback
 
@@ -39,7 +40,7 @@ class ProfileDialog(Gtk.Window):
             on_message: Callback when "Message" button is clicked.
         """
         super().__init__(
-            title="Profile",
+            title=tr("Profile"),
             transient_for=parent,
             modal=True,
             default_width=400,
@@ -80,7 +81,7 @@ class ProfileDialog(Gtk.Window):
         self._spinner.set_spinning(True)
         self._content_box.append(self._spinner)
 
-        self._loading_label = Gtk.Label(label="Loading profile...")
+        self._loading_label = Gtk.Label(label=tr("Loading profile..."))
         self._loading_label.add_css_class("dim-label")
         self._content_box.append(self._loading_label)
 
@@ -95,13 +96,13 @@ class ProfileDialog(Gtk.Window):
         button_box.set_margin_bottom(16)
         button_box.set_halign(Gtk.Align.END)
 
-        self._message_button = Gtk.Button(label="Message")
+        self._message_button = Gtk.Button(label=tr("Message"))
         self._message_button.add_css_class("suggested-action")
         self._message_button.connect("clicked", self._on_message_clicked)
         self._message_button.set_sensitive(False)
         button_box.append(self._message_button)
 
-        close_button = Gtk.Button(label="Close")
+        close_button = Gtk.Button(label=tr("Close"))
         close_button.connect("clicked", lambda *args: self.close())
         button_box.append(close_button)
 
@@ -122,7 +123,7 @@ class ProfileDialog(Gtk.Window):
         """Update dialog accessibility."""
         self.update_property(
             [Gtk.AccessibleProperty.LABEL],
-            ["User profile dialog"],
+            [tr("User profile dialog")],
         )
 
     def _load_profile(self) -> None:
@@ -150,7 +151,7 @@ class ProfileDialog(Gtk.Window):
         """Handle profile loading error."""
         self._spinner.set_spinning(False)
         self._spinner.set_visible(False)
-        self._loading_label.set_label(f"Failed to load profile: {error}")
+        self._loading_label.set_label(tr(f"Failed to load profile: {error}"))
         logger.exception("Failed to load profile: %s", error)
 
     def _make_focusable_label(
@@ -176,7 +177,7 @@ class ProfileDialog(Gtk.Window):
         if accessible_label:
             label.update_property(
                 [Gtk.AccessibleProperty.LABEL],
-                [accessible_label],
+                [tr(accessible_label)],
             )
         return label
 
@@ -185,7 +186,7 @@ class ProfileDialog(Gtk.Window):
         # Name
         first_name = info.get("first_name", "")
         last_name = info.get("last_name", "")
-        full_name = f"{first_name} {last_name}".strip() or "Unknown"
+        full_name = f"{first_name} {last_name}".strip() or tr("Unknown")
 
         name_label = self._make_focusable_label(
             full_name,
@@ -207,7 +208,7 @@ class ProfileDialog(Gtk.Window):
             self._content_box.append(username_label)
 
         # Status (online/last seen)
-        status = info.get("status", "")
+        status = tr(info.get("status", ""))
         if status:
             status_css = ["success"] if info.get("is_online") else ["dim-label"]
             self._status_label = self._make_focusable_label(
@@ -221,11 +222,11 @@ class ProfileDialog(Gtk.Window):
         # Badges (verified, premium, bot)
         badges = []
         if info.get("verified"):
-            badges.append("Verified")
+            badges.append(tr("Verified"))
         if info.get("premium"):
-            badges.append("Premium")
+            badges.append(tr("Premium"))
         if info.get("bot"):
-            badges.append("Bot")
+            badges.append(tr("Bot"))
 
         if badges:
             badges_text = " | ".join(badges)
@@ -246,7 +247,7 @@ class ProfileDialog(Gtk.Window):
         # Bio
         about = info.get("about", "")
         if about:
-            bio_header = Gtk.Label(label="Bio")
+            bio_header = Gtk.Label(label=tr("Bio"))
             bio_header.set_xalign(0)
             bio_header.add_css_class("heading")
             self._content_box.append(bio_header)
@@ -260,7 +261,7 @@ class ProfileDialog(Gtk.Window):
             self._content_box.append(bio_label)
         else:
             no_bio_label = self._make_focusable_label(
-                "No bio",
+                tr("No bio"),
                 css_classes=["dim-label"],
                 accessible_label="Bio: no bio",
             )
@@ -274,7 +275,7 @@ class ProfileDialog(Gtk.Window):
             separator2.set_margin_bottom(8)
             self._content_box.append(separator2)
 
-            phone_header = Gtk.Label(label="Phone")
+            phone_header = Gtk.Label(label=tr("Phone"))
             phone_header.set_xalign(0)
             phone_header.add_css_class("heading")
             self._content_box.append(phone_header)
@@ -294,7 +295,7 @@ class ProfileDialog(Gtk.Window):
             separator3.set_margin_bottom(8)
             self._content_box.append(separator3)
 
-            common_text = f"{common_chats} group{'s' if common_chats != 1 else ''} in common"
+            common_text = tr(f"{common_chats} group{'s' if common_chats != 1 else ''} in common")
             common_label = self._make_focusable_label(
                 common_text,
                 selectable=True,
@@ -304,13 +305,13 @@ class ProfileDialog(Gtk.Window):
             self._content_box.append(common_label)
 
         # Update window title
-        self.set_title(f"Profile - {full_name}")
+        self.set_title(tr(f"Profile - {full_name}"))
 
         # Update accessibility
         status = info.get("status", "")
-        accessible_parts = [f"Profile for {full_name}"]
+        accessible_parts = [tr(f"Profile for {full_name}")]
         if status:
-            accessible_parts.append(status)
+            accessible_parts.append(tr(status))
         self.update_property(
             [Gtk.AccessibleProperty.LABEL],
             [", ".join(accessible_parts)],

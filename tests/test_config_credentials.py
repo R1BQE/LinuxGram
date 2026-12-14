@@ -140,3 +140,26 @@ async def test_get_messages_keeps_telethon_fallback_for_cross_peer_replies():
     assert fake_client.reply_batch_ids is None
     assert message.reply_to_msg is reply
     assert message.fallback_calls == 1
+
+
+
+def test_interface_language_is_persisted(monkeypatch, tmp_path):
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
+    config = Config()
+    assert config.language == "ru"
+
+    config.language = "en"
+    config.save()
+
+    loaded = Config.load()
+    assert loaded.language == "en"
+
+
+def test_invalid_saved_language_uses_default(tmp_path):
+    config_path = tmp_path / "config.json"
+    config_path.write_text('{"language": "de"}', encoding="utf-8")
+
+    config = Config(_config_path=config_path)
+    config._load_from_dict(json.loads(config_path.read_text(encoding="utf-8")))
+
+    assert config.language == "ru"

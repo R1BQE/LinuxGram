@@ -26,6 +26,7 @@ from telethon.tl.types import (
 
 from linuxgram.utils.config import Config, get_session_path
 from linuxgram.utils.formatting import to_local_datetime
+from linuxgram.utils.i18n import tr
 
 logger = logging.getLogger(__name__)
 
@@ -314,10 +315,6 @@ class LinuxGramClient:
             reply_id = getattr(reply_to, "reply_to_msg_id", None)
             if not reply_id:
                 continue
-
-            # Telegram can represent cross-peer replies. Keep Telethon's
-            # per-message resolver for those because the target belongs to
-            # another peer and may require a different input entity.
             if getattr(reply_to, "reply_to_peer_id", None) is not None:
                 individual_replies.append(message)
             else:
@@ -358,8 +355,6 @@ class LinuxGramClient:
                 else:
                     individual_replies.append(message)
 
-        # Preserve Telethon's resolver for cross-peer replies and as a
-        # fallback when a batched target is unavailable.
         for message in individual_replies:
             try:
                 reply_msg = await message.get_reply_message()
@@ -845,34 +840,35 @@ class LinuxGramClient:
         status = status_info["status"]
 
         if status == "online":
-            return "online"
+            return tr("online")
         elif status == "offline" and status_info["was_online"]:
             was_online = to_local_datetime(status_info["was_online"])
             now = datetime.now().astimezone() if was_online.tzinfo else datetime.now()
             delta = now - was_online
 
             if delta.total_seconds() < 60:
-                return "last seen just now"
+                return tr("last seen just now")
             elif delta.total_seconds() < 3600:
                 minutes = int(delta.total_seconds() / 60)
-                return f"last seen {minutes} minute{'s' if minutes != 1 else ''} ago"
+                return tr(f"last seen {minutes} minute{'s' if minutes != 1 else ''} ago")
             elif delta.total_seconds() < 86400:
                 hours = int(delta.total_seconds() / 3600)
-                return f"last seen {hours} hour{'s' if hours != 1 else ''} ago"
+                return tr(f"last seen {hours} hour{'s' if hours != 1 else ''} ago")
             elif delta.days == 1:
-                return f"last seen yesterday at {was_online.strftime('%H:%M')}"
+                return tr(f"last seen yesterday at {was_online.strftime('%H:%M')}")
             elif delta.days < 7:
-                return f"last seen {was_online.strftime('%A at %H:%M')}"
+                day_name = tr(was_online.strftime("%A"))
+                return tr(f"last seen {day_name} at {was_online.strftime('%H:%M')}")
             else:
-                return f"last seen {was_online.strftime('%d/%m/%y')}"
+                return tr(f"last seen {was_online.strftime('%d/%m/%y')}")
         elif status == "recently":
-            return "last seen recently"
+            return tr("last seen recently")
         elif status == "last_week":
-            return "last seen within a week"
+            return tr("last seen within a week")
         elif status == "last_month":
-            return "last seen within a month"
+            return tr("last seen within a month")
         else:
-            return "last seen a long time ago"
+            return tr("last seen a long time ago")
 
     # =========================================================================
     # Event Handling

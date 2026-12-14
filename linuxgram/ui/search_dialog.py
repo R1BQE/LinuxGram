@@ -14,6 +14,7 @@ gi.require_version("Gtk", "4.0")
 
 from gi.repository import Gio, GLib, Gtk
 
+from linuxgram.utils.i18n import tr
 from linuxgram.core.client import LinuxGramClient
 from linuxgram.utils.async_bridge import create_task_with_callback
 
@@ -78,22 +79,22 @@ class SearchResultRow(Gtk.ListBoxRow):
             name = self.entity.first_name or ""
             if self.entity.last_name:
                 name += " " + self.entity.last_name
-            return name or "Unknown User"
+            return name or tr("Unknown User")
         elif hasattr(self.entity, "title"):
             # Chat or channel
-            return self.entity.title or "Unknown"
-        return "Unknown"
+            return self.entity.title or tr("Unknown")
+        return tr("Unknown")
 
     def _get_subtitle(self) -> str:
         """Get subtitle (username or type)."""
         if hasattr(self.entity, "username") and self.entity.username:
             return f"@{self.entity.username}"
         if hasattr(self.entity, "broadcast") and self.entity.broadcast:
-            return "Channel"
+            return tr("Channel")
         if hasattr(self.entity, "megagroup") and self.entity.megagroup:
-            return "Group"
+            return tr("Group")
         if hasattr(self.entity, "participants_count"):
-            return f"{self.entity.participants_count} members"
+            return tr(f"{self.entity.participants_count} members")
         return ""
 
     def _get_icon_name(self) -> str:
@@ -140,7 +141,7 @@ class SearchDialog(Gtk.Window):
             on_view_profile: Optional callback when "View profile" is selected.
         """
         super().__init__(
-            title="Search",
+            title=tr("Search"),
             transient_for=parent,
             modal=True,
             default_width=400,
@@ -169,14 +170,14 @@ class SearchDialog(Gtk.Window):
 
         # Search entry
         self._search_entry = Gtk.SearchEntry()
-        self._search_entry.set_placeholder_text("Search users, groups, channels...")
+        self._search_entry.set_placeholder_text(tr("Search users, groups, channels..."))
         self._search_entry.set_margin_start(12)
         self._search_entry.set_margin_end(12)
         self._search_entry.set_margin_top(12)
         self._search_entry.set_margin_bottom(8)
         self._search_entry.update_property(
             [Gtk.AccessibleProperty.LABEL],
-            ["Search for users, groups, and channels"],
+            [tr("Search for users, groups, and channels")],
         )
         self._search_entry.connect("search-changed", self._on_search_changed)
         self._search_entry.connect("activate", self._on_search_activate)
@@ -193,14 +194,14 @@ class SearchDialog(Gtk.Window):
         self._results_listbox.set_activate_on_single_click(True)
         self._results_listbox.update_property(
             [Gtk.AccessibleProperty.LABEL],
-            ["Search results"],
+            [tr("Search results")],
         )
         self._results_listbox.connect("row-activated", self._on_result_activated)
         scrolled.set_child(self._results_listbox)
         box.append(scrolled)
 
         # Status label
-        self._status_label = Gtk.Label(label="Type to search")
+        self._status_label = Gtk.Label(label=tr("Type to search"))
         self._status_label.add_css_class("dim-label")
         self._status_label.set_margin_top(12)
         self._status_label.set_margin_bottom(12)
@@ -231,7 +232,7 @@ class SearchDialog(Gtk.Window):
         """Update dialog accessibility."""
         self.update_property(
             [Gtk.AccessibleProperty.LABEL],
-            ["Search dialog - find users, groups, and channels"],
+            [tr("Search dialog - find users, groups, and channels")],
         )
 
     def _on_search_changed(self, entry: Gtk.SearchEntry) -> None:
@@ -244,7 +245,7 @@ class SearchDialog(Gtk.Window):
         query = entry.get_text().strip()
         if len(query) < 2:
             self._clear_results()
-            self._status_label.set_label("Type at least 2 characters to search")
+            self._status_label.set_label(tr("Type at least 2 characters to search"))
             return
 
         # Debounce: wait 300ms before searching
@@ -259,7 +260,7 @@ class SearchDialog(Gtk.Window):
     def _do_search(self, query: str) -> bool:
         """Perform the search."""
         self._search_timeout = None
-        self._status_label.set_label("Searching...")
+        self._status_label.set_label(tr("Searching..."))
         self._spinner.set_visible(True)
         self._spinner.start()
 
@@ -281,10 +282,10 @@ class SearchDialog(Gtk.Window):
         self._clear_results()
 
         if not results:
-            self._status_label.set_label("No results found")
+            self._status_label.set_label(tr("No results found"))
             return
 
-        self._status_label.set_label(f"Found {len(results)} results")
+        self._status_label.set_label(tr(f"Found {len(results)} results"))
 
         # Add result rows
         for entity in results:
@@ -295,7 +296,7 @@ class SearchDialog(Gtk.Window):
         """Handle search error."""
         self._spinner.stop()
         self._spinner.set_visible(False)
-        self._status_label.set_label(f"Search failed: {error}")
+        self._status_label.set_label(tr(f"Search failed: {error}"))
         logger.exception("Search failed: %s", error)
 
     def _clear_results(self) -> None:
@@ -364,11 +365,11 @@ class SearchDialog(Gtk.Window):
         if self._can_join_entity(entity):
             menu.append(self._get_join_action_label(entity), "search.join-entity")
 
-        menu.append("Message", "search.message-entity")
+        menu.append(tr("Message"), "search.message-entity")
 
         # Only show "View profile" for users (not channels/groups)
         if self._is_user_entity(entity):
-            menu.append("View profile", "search.view-profile")
+            menu.append(tr("View profile"), "search.view-profile")
 
         return menu
 
@@ -453,7 +454,7 @@ class SearchDialog(Gtk.Window):
             return
 
         entity_name = self._get_entity_name(entity)
-        self._status_label.set_label(f"Joining {entity_name}...")
+        self._status_label.set_label(tr(f"Joining {entity_name}..."))
         self._spinner.set_visible(True)
         self._spinner.start()
 
@@ -471,7 +472,7 @@ class SearchDialog(Gtk.Window):
         if hasattr(entity, "left"):
             entity.left = False
 
-        self._status_label.set_label(f"Joined {self._get_entity_name(entity)}")
+        self._status_label.set_label(tr(f"Joined {self._get_entity_name(entity)}"))
         self._on_select(entity)
         self.close()
 
@@ -479,7 +480,7 @@ class SearchDialog(Gtk.Window):
         """Handle join action error."""
         self._spinner.stop()
         self._spinner.set_visible(False)
-        self._status_label.set_label(f"Failed to join: {error}")
+        self._status_label.set_label(tr(f"Failed to join: {error}"))
         logger.exception("Failed to join group/channel: %s", error)
 
     def _on_message_action(self, action: Gio.SimpleAction, param: None) -> None:

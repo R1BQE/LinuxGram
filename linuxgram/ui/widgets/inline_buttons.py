@@ -15,6 +15,7 @@ gi.require_version("Gtk", "4.0")
 
 from gi.repository import Gio, GLib, Gtk
 
+from linuxgram.utils.i18n import tr
 from linuxgram.utils.async_bridge import create_task_with_callback
 
 logger = logging.getLogger(__name__)
@@ -81,9 +82,10 @@ class InlineButtonWidget(Gtk.Box):
                     index += 1
                     button.set_focusable(True)
                     button.set_hexpand(True)
+                    button_name = msg_button.text or tr("Button")
                     button.update_property(
                         [Gtk.AccessibleProperty.LABEL],
-                        [f"{msg_button.text or 'Button'}, button {index} of {total}"],
+                        [tr(f"{button_name}, button {index} of {total}")],
                     )
                     row_box.append(button)
                     self._buttons.append(button)
@@ -100,12 +102,12 @@ class InlineButtonWidget(Gtk.Box):
         """
         button = Gtk.Button()
         button.set_focusable(True)
-        text = msg_button.text or "Button"
+        text = msg_button.text or tr("Button")
         button.set_label(text)
         button.add_css_class("inline-button")
         button.update_property(
             [Gtk.AccessibleProperty.LABEL],
-            [f"{text}, Telegram button"],
+            [tr(f"{text}, Telegram button")],
         )
         button.connect("clicked", self._on_callback_clicked, msg_button, text)
         return button
@@ -294,7 +296,7 @@ class InlineButtonWidget(Gtk.Box):
             "%s",
             prompt,
         )
-        dialog.set_title("Подтверждение действия")
+        dialog.set_title(tr("Подтверждение действия"))
         dialog.set_default_response(Gtk.ResponseType.CANCEL)
 
         def on_response(dlg: Gtk.MessageDialog, response: int) -> None:
@@ -313,7 +315,7 @@ class InlineButtonWidget(Gtk.Box):
         """Resolve the current position through GeoClue and ask before sharing it."""
         root = self.get_root()
         dialog = Gtk.Dialog()
-        dialog.set_title("Передача местоположения")
+        dialog.set_title(tr("Передача местоположения"))
         dialog.set_modal(True)
         if isinstance(root, Gtk.Window):
             dialog.set_transient_for(root)
@@ -339,7 +341,7 @@ class InlineButtonWidget(Gtk.Box):
         description.set_xalign(0)
         content.append(description)
 
-        status = Gtk.Label(label="Определяю местоположение…")
+        status = Gtk.Label(label=tr("Определяю местоположение…"))
         status.set_wrap(True)
         status.set_xalign(0)
         status.set_selectable(True)
@@ -750,6 +752,8 @@ class InlineButtonWidget(Gtk.Box):
         Args:
             message: The message to announce.
         """
+        message = tr(message)
+
         # Find the main window to use its announcer
         widget = self.get_root()
         if widget and hasattr(widget, "announce"):
@@ -764,13 +768,13 @@ class InlineButtonWidget(Gtk.Box):
             return
 
         if button_count == 1:
-            label = "1 action button"
+            label = tr("1 action button")
         else:
-            label = f"{button_count} action buttons"
+            label = tr(f"{button_count} action buttons")
 
         self.update_property(
             [Gtk.AccessibleProperty.LABEL],
-            [label],
+            [tr(label)],
         )
 
     def _focus_button(self, index: int) -> bool:
