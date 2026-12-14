@@ -177,7 +177,7 @@ class ProfileDialog(Gtk.Window):
         if accessible_label:
             label.update_property(
                 [Gtk.AccessibleProperty.LABEL],
-                [accessible_label],
+                [tr(accessible_label)],
             )
         return label
 
