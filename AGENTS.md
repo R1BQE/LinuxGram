@@ -61,6 +61,26 @@ Debian/Ubuntu system dependencies are listed in `packaging/debian/system-depende
 - Update `README.md` when user-visible installation steps or shortcuts change.
 - Update architecture/accessibility documentation when implementation patterns change.
 
+## Mandatory Documentation Workflow
+
+Documentation must be maintained as part of implementation, not postponed. Every code or behavior change must include updates to all affected documentation in the same task and, when practical, the same logical commit.
+
+Before coding:
+- Read the relevant documentation and compare it with the current implementation.
+- Identify which docs will need updates as part of the task plan.
+
+Alongside the code change, update whichever of these are affected:
+- `docs/FEATURES.md`: feature behavior, status, limitations, and verification state.
+- `docs/ROADMAP.md`: completed work, progress, new tasks, and priorities.
+- `docs/ARCHITECTURE.md` and `docs/MODULES.md`: architecture, module responsibilities, data flow, entry points, and new files.
+- `docs/ACCESSIBILITY.md`: keyboard behavior, focus, accessible names/roles, announcements, and AT-SPI.
+- `docs/DEVELOPMENT.md`: dependencies, setup/build/run commands, configuration, and diagnostics.
+- `docs/TESTING.md`: tests, regression scenarios, commands, and actual coverage.
+- `docs/DECISIONS.md`: significant technical decisions and their rationale.
+- `README.md`: user-facing installation, usage, features, and shortcuts.
+
+Before finishing, verify that documentation matches the resulting code. Never describe planned or unverified behavior as implemented or tested. Do not postpone documentation to a follow-up task or leave a TODO for behavior already implemented. If no documentation change is warranted, state the reason in the final task report. Include the documentation updates in the completion checklist and list every document changed.
+
 ## Git Workflow
 
 - `main` is the primary working branch.
