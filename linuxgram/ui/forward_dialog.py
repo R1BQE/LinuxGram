@@ -160,7 +160,7 @@ class ForwardDialog(Gtk.Window):
         query = self._search.get_text().casefold().strip()
         shown = 0
         for dialog in self._current_dialogs:
-            name = str(getattr(dialog, "name", "") or "Unknown chat")
+            name = str(getattr(dialog, "name", "") or tr("Unknown chat"))
             if query and query not in name.casefold():
                 continue
             row = Gtk.ListBoxRow()
