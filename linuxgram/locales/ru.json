@@ -549,5 +549,8 @@
   "moved out of Archive": "извлечён из архива",
   "unknown size": "размер неизвестен",
   "{destination_title}: {len(topic_items)} topics. Press Enter on a topic to forward.": "{destination_title}: тем: {len(topic_items)}. Нажмите Enter на теме, чтобы переслать сообщение.",
-  "Folder": "Папка"
+  "Folder": "Папка",
+  "online": "в сети",
+  "muted": "без звука",
+  "{shortcut_label} shortcut saved.": "Сочетание клавиш для действия «{shortcut_label}» сохранено."
 }
