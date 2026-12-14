@@ -22,6 +22,7 @@ from linuxgram.ui.login import LoginView
 from linuxgram.ui.window import MainWindow
 from linuxgram.utils.async_bridge import run_async
 from linuxgram.utils.config import DEFAULT_SHORTCUTS, Config
+from linuxgram.utils.i18n import set_language, tr
 
 logger = logging.getLogger(__name__)
 
@@ -70,6 +71,7 @@ class LinuxGramApplication(Gtk.Application):
         )
 
         self._config = Config.load()
+        set_language(self._config.language)
         self._auth_manager: AuthManager | None = None
         self._client: LinuxGramClient | None = None
         self._main_window: MainWindow | None = None
@@ -194,10 +196,40 @@ class LinuxGramApplication(Gtk.Application):
         content.set_margin_start(24)
         content.set_margin_end(24)
 
-        title = Gtk.Label(label="Preferences")
+        title = Gtk.Label(label=tr("Preferences"))
         title.add_css_class("title-2")
         title.set_xalign(0)
         content.append(title)
+
+        language_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
+        language_label = Gtk.Label(label=tr("Interface language"))
+        language_label.set_xalign(0)
+        language_label.set_hexpand(True)
+        language_row.append(language_label)
+        language_selector = Gtk.ComboBoxText()
+        language_selector.append("ru", "Русский")
+        language_selector.append("en", "English")
+        language_selector.set_active_id(self._config.language)
+        language_selector.update_property(
+            [Gtk.AccessibleProperty.LABEL, Gtk.AccessibleProperty.HELP_TEXT],
+            [tr("Interface language"), tr("Choose the language used by LinuxGram")],
+        )
+        language_row.append(language_selector)
+        content.append(language_row)
+
+        def on_language_changed(selector: Gtk.ComboBoxText) -> None:
+            selected_language = selector.get_active_id()
+            if selected_language in {"ru", "en"} and selected_language != self._config.language:
+                self._config.language = selected_language
+                self._config.save()
+                set_language(selected_language)
+                language_label.set_text(tr("Interface language"))
+                if self._main_window:
+                    self._main_window._announcer.announce(
+                        tr("Language saved. Restart LinuxGram to apply it everywhere.")
+                    )
+
+        language_selector.connect("changed", on_language_changed)
 
         # -- Sounds section ------------------------------------------------
 
@@ -502,7 +534,7 @@ class LinuxGramApplication(Gtk.Application):
             "announce_chat_status": "Announce current chat status",
             "toggle_chat_status_announcements": "Toggle automatic chat status announcements",
             "show_forum_topics": "Return to forum topic list",
-            "cancel_voice_recording": "Cancel voice recording without sending",
+            "cancel_voice_recording": tr("Cancel voice recording without sending"),
         }
         shortcut_buttons: dict[str, Gtk.Button] = {}
 
