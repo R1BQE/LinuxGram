@@ -591,5 +591,6 @@
   "{self._folder_display_name(folder_id)}, {len(self._dialogs)} chats. ": "{self._folder_display_name(folder_id)}, {len(self._dialogs)} chats. ",
   "{name}: {pin_status}": "{name}: {pin_status}",
   "Chat {membership_status} {folder_title}": "Chat {membership_status} {folder_title}",
-  "{name}: {archive_status}": "{name}: {archive_status}"
+  "{name}: {archive_status}": "{name}: {archive_status}",
+  "Selected for forwarding. ": "Selected for forwarding. "
 }
