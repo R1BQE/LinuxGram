@@ -1,0 +1,19 @@
+{
+  "Preferences": "Настройки",
+  "Interface language": "Язык интерфейса",
+  "Choose the language used by LinuxGram": "Выберите язык интерфейса LinuxGram",
+  "Language saved. Restart LinuxGram to apply it everywhere.": "Язык сохранён. Перезапустите LinuxGram, чтобы применить его во всём приложении.",
+  "About": "О программе",
+  "Quit": "Выход",
+  "Main menu": "Главное меню",
+  "Filter chats...": "Фильтр чатов...",
+  "Filter conversations": "Фильтр чатов",
+  "Chat folders": "Папки чатов",
+  "Conversations list": "Список чатов",
+  "Select a chat to start messaging": "Выберите чат, чтобы начать общение",
+  "Message input": "Поле ввода сообщения",
+  "Attach file": "Прикрепить файл",
+  "Send message": "Отправить сообщение",
+  "Messages - press Enter to reply": "Сообщения. Нажмите Enter, чтобы ответить",
+  "Cancel voice recording without sending": "Отменить запись голосового сообщения без отправки"
+}
