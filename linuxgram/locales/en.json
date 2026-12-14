@@ -534,5 +534,9 @@
   "Delete": "Delete",
   "An accessible Telegram client for Linux": "An accessible Telegram client for Linux",
   "LinuxGram - Preferences": "LinuxGram - Preferences",
-  "LinuxGram - Login": "LinuxGram - Login"
+  "LinuxGram - Login": "LinuxGram - Login",
+  "LinuxGram - {user_name}": "LinuxGram - {user_name}",
+  "Topic {topic.id}": "Topic {topic.id}",
+  "All chats": "All chats",
+  "Search": "Search"
 }
