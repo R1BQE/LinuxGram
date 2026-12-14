@@ -141,7 +141,7 @@ class SearchDialog(Gtk.Window):
             on_view_profile: Optional callback when "View profile" is selected.
         """
         super().__init__(
-            title="Search",
+            title=tr("Search"),
             transient_for=parent,
             modal=True,
             default_width=400,
