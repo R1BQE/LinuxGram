@@ -335,6 +335,10 @@ class ChatRow(Gtk.ListBoxRow):
 class MessageRow(Gtk.ListBoxRow):
     """A row displaying a single message."""
 
+    __gsignals__ = {
+        "hashtag-activated": (GObject.SignalFlags.RUN_LAST, None, (str,)),
+    }
+
     def __init__(
         self,
         message: Any,
@@ -632,7 +636,7 @@ class MessageRow(Gtk.ListBoxRow):
         if action == "url":
             self._confirm_and_open_url(value)
         elif action == "hashtag":
-            self._announce(f"Поиск по хештегу {value} пока требует подключения обработчика поиска.")
+            self.emit("hashtag-activated", value)
         elif action == "command":
             if self._client is None:
                 logger.error("Cannot send message command: Telegram client is missing")
@@ -3649,8 +3653,52 @@ class MainWindow(Gtk.ApplicationWindow):
         can_load_more = has_chat and self._oldest_loaded_message_id is not None and not self._history_exhausted
         self._load_older_button.set_sensitive(bool(can_load_more))
 
+    def _on_message_hashtag_activated(self, row: MessageRow, hashtag: str) -> None:
+        """Search the current conversation for messages containing a hashtag."""
+        if not self._current_dialog:
+            self._announcer.announce("Сначала откройте канал")
+            return
+        chat = self._current_dialog.entity
+        session_token = self._chat_session_token
+        self._announcer.announce(f"Поиск по хештегу {hashtag}")
+
+        def show_results(messages: list[Any]) -> None:
+            if session_token != self._chat_session_token or self._current_dialog is None:
+                return
+            while True:
+                old_row = self._messages_listbox.get_first_child()
+                if old_row is None:
+                    break
+                self._messages_listbox.remove(old_row)
+            self._message_rows.clear()
+            for message in reversed(messages):
+                if message.text or message.media:
+                    result_row = MessageRow(message, self._media_manager, self._client)
+                    self._messages_listbox.append(result_row)
+                    self._track_message_row(result_row, message)
+            self._messages_listbox.update_property(
+                [Gtk.AccessibleProperty.LABEL],
+                [f"Результаты поиска по хештегу {hashtag} в {self._current_dialog.name}"],
+            )
+            self._update_load_older_button_state()
+            first = self._messages_listbox.get_row_at_index(0)
+            if first is not None:
+                self._focus_message_row(first)
+            else:
+                self._messages_listbox.grab_focus()
+                self._announcer.announce(f"По хештегу {hashtag} ничего не найдено")
+            if messages:
+                self._announcer.announce(f"Найдено сообщений: {len(messages)}")
+
+        create_task_with_callback(
+            self._client.search_messages(chat, hashtag, limit=self._config.max_messages_to_load),
+            show_results,
+            lambda error: self._announcer.announce(f"Ошибка поиска хештега: {error}"),
+        )
+
     def _track_message_row(self, row: MessageRow, message: Any) -> None:
         """Track every message row by ID for navigation and later updates."""
+        row.connect("hashtag-activated", self._on_message_hashtag_activated)
         message_id = getattr(message, "id", None)
         if message_id:
             self._message_rows[message_id] = row
@@ -4408,6 +4456,7 @@ class MainWindow(Gtk.ApplicationWindow):
         """Return the earliest loaded incoming message not yet read in this chat/topic."""
         read_max_id = int(
             getattr(topic, "read_inbox_max_id", 0)
+            or self._chat_read_inbox_max_id
             or getattr(getattr(self._current_dialog, "dialog", None), "read_inbox_max_id", 0)
             or 0
         )
