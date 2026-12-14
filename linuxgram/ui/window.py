@@ -1182,57 +1182,57 @@ class MessageRow(Gtk.ListBoxRow):
             if hasattr(self.message, "reply_to_msg") and self.message.reply_to_msg:
                 reply_msg = self.message.reply_to_msg
                 if reply_msg.out:
-                    reply_sender = "yourself"
+                    reply_sender = tr("yourself")
                 elif reply_msg.sender and hasattr(reply_msg.sender, "first_name"):
-                    reply_sender = reply_msg.sender.first_name or "someone"
+                    reply_sender = reply_msg.sender.first_name or tr("someone")
                 else:
-                    reply_sender = "someone"
+                    reply_sender = tr("someone")
                 reply_prefix = tr(f"Replying to {reply_sender}: ")
             else:
-                reply_prefix = "Reply: "
+                reply_prefix = tr("Reply: ")
 
         media_description = None
         if self.message.voice and self._is_real_document_message():
-            media_description = "Voice message"
+            media_description = tr("Voice message")
         elif self._is_real_photo_message():
-            media_description = "Photo"
+            media_description = tr("Photo")
         elif self.message.video and self._is_real_document_message():
-            media_description = "Video"
+            media_description = tr("Video")
         elif self._is_audio_file_message():
-            media_description = "Audio"
+            media_description = tr("Audio")
         elif self.message.document and self._is_real_document_message():
-            media_description = "Document"
+            media_description = tr("Document")
 
         if media_description in ("Voice message", "Audio"):
             duration = get_media_duration(self.message)
             if duration > 0:
-                media_description = f"{media_description}, {duration // 60}:{duration % 60:02d}"
+                media_description = tr(f"{media_description}, {duration // 60}:{duration % 60:02d}")
         elif self.message.sticker:
-            media_description = "Sticker"
+            media_description = tr("Sticker")
 
         if media_description and self.message.text:
-            content = f"{media_description} with caption: {self.message.text}"
+            content = tr(f"{media_description} with caption: {self.message.text}")
         elif self.message.text:
             content = self.message.text
         elif media_description:
             content = media_description
         else:
-            content = "Message"
+            content = tr("Message")
 
         # Add read status for outgoing messages
         status_suffix = ""
         if self.message.out:
             is_read = getattr(self, "_is_read", False)
-            status_suffix = ", seen" if is_read else ", sent"
+            status_suffix = tr(", seen") if is_read else tr(", sent")
 
         # Add inline buttons info
         buttons_suffix = ""
         if hasattr(self.message, "buttons") and self.message.buttons:
             button_count = sum(len(row) for row in self.message.buttons if row)
             if button_count == 1:
-                buttons_suffix = ", has 1 button"
+                buttons_suffix = tr(", has 1 button")
             elif button_count > 1:
-                buttons_suffix = f", has {button_count} buttons"
+                buttons_suffix = tr(f", has {button_count} buttons")
 
         selection_prefix = (
             "Selected for forwarding. "
@@ -3628,7 +3628,7 @@ class MainWindow(Gtk.ApplicationWindow):
                     return
                 self._messages_listbox.grab_focus()
                 return
-            self._announcer.announce("No unread messages in this chat")
+            self._announcer.announce(tr("No unread messages in this chat"))
             return
 
         self._focus_message_row(row)
