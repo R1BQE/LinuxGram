@@ -6494,14 +6494,18 @@ class MainWindow(Gtk.ApplicationWindow):
         if revoke:
             dialog.set_message(tr(f"Delete conversation with {chat_name} for both?"))
             dialog.set_detail(
-                tr("This will delete the chat history for you and the other person. ")
-                tr("This action cannot be undone.")
+                tr(
+                    "This will delete the chat history for you and the other person. "
+                    "This action cannot be undone."
+                )
             )
         else:
             dialog.set_message(tr(f"Delete conversation with {chat_name}?"))
             dialog.set_detail(
-                tr("This will delete the chat history just for you. ")
-                tr("The other person will still have the conversation.")
+                tr(
+                    "This will delete the chat history just for you. "
+                    "The other person will still have the conversation."
+                )
             )
         dialog.set_buttons([tr("Cancel"), tr("Delete")])
         dialog.set_default_button(0)
