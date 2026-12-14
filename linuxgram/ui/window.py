@@ -34,13 +34,13 @@ from linuxgram.ui.widgets.voice_player import VoicePlayerWidget
 from linuxgram.ui.widgets.voice_recorder import VoiceRecorderWidget
 from linuxgram.utils.async_bridge import create_task_with_callback, run_async
 from linuxgram.utils.config import Config, get_cache_dir
-from linuxgram.utils.i18n import tr
 from linuxgram.utils.formatting import (
     format_message_preview,
     get_media_duration,
     to_local_datetime,
     truncate_text,
 )
+from linuxgram.utils.i18n import tr
 
 logger = logging.getLogger(__name__)
 URL_PATTERN = re.compile(r"https?://[^\s<>()]+")
