@@ -297,7 +297,7 @@ class LinuxGramApplication(Gtk.Application):
 
             event_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
 
-            label_widget = Gtk.Label(label=event_label)
+            label_widget = Gtk.Label(label=tr(event_label))
             label_widget.set_xalign(0)
             label_widget.add_css_class("caption-heading")
             event_box.append(label_widget)
