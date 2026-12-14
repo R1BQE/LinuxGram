@@ -206,10 +206,13 @@ class LinuxGramApplication(Gtk.Application):
         language_label.set_xalign(0)
         language_label.set_hexpand(True)
         language_row.append(language_label)
-        language_selector = Gtk.ComboBoxText()
-        language_selector.append("ru", "Русский")
-        language_selector.append("en", "English")
-        language_selector.set_active_id(self._config.language)
+
+        # Gtk.DropDown exposes its selected item and model strings to AT-SPI.
+        # Gtk.ComboBoxText was announced by some screen readers as anonymous panels.
+        language_model = Gtk.StringList.new(["Русский", "English"])
+        language_selector = Gtk.DropDown.new(language_model, None)
+        language_selector.set_selected(0 if self._config.language == "ru" else 1)
+        language_selector.set_enable_search(False)
         language_selector.update_property(
             [Gtk.AccessibleProperty.LABEL, Gtk.AccessibleProperty.HELP_TEXT],
             [tr("Interface language"), tr("Choose the language used by LinuxGram")],
@@ -217,9 +220,10 @@ class LinuxGramApplication(Gtk.Application):
         language_row.append(language_selector)
         content.append(language_row)
 
-        def on_language_changed(selector: Gtk.ComboBoxText) -> None:
-            selected_language = selector.get_active_id()
-            if selected_language in {"ru", "en"} and selected_language != self._config.language:
+        def on_language_changed(selector: Gtk.DropDown, _property: object) -> None:
+            selected_index = selector.get_selected()
+            selected_language = {0: "ru", 1: "en"}.get(selected_index)
+            if selected_language and selected_language != self._config.language:
                 self._config.language = selected_language
                 self._config.save()
                 set_language(selected_language)
@@ -229,7 +233,7 @@ class LinuxGramApplication(Gtk.Application):
                         tr("Language saved. Restart LinuxGram to apply it everywhere.")
                     )
 
-        language_selector.connect("changed", on_language_changed)
+        language_selector.connect("notify::selected", on_language_changed)
 
         # -- Sounds section ------------------------------------------------
 
