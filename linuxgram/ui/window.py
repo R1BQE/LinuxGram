@@ -80,7 +80,7 @@ class ChatRow(Gtk.ListBoxRow):
 
         # Chat name with optional status
         name_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
-        self._name_label = Gtk.Label(label=self.dialog.name or "Unknown")
+        self._name_label = Gtk.Label(label=self.dialog.name or tr("Unknown"))
         self._name_label.set_xalign(0)
         self._name_label.set_hexpand(True)
         self._name_label.set_ellipsize(True)
