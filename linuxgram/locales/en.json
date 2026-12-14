@@ -556,5 +556,17 @@
   "{title}, {unread_chats} unread chats": "{title}, {unread_chats} unread chats",
   "Message received (active chat)": "Message received (active chat)",
   "Message in another chat": "Message in another chat",
-  "System notification": "System notification"
+  "System notification": "System notification",
+  "Profile for {full_name}": "Profile for {full_name}",
+  "Bio: no bio": "Bio: no bio",
+  "last seen just now": "last seen just now",
+  "last seen {minutes} minute{'s' if minutes != 1 else ''} ago": "last seen {minutes} minute{'s' if minutes != 1 else ''} ago",
+  "last seen {hours} hour{'s' if hours != 1 else ''} ago": "last seen {hours} hour{'s' if hours != 1 else ''} ago",
+  "last seen yesterday at {was_online.strftime('%H:%M')}": "last seen yesterday at {was_online.strftime('%H:%M')}",
+  "last seen {was_online.strftime('%A at %H:%M')}": "last seen {was_online.strftime('%A at %H:%M')}",
+  "last seen {was_online.strftime('%d/%m/%y')}": "last seen {was_online.strftime('%d/%m/%y')}",
+  "last seen recently": "last seen recently",
+  "last seen within a week": "last seen within a week",
+  "last seen within a month": "last seen within a month",
+  "last seen a long time ago": "last seen a long time ago"
 }
