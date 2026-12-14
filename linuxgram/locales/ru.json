@@ -334,7 +334,7 @@
   "{self._current_dialog.name} — {getattr(topic, 'title', 'Topic')}": "{self._current_dialog.name} — {getattr(topic, 'title', 'Topic')}",
   "Already in the forum topic list": "Вы уже находитесь в списке тем форума",
   "Opened topic {getattr(topic, 'title', 'Topic')} ": "Открыта тема {getattr(topic, 'title', 'Topic')}",
-  "Opened {kind.lower()} {chat_name}": "Открыт {kind}: {chat_name}",
+  "Opened {kind.lower()} {chat_name}": "Открыт {kind.lower()}: {chat_name}",
   "No older messages available": "Более старых сообщений нет",
   "Loaded {insert_index} older messages": "Загружено старых сообщений: {insert_index}",
   "Failed to load older messages: {e}": "Не удалось загрузить старые сообщения: {e}",
@@ -495,7 +495,7 @@
   "{name}, {len(dialogs)} chats": "{name}, чатов: {len(dialogs)}",
   "{shown} chats. Focus the chat list and press Enter to select a destination.": "{shown} чатов. Перейдите к списку чатов и нажмите Enter, чтобы выбрать получателя.",
   "Search dialog - find users, groups, and channels": "Поиск пользователей, групп и каналов",
-  "{msg_button.text or 'Button'}, button {index} of {total}": "{msg_button.text or 'Кнопка'}, кнопка {index} из {total}",
+  "{msg_button.text or 'Button'}, button {index} of {total}": "{msg_button.text or 'Button'}, кнопка {index} из {total}",
   "{text}, Telegram button": "{text}, кнопка Telegram",
   "Подтверждение действия": "Подтверждение действия",
   "Передача местоположения": "Передача местоположения",
@@ -540,5 +540,14 @@
   "All chats": "Все чаты",
   "Search": "Поиск",
   "1 action button": "Одна кнопка действия",
-  "{button_count} action buttons": "Кнопок действия: {button_count}"
+  "{button_count} action buttons": "Кнопок действия: {button_count}",
+  "pinned to top": "закреплён сверху",
+  "unpinned": "откреплён",
+  "added to": "добавлен в папку",
+  "removed from": "удалён из папки",
+  "archived": "перемещён в архив",
+  "moved out of Archive": "извлечён из архива",
+  "unknown size": "размер неизвестен",
+  "{destination_title}: {len(topic_items)} topics. Press Enter on a topic to forward.": "{destination_title}: тем: {len(topic_items)}. Нажмите Enter на теме, чтобы переслать сообщение.",
+  "Folder": "Папка"
 }
