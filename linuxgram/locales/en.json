@@ -587,5 +587,9 @@
   "Sunday": "Sunday",
   "last seen yesterday at {time}": "last seen yesterday at {time}",
   "last seen {day_name} at {was_online.strftime('%H:%M')}": "last seen {day_name} at {was_online.strftime('%H:%M')}",
-  "last seen {date}": "last seen {date}"
+  "last seen {date}": "last seen {date}",
+  "{self._folder_display_name(folder_id)}, {len(self._dialogs)} chats. ": "{self._folder_display_name(folder_id)}, {len(self._dialogs)} chats. ",
+  "{name}: {pin_status}": "{name}: {pin_status}",
+  "Chat {membership_status} {folder_title}": "Chat {membership_status} {folder_title}",
+  "{name}: {archive_status}": "{name}: {archive_status}"
 }
