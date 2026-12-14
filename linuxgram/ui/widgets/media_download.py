@@ -149,11 +149,15 @@ class MediaDownloadWidget(Gtk.Box):
         self.append(self._action_button)
 
         # Update accessibility
+        media_type_label = tr(self._media_type.capitalize())
+        size_label = (
+            format_file_size(self._file_size)
+            if self._file_size
+            else tr("unknown size")
+        )
         self.update_property(
             [Gtk.AccessibleProperty.LABEL],
-            [
-                tr(f"{self._media_type.capitalize()}: {self._filename}, {format_file_size(self._file_size) if self._file_size else 'unknown size'}")
-            ],
+            [f"{media_type_label}: {self._filename}, {size_label}"],
         )
 
     def _announce(self, message: str) -> None:
