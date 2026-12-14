@@ -502,6 +502,7 @@ class LinuxGramApplication(Gtk.Application):
             "announce_chat_status": "Announce current chat status",
             "toggle_chat_status_announcements": "Toggle automatic chat status announcements",
             "show_forum_topics": "Return to forum topic list",
+            "cancel_voice_recording": "Cancel voice recording without sending",
         }
         shortcut_buttons: dict[str, Gtk.Button] = {}
 
