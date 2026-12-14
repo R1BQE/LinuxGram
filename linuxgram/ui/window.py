@@ -3451,7 +3451,9 @@ class MainWindow(Gtk.ApplicationWindow):
                 return row
         return None
 
-    async def _navigate_to_first_unread_message(self) -> None:
+    async def _navigate_to_first_unread_message(
+        self, *, fallback_to_last: bool = False
+    ) -> None:
         """Load older history as needed and focus the first unread message."""
         dialog = self._current_dialog
         if dialog is None:
@@ -3525,6 +3527,13 @@ class MainWindow(Gtk.ApplicationWindow):
             return
 
         if row is None:
+            if fallback_to_last:
+                last_row = self._messages_listbox.get_last_child()
+                if isinstance(last_row, MessageRow):
+                    self._focus_message_row(last_row)
+                    return
+                self._messages_listbox.grab_focus()
+                return
             self._announcer.announce("No unread messages in this chat")
             return
 
@@ -4610,15 +4619,7 @@ class MainWindow(Gtk.ApplicationWindow):
                     elif pending_navigation:
                         self._navigate_to_message_shortcut(pending_navigation)
                     else:
-                        unread_row = self._find_first_unread_message_row(topic)
-                        if unread_row is not None:
-                            self._focus_message_row(unread_row)
-                        else:
-                            first_row = self._messages_listbox.get_row_at_index(0)
-                            if first_row is not None:
-                                self._focus_message_row(first_row)
-                            else:
-                                self._messages_listbox.grab_focus()
+                        run_async(self._navigate_to_first_unread_message(fallback_to_last=True))
                     return False
 
                 GLib.idle_add(focus_and_announce)
