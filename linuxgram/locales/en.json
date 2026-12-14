@@ -569,5 +569,6 @@
   "last seen within a week": "last seen within a week",
   "last seen within a month": "last seen within a month",
   "last seen a long time ago": "last seen a long time ago",
-  "Bio: {about}": "Bio: {about}"
+  "Bio: {about}": "Bio: {about}",
+  "{button_name}, button {index} of {total}": "{button_name}, button {index} of {total}"
 }
