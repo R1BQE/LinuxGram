@@ -1,0 +1,19 @@
+{
+  "Preferences": "Preferences",
+  "Interface language": "Interface language",
+  "Choose the language used by LinuxGram": "Choose the language used by LinuxGram",
+  "Language saved. Restart LinuxGram to apply it everywhere.": "Language saved. Restart LinuxGram to apply it everywhere.",
+  "About": "About",
+  "Quit": "Quit",
+  "Main menu": "Main menu",
+  "Filter chats...": "Filter chats...",
+  "Filter conversations": "Filter conversations",
+  "Chat folders": "Chat folders",
+  "Conversations list": "Conversations list",
+  "Select a chat to start messaging": "Select a chat to start messaging",
+  "Message input": "Message input",
+  "Attach file": "Attach file",
+  "Send message": "Send message",
+  "Messages - press Enter to reply": "Messages - press Enter to reply",
+  "Cancel voice recording without sending": "Cancel voice recording without sending"
+}
