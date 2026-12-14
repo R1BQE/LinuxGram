@@ -54,3 +54,25 @@ def test_legacy_accessgram_directories_are_migrated(monkeypatch, tmp_path):
     assert (cache_home / "linuxgram" / "cached-file").read_text(encoding="utf-8") == "cache"
     assert (data_home / "linuxgram" / "session.session").exists()
     assert (config_home / "linuxgram" / "config.json").exists()
+
+
+def test_interface_language_is_persisted(monkeypatch, tmp_path):
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
+    config = Config()
+    assert config.language == "ru"
+
+    config.language = "en"
+    config.save()
+
+    loaded = Config.load()
+    assert loaded.language == "en"
+
+
+def test_invalid_saved_language_uses_default(tmp_path):
+    config_path = tmp_path / "config.json"
+    config_path.write_text('{"language": "de"}', encoding="utf-8")
+
+    config = Config(_config_path=config_path)
+    config._load_from_dict(json.loads(config_path.read_text(encoding="utf-8")))
+
+    assert config.language == "ru"
