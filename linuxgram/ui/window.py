@@ -4,6 +4,7 @@ This module contains the main window with the chat list sidebar
 and message view area.
 """
 
+import asyncio
 import logging
 import re
 import time
@@ -4604,6 +4605,72 @@ class MainWindow(Gtk.ApplicationWindow):
             row = row.get_next_sibling()
         return None
 
+    async def _append_message_rows_in_batches(
+        self,
+        messages: list[Any],
+        read_outbox_max_id: int,
+        session_token: int,
+        dialog: Any,
+        topic: Any,
+        batch_size: int = 20,
+    ) -> bool:
+        """Append history rows in small GLib idle batches.
+
+        Yielding to the GLib main loop between batches keeps keyboard input,
+        accessibility events and window updates responsive while a long
+        history is rendered. The session checks prevent stale batches from
+        adding messages after the user switches chats or topics.
+        """
+        visible_messages = [
+            message
+            for message in reversed(messages)
+            if message.text or message.media
+        ]
+        if not visible_messages:
+            return True
+
+        loop = asyncio.get_running_loop()
+        completed: asyncio.Future[bool] = loop.create_future()
+        offset = 0
+
+        def render_batch() -> bool:
+            nonlocal offset
+            if completed.done():
+                return False
+
+            if (
+                self._chat_session_token != session_token
+                or self._current_dialog is not dialog
+                or self._current_topic is not topic
+            ):
+                completed.set_result(False)
+                return False
+
+            try:
+                batch = visible_messages[offset : offset + batch_size]
+                for message in batch:
+                    row = MessageRow(message, self._media_manager, self._client)
+                    self._messages_listbox.append(row)
+                    self._track_message_row(row, message)
+                    if (
+                        message.out
+                        and message.id
+                        and message.id <= read_outbox_max_id
+                    ):
+                        row.mark_as_read()
+
+                offset += len(batch)
+                if offset >= len(visible_messages):
+                    completed.set_result(True)
+                else:
+                    GLib.idle_add(render_batch)
+            except Exception as error:
+                completed.set_exception(error)
+            return False
+
+        GLib.idle_add(render_batch)
+        return await completed
+
     async def _load_messages(self) -> None:
         """Load messages for current chat."""
         if not self._current_dialog:
@@ -4698,14 +4765,17 @@ class MainWindow(Gtk.ApplicationWindow):
                 0,
             )
 
-            # Add in chronological order (oldest first)
-            for message in reversed(messages):
-                if message.text or message.media:
-                    row = MessageRow(message, self._media_manager, self._client)
-                    self._messages_listbox.append(row)
-                    self._track_message_row(row, message)
-                    if message.out and message.id and message.id <= read_outbox_max_id:
-                        row.mark_as_read()
+            # Render oldest-first in small GLib batches so the UI remains
+            # responsive and stale work stops when the chat/topic changes.
+            rendered = await self._append_message_rows_in_batches(
+                messages,
+                int(read_outbox_max_id or 0),
+                session_token,
+                dialog,
+                topic,
+            )
+            if not rendered:
+                return
 
             self._update_load_older_button_state()
 
