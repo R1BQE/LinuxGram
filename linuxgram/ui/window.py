@@ -4736,7 +4736,7 @@ class MainWindow(Gtk.ApplicationWindow):
         session_token: int,
         dialog: Any,
         topic: Any,
-        batch_size: int = 20,
+        batch_size: int = 6,
     ) -> bool:
         """Append history rows in small GLib idle batches.
 
@@ -4782,6 +4782,75 @@ class MainWindow(Gtk.ApplicationWindow):
                     self._track_message_row(row, album_messages[0])
                     if any(item.out and item.id and item.id <= read_outbox_max_id for item in album_messages):
                         row.mark_as_read()
+
+                offset += len(batch)
+                if offset >= len(visible_rows):
+                    completed.set_result(True)
+                else:
+                    GLib.idle_add(render_batch)
+            except Exception as error:
+                completed.set_exception(error)
+            return False
+
+        GLib.idle_add(render_batch)
+        return await completed
+
+    async def _prepend_message_rows_in_batches(
+        self,
+        messages: list[Any],
+        session_token: int,
+        dialog: Any,
+        topic: Any,
+        batch_size: int = 6,
+    ) -> bool:
+        """Prepend older history in small GTK batches without blocking input."""
+        visible_messages = [
+            message
+            for message in reversed(messages)
+            if message.text or message.media
+        ]
+        visible_rows = group_consecutive_album_messages(visible_messages)
+        if not visible_rows:
+            return True
+
+        loop = asyncio.get_running_loop()
+        completed: asyncio.Future[bool] = loop.create_future()
+        offset = 0
+        inserted = 0
+
+        def render_batch() -> bool:
+            nonlocal offset, inserted
+            if completed.done():
+                return False
+
+            if (
+                self._chat_session_token != session_token
+                or self._current_dialog is not dialog
+                or self._current_topic is not topic
+            ):
+                completed.set_result(False)
+                return False
+
+            try:
+                batch = visible_rows[offset : offset + batch_size]
+                for album_messages in batch:
+                    if any(
+                        item.id in self._message_rows
+                        for item in album_messages
+                        if getattr(item, "id", None)
+                    ):
+                        continue
+
+                    row = MessageRow(
+                        album_messages[0],
+                        self._media_manager,
+                        self._client,
+                        grouped_messages=album_messages,
+                        config=self._config,
+                    )
+                    self._messages_listbox.insert(row, inserted)
+                    self._track_message_row(row, album_messages[0])
+                    inserted += 1
 
                 offset += len(batch)
                 if offset >= len(visible_rows):
@@ -4965,7 +5034,7 @@ class MainWindow(Gtk.ApplicationWindow):
                 GLib.idle_add(focus_and_announce)
 
     async def _load_older_messages(self) -> None:
-        """Load an older page of messages for the current chat."""
+        """Load and incrementally prepend an older page of messages."""
         if (
             not self._current_dialog
             or not self._messages_scrolled.get_visible()
@@ -4975,56 +5044,57 @@ class MainWindow(Gtk.ApplicationWindow):
         ):
             return
 
+        dialog = self._current_dialog
+        topic = self._current_topic
+        session_token = self._chat_session_token
         self._loading_older_messages = True
         GLib.idle_add(self._update_load_older_button_state)
 
         try:
             messages = await self._client.get_messages(
-                self._current_dialog.entity,
+                dialog.entity,
                 limit=self._config.max_messages_to_load,
                 offset_id=self._oldest_loaded_message_id,
                 reply_to=(
-                    int(getattr(self._current_topic, "id", 0))
-                    if self._current_topic is not None else None
+                    int(getattr(topic, "id", 0))
+                    if topic is not None else None
                 ),
             )
 
-            if not messages:
-                self._history_exhausted = True
-
-                def announce_no_more() -> bool:
-                    self._update_load_older_button_state()
-                    self._announcer.announce_polite("No older messages available")
-                    return False
-
-                GLib.idle_add(announce_no_more)
+            if (
+                self._chat_session_token != session_token
+                or self._current_dialog is not dialog
+                or self._current_topic is not topic
+            ):
                 return
 
-            message_ids = [message.id for message in messages if getattr(message, "id", None)]
+            if not messages:
+                self._history_exhausted = True
+                self._announcer.announce_polite("No older messages available")
+                return
+
+            message_ids = [
+                message.id for message in messages
+                if getattr(message, "id", None)
+            ]
             if message_ids:
                 self._oldest_loaded_message_id = min(message_ids)
             if len(messages) < self._config.max_messages_to_load:
                 self._history_exhausted = True
 
-            def prepend_messages() -> bool:
-                insert_index = 0
-                older_messages = [message for message in reversed(messages) if message.text or message.media]
-                for album_messages in group_consecutive_album_messages(older_messages):
-                    if any(item.id in self._message_rows for item in album_messages if getattr(item, "id", None)):
-                        continue
-                    row = MessageRow(
-                        album_messages[0], self._media_manager, self._client,
-                        grouped_messages=album_messages, config=self._config,
-                    )
-                    self._messages_listbox.insert(row, insert_index)
-                    self._track_message_row(row, album_messages[0])
-                    insert_index += 1
+            rendered = await self._prepend_message_rows_in_batches(
+                messages,
+                session_token,
+                dialog,
+                topic,
+            )
+            if not rendered:
+                return
 
-                self._update_load_older_button_state()
-                self._announcer.announce_polite(f"Loaded {insert_index} older messages")
-                return False
-
-            GLib.idle_add(prepend_messages)
+            self._update_load_older_button_state()
+            self._announcer.announce_polite(
+                f"Loaded {sum(1 for message in messages if message.text or message.media)} older messages"
+            )
 
         except Exception as e:
             logger.exception("Error loading older messages: %s", e)
