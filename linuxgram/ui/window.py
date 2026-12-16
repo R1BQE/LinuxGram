@@ -1115,6 +1115,9 @@ class MessageRow(Gtk.ListBoxRow):
         focus = root.get_focus() if root else None
         current = next((i for i, button in enumerate(buttons) if self._is_widget_inside(focus, button)), None)
         if current is None:
+            if keyval == Gdk.KEY_Right and focus is self and buttons:
+                buttons[0].grab_focus()
+                return True
             return False
         target = current + (1 if keyval == Gdk.KEY_Right else -1)
         if 0 <= target < len(buttons):
