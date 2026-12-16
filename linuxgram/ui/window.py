@@ -1437,6 +1437,7 @@ class MainWindow(Gtk.ApplicationWindow):
         self._selected_folder_id: int = 0
         self._folder_rows: dict[int, Gtk.ListBoxRow] = {}
         self._dialog_rows: dict[int, ChatRow] = {}
+        self._dialog_render_generation = 0
         self._message_rows: dict[int, MessageRow] = {}  # Track message rows by ID
         self._selected_message_ids: set[int] = set()
         self._muted_chats: set[int] = set()  # Track muted chat IDs locally
@@ -4184,9 +4185,44 @@ class MainWindow(Gtk.ApplicationWindow):
             )
             row.update_property([Gtk.AccessibleProperty.LABEL], [label_text])
 
+    def _ensure_dialog_row(self, dialog: Any) -> ChatRow:
+        """Create a chat row at its current position if it has not been rendered."""
+        dialog_id = int(dialog.id)
+        existing = self._dialog_rows.get(dialog_id)
+        if existing is not None:
+            return existing
+
+        dialog_index = next(
+            (
+                index for index, item in enumerate(self._dialogs)
+                if getattr(item, "id", None) == dialog_id
+            ),
+            len(self._dialogs),
+        )
+        insert_index = sum(
+            1
+            for item in self._dialogs[:dialog_index]
+            if getattr(item, "id", None) in self._dialog_rows
+        )
+
+        row = ChatRow(
+            dialog,
+            muted=dialog_id in self._muted_chats,
+            client=self._client,
+        )
+        filter_text = self._chat_filter.get_text().lower().strip()
+        if filter_text:
+            row.set_visible(filter_text in (dialog.name or "").lower())
+        self._chat_listbox.insert(row, insert_index)
+        self._dialog_rows[dialog_id] = row
+        return row
+
     def _render_dialog_list(self) -> None:
-        """Rebuild the visible chat list for the currently selected folder."""
+        """Rebuild the chat list in small batches to keep GTK responsive."""
+        self._dialog_render_generation += 1
+        generation = self._dialog_render_generation
         self._dialogs = self._get_dialogs_for_folder(self._selected_folder_id)
+
         while True:
             row = self._chat_listbox.get_first_child()
             if row is None:
@@ -4194,19 +4230,28 @@ class MainWindow(Gtk.ApplicationWindow):
             self._chat_listbox.remove(row)
         self._dialog_rows.clear()
 
-        filter_text = self._chat_filter.get_text().lower().strip()
-        for dialog in self._dialogs:
-            row = ChatRow(
-                dialog,
-                muted=dialog.id in self._muted_chats,
-                client=self._client,
-            )
-            if filter_text:
-                row.set_visible(filter_text in (dialog.name or "").lower())
-            self._chat_listbox.append(row)
-            self._dialog_rows[dialog.id] = row
+        offset = 0
+        batch_size = 6
 
-        self._update_folder_counts()
+        def render_batch() -> bool:
+            nonlocal offset
+            if generation != self._dialog_render_generation:
+                return False
+
+            batch = self._dialogs[offset : offset + batch_size]
+            for dialog in batch:
+                self._ensure_dialog_row(dialog)
+
+            offset += len(batch)
+            if offset < len(self._dialogs):
+                GLib.idle_add(render_batch)
+            else:
+                self._update_folder_counts()
+            return False
+
+        # Render the first few rows immediately so callers that focus the
+        # first chat after a folder switch still have a real row to focus.
+        render_batch()
 
     def _on_folder_number_shortcut(self, key: int) -> bool:
         """Switch directly to a folder using Ctrl+number shortcuts."""
@@ -4232,7 +4277,7 @@ class MainWindow(Gtk.ApplicationWindow):
                 # Saved Messages may be hidden by the currently selected folder.
                 self._selected_folder_id = 0
                 self._render_dialog_list()
-                row = self._dialog_rows.get(saved_dialog.id)
+                row = self._ensure_dialog_row(saved_dialog)
             if row is not None:
                 self._folder_listbox.set_visible(True)
                 self._chat_filter.set_visible(True)
