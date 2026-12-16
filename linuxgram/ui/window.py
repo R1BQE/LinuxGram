@@ -3719,13 +3719,16 @@ class MainWindow(Gtk.ApplicationWindow):
                 self._history_exhausted = True
 
             insert_index = 0
-            for message in reversed(messages):
-                message_id = getattr(message, "id", None)
-                if not (message.text or message.media) or message_id in self._message_rows:
+            older_messages = [message for message in reversed(messages) if message.text or message.media]
+            for album_messages in group_consecutive_album_messages(older_messages):
+                if any(item.id in self._message_rows for item in album_messages if getattr(item, "id", None)):
                     continue
-                row_to_add = MessageRow(message, self._media_manager, self._client, config=self._config)
+                row_to_add = MessageRow(
+                    album_messages[0], self._media_manager, self._client,
+                    grouped_messages=album_messages, config=self._config,
+                )
                 self._messages_listbox.insert(row_to_add, insert_index)
-                self._track_message_row(row_to_add, message)
+                self._track_message_row(row_to_add, album_messages[0])
                 insert_index += 1
 
             row = self._find_first_unread_message_row(self._current_topic)
@@ -5000,12 +5003,16 @@ class MainWindow(Gtk.ApplicationWindow):
 
             def prepend_messages() -> bool:
                 insert_index = 0
-                for message in reversed(messages):
-                    if not (message.text or message.media):
+                older_messages = [message for message in reversed(messages) if message.text or message.media]
+                for album_messages in group_consecutive_album_messages(older_messages):
+                    if any(item.id in self._message_rows for item in album_messages if getattr(item, "id", None)):
                         continue
-                    row = MessageRow(message, self._media_manager, self._client, config=self._config)
+                    row = MessageRow(
+                        album_messages[0], self._media_manager, self._client,
+                        grouped_messages=album_messages, config=self._config,
+                    )
                     self._messages_listbox.insert(row, insert_index)
-                    self._track_message_row(row, message)
+                    self._track_message_row(row, album_messages[0])
                     insert_index += 1
 
                 self._update_load_older_button_state()
@@ -5469,16 +5476,15 @@ class MainWindow(Gtk.ApplicationWindow):
         # Update the message row in the UI
         if original_message and original_message.id in self._message_rows:
             old_row = self._message_rows[original_message.id]
-            # Get the index of the old row
-            index = old_row.get_index()
-
-            # Remove old row
-            self._messages_listbox.remove(old_row)
-
-            # Create new row with edited message
-            new_row = MessageRow(edited_message, self._media_manager, self._client, config=self._config)
-            self._messages_listbox.insert(new_row, index)
-            self._message_rows[edited_message.id] = new_row
+            if len(old_row.messages) > 1:
+                old_row.replace_album_message(edited_message)
+                self._track_message_row(old_row, edited_message)
+            else:
+                index = old_row.get_index()
+                self._messages_listbox.remove(old_row)
+                new_row = MessageRow(edited_message, self._media_manager, self._client, config=self._config)
+                self._messages_listbox.insert(new_row, index)
+                self._track_message_row(new_row, edited_message)
 
         self._announcer.announce("Message edited")
 
@@ -5829,11 +5835,17 @@ class MainWindow(Gtk.ApplicationWindow):
             GLib.idle_add(announce)
 
     def _add_message_row(self, message: Any) -> bool:
-        """Add a message row (called from main thread)."""
-        # Skip if this message is already displayed (e.g., outgoing message
-        # added by _on_message_sent before the NewMessage event arrives)
+        """Add a message row, extending an existing Telegram album when applicable."""
         if message.id and message.id in self._message_rows:
             return False
+        grouped_id = getattr(message, "grouped_id", None)
+        if grouped_id is not None:
+            existing_rows = {id(row): row for row in self._message_rows.values()}
+            album_row = next((row for row in existing_rows.values() if getattr(row, "grouped_id", None) == grouped_id), None)
+            if album_row is not None:
+                album_row.add_album_message(message)
+                self._track_message_row(album_row, message)
+                return False
         if message.text or message.media:
             row = MessageRow(message, self._media_manager, self._client, config=self._config)
             self._messages_listbox.append(row)
@@ -5863,16 +5875,15 @@ class MainWindow(Gtk.ApplicationWindow):
             # Check if we have this message row tracked
             if message.id in self._message_rows:
                 old_row = self._message_rows[message.id]
-                index = old_row.get_index()
-
-                # Remove old row
-                self._messages_listbox.remove(old_row)
-
-                # Create new row with updated message
-                new_row = MessageRow(message, self._media_manager, self._client, config=self._config)
-                self._messages_listbox.insert(new_row, index)
-                self._message_rows[message.id] = new_row
-
+                if len(old_row.messages) > 1:
+                    old_row.replace_album_message(message)
+                    self._track_message_row(old_row, message)
+                else:
+                    index = old_row.get_index()
+                    self._messages_listbox.remove(old_row)
+                    new_row = MessageRow(message, self._media_manager, self._client, config=self._config)
+                    self._messages_listbox.insert(new_row, index)
+                    self._track_message_row(new_row, message)
                 logger.debug("Updated message row %d with edited content", message.id)
             return False
 
@@ -6125,11 +6136,14 @@ class MainWindow(Gtk.ApplicationWindow):
 
             GLib.idle_add(add_pseudo_dialog)
 
-        for message in reversed(messages):
-            if message.text or message.media:
-                row = MessageRow(message, self._media_manager, self._client, config=self._config)
-                self._messages_listbox.append(row)
-                self._track_message_row(row, message)
+        visible_messages = [message for message in reversed(messages) if message.text or message.media]
+        for album_messages in group_consecutive_album_messages(visible_messages):
+            row = MessageRow(
+                album_messages[0], self._media_manager, self._client,
+                grouped_messages=album_messages, config=self._config,
+            )
+            self._messages_listbox.append(row)
+            self._track_message_row(row, album_messages[0])
 
         # Focus message entry
         self._message_entry.grab_focus()
@@ -6822,11 +6836,8 @@ class MainWindow(Gtk.ApplicationWindow):
         messages = []
         row = self._messages_listbox.get_first_child()
         while row is not None:
-            if (
-                isinstance(row, MessageRow)
-                and getattr(row.message, "id", None) in self._selected_message_ids
-            ):
-                messages.append(row.message)
+            if isinstance(row, MessageRow) and any(getattr(item, "id", None) in self._selected_message_ids for item in row.messages):
+                messages.extend(row.messages)
             row = row.get_next_sibling()
         return messages
 
@@ -6849,17 +6860,17 @@ class MainWindow(Gtk.ApplicationWindow):
         if not isinstance(row, MessageRow):
             self._announcer.announce("Focus a message to select it")
             return True
-        message_id = getattr(row.message, "id", None)
-        if not message_id:
+        message_ids = {int(item.id) for item in row.messages if getattr(item, "id", None)}
+        if not message_ids:
             return True
-        if message_id in self._selected_message_ids:
-            self._selected_message_ids.remove(message_id)
+        if message_ids.issubset(self._selected_message_ids):
+            self._selected_message_ids.difference_update(message_ids)
             row._selected_for_forwarding = False
             row.remove_css_class("forward-selected")
             row._update_accessibility()
             self._announcer.announce("Message deselected")
         else:
-            self._selected_message_ids.add(message_id)
+            self._selected_message_ids.update(message_ids)
             row._selected_for_forwarding = True
             row.add_css_class("forward-selected")
             row._update_accessibility()
@@ -6890,7 +6901,7 @@ class MainWindow(Gtk.ApplicationWindow):
         if not selected:
             row = self._get_focused_message_row(focus)
             if isinstance(row, MessageRow):
-                selected = [row.message]
+                selected = list(row.messages)
         if not selected or self._current_dialog is None:
             self._announcer.announce("Select one or more messages to forward")
             return True
@@ -7123,14 +7134,20 @@ class MainWindow(Gtk.ApplicationWindow):
         )
 
     def _on_message_deleted(self, message: Any) -> None:
-        """Handle successful message deletion."""
-        # Remove the message row from the UI
-        for row in list(self._message_rows.values()):
-            if hasattr(row, "message") and row.message.id == message.id:
+        """Remove a deleted message while retaining the other items of its album."""
+        message_id = getattr(message, "id", None)
+        self._selected_message_ids.discard(message_id)
+        row = self._message_rows.pop(message_id, None)
+        if row is not None:
+            became_empty = row.remove_album_message(message_id)
+            if became_empty:
                 self._messages_listbox.remove(row)
-                if message.id in self._message_rows:
-                    del self._message_rows[message.id]
-                break
+                for tracked_id, tracked_row in list(self._message_rows.items()):
+                    if tracked_row is row:
+                        del self._message_rows[tracked_id]
+            else:
+                for album_message in row.messages:
+                    self._message_rows[album_message.id] = row
 
         self._announcer.announce("Message deleted")
 
