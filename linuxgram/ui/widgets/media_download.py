@@ -5,6 +5,7 @@ with progress display and file opening.
 """
 
 import logging
+import mimetypes
 import subprocess
 from pathlib import Path
 from typing import Any
@@ -65,16 +66,18 @@ class MediaDownloadWidget(Gtk.Box):
             for attr in self.message.document.attributes:
                 if hasattr(attr, "file_name") and attr.file_name:
                     return attr.file_name
-            return tr("Document")
+            mime_type = getattr(self.message.document, "mime_type", "") or ""
+            extension = mimetypes.guess_extension(mime_type) or ""
+            return f"{self.message.id}{extension}"
         elif self.message.photo:
-            return tr("Photo")
+            return f"{self.message.id}.jpg"
         elif self.message.video:
-            return tr("Video")
+            return f"{self.message.id}.mp4"
         elif self.message.audio:
             for attr in getattr(self.message.audio, "attributes", []):
                 if hasattr(attr, "file_name") and attr.file_name:
                     return attr.file_name
-            return tr("Audio")
+            return f"{self.message.id}.mp3"
         return tr("File")
 
     def _get_file_size(self) -> int:
@@ -143,7 +146,7 @@ class MediaDownloadWidget(Gtk.Box):
         self._action_button.set_icon_name("folder-download-symbolic")
         self._action_button.update_property(
             [Gtk.AccessibleProperty.LABEL],
-            [tr(f"Download {self._filename}")],
+            [f"{tr('Download')} {tr(self._media_type.capitalize())} {self._filename}"],
         )
         self._action_button.connect("clicked", self._on_action_clicked)
         self.append(self._action_button)
