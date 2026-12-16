@@ -415,6 +415,50 @@ class LinuxGramApplication(Gtk.Application):
         accessibility_title.set_xalign(0)
         content.append(accessibility_title)
 
+        sender_announcement_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
+        sender_announcement_row.set_hexpand(True)
+        sender_announcement_label = Gtk.Label(label=tr("Announce sender name"))
+        sender_announcement_label.set_xalign(0)
+        sender_announcement_label.set_hexpand(True)
+        sender_announcement_row.append(sender_announcement_label)
+        sender_announcement_switch = Gtk.Switch()
+        sender_announcement_switch.set_active(self._config.announce_sender_name)
+        sender_announcement_switch.update_property(
+            [Gtk.AccessibleProperty.LABEL, Gtk.AccessibleProperty.HELP_TEXT],
+            [tr("Announce sender name"), tr("Include the sender name in the accessible announcement for each message")],
+        )
+        sender_announcement_row.append(sender_announcement_switch)
+        content.append(sender_announcement_row)
+
+        sender_position_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
+        sender_position_label = Gtk.Label(label=tr("Sender name position"))
+        sender_position_label.set_xalign(0)
+        sender_position_label.set_hexpand(True)
+        sender_position_row.append(sender_position_label)
+        sender_position_model = Gtk.StringList.new([tr("Before message"), tr("After message")])
+        sender_position_selector = Gtk.DropDown.new(sender_position_model, None)
+        sender_position_selector.set_selected(1 if self._config.sender_name_position == "after" else 0)
+        sender_position_selector.set_sensitive(self._config.announce_sender_name)
+        sender_position_selector.update_property(
+            [Gtk.AccessibleProperty.LABEL, Gtk.AccessibleProperty.HELP_TEXT],
+            [tr("Sender name position"), tr("Choose whether the sender name is spoken before or after the message text")],
+        )
+        sender_position_row.append(sender_position_selector)
+        content.append(sender_position_row)
+
+        def on_sender_announcement_toggled(switch: Gtk.Switch, _param: object) -> None:
+            enabled = bool(switch.get_active())
+            self._config.announce_sender_name = enabled
+            sender_position_selector.set_sensitive(enabled)
+            self._config.save()
+
+        def on_sender_position_changed(selector: Gtk.DropDown, _param: object) -> None:
+            self._config.sender_name_position = "after" if selector.get_selected() == 1 else "before"
+            self._config.save()
+
+        sender_announcement_switch.connect("notify::active", on_sender_announcement_toggled)
+        sender_position_selector.connect("notify::selected", on_sender_position_changed)
+
         typing_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
         typing_row.set_hexpand(True)
 
