@@ -42,6 +42,7 @@ from linuxgram.utils.formatting import (
     truncate_text,
 )
 from linuxgram.utils.i18n import tr
+from linuxgram.utils.messages import group_consecutive_album_messages
 
 logger = logging.getLogger(__name__)
 URL_PATTERN = re.compile(r"https?://[^\s<>()]+")
@@ -346,6 +347,9 @@ class MessageRow(Gtk.ListBoxRow):
         message: Any,
         media_manager: Any = None,
         client: Any = None,
+        *,
+        grouped_messages: list[Any] | None = None,
+        config: Config | None = None,
     ) -> None:
         """Initialize a message row.
 
@@ -356,12 +360,20 @@ class MessageRow(Gtk.ListBoxRow):
         """
         super().__init__()
         self.set_focusable(True)
-        self.message = message
+        self.messages = sorted(
+            list(grouped_messages or [message]),
+            key=lambda item: int(getattr(item, "id", 0) or 0),
+        )
+        self.message = next((item for item in self.messages if getattr(item, "text", None)), self.messages[0])
+        self.grouped_id = getattr(self.message, "grouped_id", None)
         self._media_manager = media_manager
         self._client = client
+        self._config = config
         self._inline_buttons_widget: InlineButtonWidget | None = None
         self._entity_action_buttons: list[Gtk.Widget] = []
         self._media_widget: Gtk.Widget | None = None
+        self._media_widgets: list[Gtk.Widget] = []
+        self._media_navigation_controller: Gtk.EventControllerKey | None = None
         self._reply_to_msg_id = getattr(
             getattr(self.message, "reply_to", None), "reply_to_msg_id", None
         )
@@ -434,6 +446,38 @@ class MessageRow(Gtk.ListBoxRow):
             self._setup_button_navigation()
 
         self.set_child(box)
+        self._setup_media_navigation()
+
+    def add_album_message(self, message: Any) -> None:
+        """Append a live Telegram album item and rebuild its single accessible row."""
+        if any(getattr(item, "id", None) == getattr(message, "id", None) for item in self.messages):
+            return
+        self.messages.append(message)
+        self.messages.sort(key=lambda item: int(getattr(item, "id", 0) or 0))
+        self.message = next((item for item in self.messages if getattr(item, "text", None)), self.messages[0])
+        self.grouped_id = getattr(self.message, "grouped_id", None)
+        self._reply_to_msg_id = getattr(getattr(self.message, "reply_to", None), "reply_to_msg_id", None)
+        self._build_ui()
+        self._update_accessibility()
+
+    def replace_album_message(self, message: Any) -> None:
+        """Replace an edited member of this album and refresh the row."""
+        self.messages = [message if item.id == message.id else item for item in self.messages]
+        self.messages.sort(key=lambda item: int(getattr(item, "id", 0) or 0))
+        self.message = next((item for item in self.messages if getattr(item, "text", None)), self.messages[0])
+        self._build_ui()
+        self._update_accessibility()
+
+    def remove_album_message(self, message_id: int) -> bool:
+        """Remove one deleted album item; return whether the row became empty."""
+        self.messages = [item for item in self.messages if getattr(item, "id", None) != message_id]
+        if not self.messages:
+            return True
+        self.message = next((item for item in self.messages if getattr(item, "text", None)), self.messages[0])
+        self.grouped_id = getattr(self.message, "grouped_id", None)
+        self._build_ui()
+        self._update_accessibility()
+        return False
 
     def _build_reply_context(self) -> Gtk.Widget | None:
         """Build the reply context widget if this message is a reply."""
@@ -948,6 +992,19 @@ class MessageRow(Gtk.ListBoxRow):
                 return True
         return False
 
+    def _build_media_content_for_message(self, message: Any) -> Gtk.Widget | None:
+        """Build one downloadable album item, retaining its own Telegram message."""
+        media = getattr(message, "media", None)
+        if isinstance(media, tl_types.MessageMediaPhoto):
+            return MediaDownloadWidget(message, self._media_manager, "photo")
+        if isinstance(media, tl_types.MessageMediaDocument):
+            if getattr(message, "video", None):
+                return MediaDownloadWidget(message, self._media_manager, "video", on_announce=self._announce)
+            if getattr(message, "audio", None) or getattr(message, "voice", None):
+                return MediaDownloadWidget(message, self._media_manager, "audio")
+            return MediaDownloadWidget(message, self._media_manager, "document")
+        return None
+
     def _build_media_content(self) -> Gtk.Widget | None:
         """Build the media portion of a message, if any."""
         if self.message.voice and self._is_real_document_message():
@@ -973,11 +1030,26 @@ class MessageRow(Gtk.ListBoxRow):
         return None
 
     def _build_content(self) -> Gtk.Widget:
-        """Build the message content widget."""
+        """Build message content, keeping a Telegram album in one history row."""
+        self._media_widgets = []
+        message_text = self._get_raw_message_text()
+
+        if len(self.messages) > 1:
+            album_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+            for album_message in self.messages:
+                media_widget = self._build_media_content_for_message(album_message)
+                if media_widget is not None:
+                    self._media_widgets.append(media_widget)
+                    album_box.append(media_widget)
+            self._media_widget = self._media_widgets[0] if self._media_widgets else None
+            if message_text:
+                album_box.append(self._build_text_label(message_text))
+            return album_box
+
         media_widget = self._build_media_content()
         self._media_widget = media_widget
-
-        message_text = self._get_raw_message_text()
+        if media_widget:
+            self._media_widgets = [media_widget]
 
         if media_widget:
             if message_text:
@@ -1009,30 +1081,60 @@ class MessageRow(Gtk.ListBoxRow):
         label.add_css_class("dim-label")
         return label
 
-    def focus_first_media_action(self) -> bool:
-        """Focus the first actionable control belonging to this message's media."""
-        if self._media_widget is None:
-            return False
-
-        def find_button(widget: Gtk.Widget) -> Gtk.Button | None:
+    def _get_media_action_buttons(self) -> list[Gtk.Button]:
+        """Return enabled download buttons in visual album order."""
+        buttons: list[Gtk.Button] = []
+        def collect(widget: Gtk.Widget) -> None:
             child = widget.get_first_child()
             while child is not None:
-                if (
-                    isinstance(child, Gtk.Button)
-                    and child.get_focusable()
-                    and child.get_visible()
-                    and child.get_sensitive()
-                ):
-                    return child
-                nested = find_button(child)
-                if nested is not None:
-                    return nested
+                if isinstance(child, Gtk.Button) and child.get_focusable() and child.get_visible() and child.get_sensitive():
+                    buttons.append(child)
+                collect(child)
                 child = child.get_next_sibling()
-            return None
+        for media_widget in self._media_widgets:
+            collect(media_widget)
+        return buttons
 
-        button = find_button(self._media_widget)
-        if button is None:
+    def _setup_media_navigation(self) -> None:
+        if len(self._media_widgets) < 2 or self._media_navigation_controller is not None:
+            return
+        controller = Gtk.EventControllerKey()
+        controller.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
+        controller.connect("key-pressed", self._on_media_key_pressed)
+        self.add_controller(controller)
+        self._media_navigation_controller = controller
+
+    def _on_media_key_pressed(self, controller: Gtk.EventControllerKey, keyval: int, keycode: int, state: int) -> bool:
+        from gi.repository import Gdk
+        if keyval not in (Gdk.KEY_Right, Gdk.KEY_Left):
             return False
+        buttons = self._get_media_action_buttons()
+        root = self.get_root()
+        focus = root.get_focus() if root else None
+        current = next((i for i, button in enumerate(buttons) if self._is_widget_inside(focus, button)), None)
+        if current is None:
+            return False
+        target = current + (1 if keyval == Gdk.KEY_Right else -1)
+        if 0 <= target < len(buttons):
+            buttons[target].grab_focus()
+            return True
+        return False
+
+    @staticmethod
+    def _is_widget_inside(widget: Gtk.Widget | None, ancestor: Gtk.Widget) -> bool:
+        current = widget
+        while current is not None:
+            if current is ancestor:
+                return True
+            current = current.get_parent()
+        return False
+
+    def focus_first_media_action(self) -> bool:
+        """Focus the first actionable control belonging to this message's media."""
+        buttons = self._get_media_action_buttons()
+        if not buttons:
+            return False
+        button = buttons[0]
 
         focused = button.grab_focus()
         root = self.get_root()
@@ -1241,10 +1343,21 @@ class MessageRow(Gtk.ListBoxRow):
             if getattr(self, "_selected_for_forwarding", False)
             else ""
         )
-        accessible_label = (
-            f"{selection_prefix}{sender}, {time_str}: {reply_prefix}{content}"
-            f"{status_suffix}{buttons_suffix}"
-        )
+        if len(self.messages) > 1:
+            caption = self._get_raw_message_text()
+            content = tr(f"{len(self.messages)} attachments")
+            if caption:
+                content = f"{content}. {caption}"
+
+        include_sender = getattr(self._config, "announce_sender_name", True)
+        sender_after = getattr(self._config, "sender_name_position", "before") == "after"
+        message_part = f"{time_str}: {reply_prefix}{content}{status_suffix}{buttons_suffix}"
+        if include_sender and sender_after:
+            accessible_label = f"{selection_prefix}{message_part}, {sender}"
+        elif include_sender:
+            accessible_label = f"{selection_prefix}{sender}, {message_part}"
+        else:
+            accessible_label = f"{selection_prefix}{message_part}"
         self.update_property(
             [Gtk.AccessibleProperty.LABEL],
             [accessible_label],
@@ -2364,7 +2477,7 @@ class MainWindow(Gtk.ApplicationWindow):
 
         row = self._message_rows.get(message_id)
         if row is None or row.get_parent() is not self._messages_listbox:
-            row = MessageRow(message, self._media_manager, self._client)
+            row = MessageRow(message, self._media_manager, self._client, config=self._config)
             insert_index = 0
             sibling = self._messages_listbox.get_first_child()
             while sibling is not None:
@@ -3610,7 +3723,7 @@ class MainWindow(Gtk.ApplicationWindow):
                 message_id = getattr(message, "id", None)
                 if not (message.text or message.media) or message_id in self._message_rows:
                     continue
-                row_to_add = MessageRow(message, self._media_manager, self._client)
+                row_to_add = MessageRow(message, self._media_manager, self._client, config=self._config)
                 self._messages_listbox.insert(row_to_add, insert_index)
                 self._track_message_row(row_to_add, message)
                 insert_index += 1
@@ -3796,7 +3909,7 @@ class MainWindow(Gtk.ApplicationWindow):
             self._message_rows.clear()
             for message in reversed(messages):
                 if message.text or message.media:
-                    result_row = MessageRow(message, self._media_manager, self._client)
+                    result_row = MessageRow(message, self._media_manager, self._client, config=self._config)
                     self._messages_listbox.append(result_row)
                     self._track_message_row(result_row, message)
             self._messages_listbox.update_property(
@@ -3822,11 +3935,14 @@ class MainWindow(Gtk.ApplicationWindow):
         )
 
     def _track_message_row(self, row: MessageRow, message: Any) -> None:
-        """Track every message row by ID for navigation and later updates."""
-        row.connect("hashtag-activated", self._on_message_hashtag_activated)
-        message_id = getattr(message, "id", None)
-        if message_id:
-            self._message_rows[message_id] = row
+        """Track every Telegram message represented by a visible history row."""
+        if not getattr(row, "_linuxgram_tracked", False):
+            row.connect("hashtag-activated", self._on_message_hashtag_activated)
+            row._linuxgram_tracked = True
+        for album_message in getattr(row, "messages", [message]):
+            message_id = getattr(album_message, "id", None)
+            if message_id:
+                self._message_rows[message_id] = row
 
     # =========================================================================
     # Dialog Loading
@@ -4626,7 +4742,8 @@ class MainWindow(Gtk.ApplicationWindow):
             for message in reversed(messages)
             if message.text or message.media
         ]
-        if not visible_messages:
+        visible_rows = group_consecutive_album_messages(visible_messages)
+        if not visible_rows:
             return True
 
         loop = asyncio.get_running_loop()
@@ -4647,20 +4764,19 @@ class MainWindow(Gtk.ApplicationWindow):
                 return False
 
             try:
-                batch = visible_messages[offset : offset + batch_size]
-                for message in batch:
-                    row = MessageRow(message, self._media_manager, self._client)
+                batch = visible_rows[offset : offset + batch_size]
+                for album_messages in batch:
+                    row = MessageRow(
+                        album_messages[0], self._media_manager, self._client,
+                        grouped_messages=album_messages, config=self._config,
+                    )
                     self._messages_listbox.append(row)
-                    self._track_message_row(row, message)
-                    if (
-                        message.out
-                        and message.id
-                        and message.id <= read_outbox_max_id
-                    ):
+                    self._track_message_row(row, album_messages[0])
+                    if any(item.out and item.id and item.id <= read_outbox_max_id for item in album_messages):
                         row.mark_as_read()
 
                 offset += len(batch)
-                if offset >= len(visible_messages):
+                if offset >= len(visible_rows):
                     completed.set_result(True)
                 else:
                     GLib.idle_add(render_batch)
@@ -4887,7 +5003,7 @@ class MainWindow(Gtk.ApplicationWindow):
                 for message in reversed(messages):
                     if not (message.text or message.media):
                         continue
-                    row = MessageRow(message, self._media_manager, self._client)
+                    row = MessageRow(message, self._media_manager, self._client, config=self._config)
                     self._messages_listbox.insert(row, insert_index)
                     self._track_message_row(row, message)
                     insert_index += 1
@@ -5360,7 +5476,7 @@ class MainWindow(Gtk.ApplicationWindow):
             self._messages_listbox.remove(old_row)
 
             # Create new row with edited message
-            new_row = MessageRow(edited_message, self._media_manager, self._client)
+            new_row = MessageRow(edited_message, self._media_manager, self._client, config=self._config)
             self._messages_listbox.insert(new_row, index)
             self._message_rows[edited_message.id] = new_row
 
@@ -5394,7 +5510,7 @@ class MainWindow(Gtk.ApplicationWindow):
         self._clear_reply()
 
         # Add message to list
-        row = MessageRow(message, self._media_manager, self._client)
+        row = MessageRow(message, self._media_manager, self._client, config=self._config)
         self._messages_listbox.append(row)
         self._track_message_row(row, message)
 
@@ -5421,7 +5537,7 @@ class MainWindow(Gtk.ApplicationWindow):
         self._clear_reply()
 
         for message in messages:
-            row = MessageRow(message, self._media_manager, self._client)
+            row = MessageRow(message, self._media_manager, self._client, config=self._config)
             self._messages_listbox.append(row)
             self._track_message_row(row, message)
 
@@ -5719,7 +5835,7 @@ class MainWindow(Gtk.ApplicationWindow):
         if message.id and message.id in self._message_rows:
             return False
         if message.text or message.media:
-            row = MessageRow(message, self._media_manager, self._client)
+            row = MessageRow(message, self._media_manager, self._client, config=self._config)
             self._messages_listbox.append(row)
             self._track_message_row(row, message)
         return False  # Don't repeat
@@ -5753,7 +5869,7 @@ class MainWindow(Gtk.ApplicationWindow):
                 self._messages_listbox.remove(old_row)
 
                 # Create new row with updated message
-                new_row = MessageRow(message, self._media_manager, self._client)
+                new_row = MessageRow(message, self._media_manager, self._client, config=self._config)
                 self._messages_listbox.insert(new_row, index)
                 self._message_rows[message.id] = new_row
 
@@ -6011,7 +6127,7 @@ class MainWindow(Gtk.ApplicationWindow):
 
         for message in reversed(messages):
             if message.text or message.media:
-                row = MessageRow(message, self._media_manager, self._client)
+                row = MessageRow(message, self._media_manager, self._client, config=self._config)
                 self._messages_listbox.append(row)
                 self._track_message_row(row, message)
 
@@ -6147,7 +6263,7 @@ class MainWindow(Gtk.ApplicationWindow):
         self._set_compose_controls_sensitive(True)
 
         # Add message to list
-        row = MessageRow(message, self._media_manager, self._client)
+        row = MessageRow(message, self._media_manager, self._client, config=self._config)
         self._messages_listbox.append(row)
         self._track_message_row(row, message)
 
@@ -6170,7 +6286,7 @@ class MainWindow(Gtk.ApplicationWindow):
             return
 
         for message in messages:
-            row = MessageRow(message, self._media_manager, self._client)
+            row = MessageRow(message, self._media_manager, self._client, config=self._config)
             self._messages_listbox.append(row)
             self._track_message_row(row, message)
 
@@ -6226,7 +6342,7 @@ class MainWindow(Gtk.ApplicationWindow):
         self._set_compose_controls_sensitive(True)
 
         # Add message to list
-        row = MessageRow(message, self._media_manager, self._client)
+        row = MessageRow(message, self._media_manager, self._client, config=self._config)
         self._messages_listbox.append(row)
         self._track_message_row(row, message)
 
