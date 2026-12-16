@@ -592,5 +592,12 @@
   "{name}: {pin_status}": "{name}: {pin_status}",
   "Chat {membership_status} {folder_title}": "Chat {membership_status} {folder_title}",
   "{name}: {archive_status}": "{name}: {archive_status}",
-  "Selected for forwarding. ": "Selected for forwarding. "
+  "Selected for forwarding. ": "Selected for forwarding. ",
+  "Announce sender name": "Announce sender name",
+  "Sender name position": "Sender name position",
+  "Before message": "Before message",
+  "After message": "After message",
+  "Include the sender name in the accessible announcement for each message": "Include the sender name in the accessible announcement for each message",
+  "Choose whether the sender name is spoken before or after the message text": "Choose whether the sender name is spoken before or after the message text",
+  "{count} attachments": "{count} attachments"
 }
