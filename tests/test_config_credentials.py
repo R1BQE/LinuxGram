@@ -163,3 +163,24 @@ def test_invalid_saved_language_uses_default(tmp_path):
     config._load_from_dict(json.loads(config_path.read_text(encoding="utf-8")))
 
     assert config.language == "ru"
+
+
+def test_sender_announcement_preferences_are_persisted(tmp_path):
+    config_path = tmp_path / "config.json"
+    config = Config(_config_path=config_path)
+    config.announce_sender_name = False
+    config.sender_name_position = "after"
+
+    config.save()
+    loaded = Config(_config_path=config_path)
+    loaded._load_from_dict(json.loads(config_path.read_text(encoding="utf-8")))
+
+    assert loaded.announce_sender_name is False
+    assert loaded.sender_name_position == "after"
+
+
+def test_invalid_sender_position_keeps_default(tmp_path):
+    config = Config(_config_path=tmp_path / "config.json")
+    config._load_from_dict({"sender_name_position": "middle"})
+
+    assert config.sender_name_position == "before"
