@@ -465,6 +465,8 @@ class MessageRow(Gtk.ListBoxRow):
         self.messages = [message if item.id == message.id else item for item in self.messages]
         self.messages.sort(key=lambda item: int(getattr(item, "id", 0) or 0))
         self.message = next((item for item in self.messages if getattr(item, "text", None)), self.messages[0])
+        self.grouped_id = getattr(self.message, "grouped_id", None)
+        self._reply_to_msg_id = getattr(getattr(self.message, "reply_to", None), "reply_to_msg_id", None)
         self._build_ui()
         self._update_accessibility()
 
@@ -5827,9 +5829,17 @@ class MainWindow(Gtk.ApplicationWindow):
         if self._config.announce_new_messages and not message.out and not is_muted:
             sender = self._get_message_sender_name(message)
             content = message.text or format_message_preview(message)
+            include_sender = getattr(self._config, "announce_sender_name", True)
+            sender_after = getattr(self._config, "sender_name_position", "before") == "after"
+            if not include_sender:
+                announcement = tr(f"New message: {content}")
+            elif sender_after:
+                announcement = tr(f"New message: {content}, {sender}")
+            else:
+                announcement = tr(f"New message from {sender}: {content}")
 
-            def announce(s=sender, c=content):
-                self._announcer.announce(f"New message from {s}: {c}")
+            def announce(text=announcement):
+                self._announcer.announce(text)
                 return False
 
             GLib.idle_add(announce)

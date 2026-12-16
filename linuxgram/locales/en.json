@@ -599,5 +599,7 @@
   "After message": "After message",
   "Include the sender name in the accessible announcement for each message": "Include the sender name in the accessible announcement for each message",
   "Choose whether the sender name is spoken before or after the message text": "Choose whether the sender name is spoken before or after the message text",
-  "{count} attachments": "{count} attachments"
+  "{count} attachments": "{count} attachments",
+  "New message: {c}": "New message: {c}",
+  "New message: {c}, {s}": "New message: {c}, {s}"
 }

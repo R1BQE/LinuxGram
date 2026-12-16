@@ -5,7 +5,6 @@ with progress display and file opening.
 """
 
 import logging
-import mimetypes
 import subprocess
 from pathlib import Path
 from typing import Any
@@ -67,8 +66,13 @@ class MediaDownloadWidget(Gtk.Box):
                 if hasattr(attr, "file_name") and attr.file_name:
                     return attr.file_name
             mime_type = getattr(self.message.document, "mime_type", "") or ""
-            extension = mimetypes.guess_extension(mime_type) or ""
-            return f"{self.message.id}{extension}"
+            extensions = {
+                "image/jpeg": ".jpg", "image/png": ".png", "image/gif": ".gif",
+                "image/webp": ".webp", "video/mp4": ".mp4", "video/webm": ".webm",
+                "audio/ogg": ".ogg", "audio/mpeg": ".mp3", "audio/mp4": ".m4a",
+                "application/pdf": ".pdf", "application/zip": ".zip", "text/plain": ".txt",
+            }
+            return f"{self.message.id}{extensions.get(mime_type, '')}"
         elif self.message.photo:
             return f"{self.message.id}.jpg"
         elif self.message.video:

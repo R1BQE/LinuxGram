@@ -599,5 +599,7 @@
   "After message": "После сообщения",
   "Include the sender name in the accessible announcement for each message": "Добавлять имя отправителя в озвучивание каждого сообщения",
   "Choose whether the sender name is spoken before or after the message text": "Выберите, произносить имя отправителя до текста сообщения или после него",
-  "{count} attachments": "{count} вложений"
+  "{count} attachments": "{count} вложений",
+  "New message: {c}": "Новое сообщение: {c}",
+  "New message: {c}, {s}": "Новое сообщение: {c}, {s}"
 }
