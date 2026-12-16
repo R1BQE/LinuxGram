@@ -4779,23 +4779,22 @@ class MainWindow(Gtk.ApplicationWindow):
 
             self._update_load_older_button_state()
 
-            # Mark messages as read
-            try:
-                await self._client.mark_read(chat_entity)
-            except Exception as e:
-                logger.debug("Could not mark messages as read: %s", e)
-
-            if self._chat_session_token != session_token:
-                return
-            if not self._current_dialog or self._current_dialog.id != chat_id:
-                return
-
-            # Update the unread count in the chat list
+            # Update the local unread state immediately. The Telegram
+            # acknowledgement is a network request and must not delay focus.
             if self._current_dialog.unread_count > 0:
                 self._current_dialog.unread_count = 0
                 row = self._dialog_rows.get(self._current_dialog.id)
                 if row:
                     row.update_dialog(self._current_dialog)
+
+            def on_mark_read_error(error: Exception) -> None:
+                logger.debug("Could not mark messages as read: %s", error)
+
+            create_task_with_callback(
+                self._client.mark_read(chat_entity),
+                lambda _result: None,
+                on_mark_read_error,
+            )
 
         except Exception as e:
             logger.exception("Error loading messages: %s", e)
