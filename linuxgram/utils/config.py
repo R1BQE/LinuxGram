@@ -175,6 +175,8 @@ class Config:
     high_contrast: bool = False
     typing_announcements_enabled: bool = True
     typing_activity_timeout_seconds: float = 5.0
+    announce_sender_name: bool = True
+    sender_name_position: str = "before"
     shortcut_bindings: dict[str, str] = field(
         default_factory=lambda: DEFAULT_SHORTCUTS.copy()
     )
@@ -209,6 +211,8 @@ class Config:
             "high_contrast": self.high_contrast,
             "typing_announcements_enabled": self.typing_announcements_enabled,
             "typing_activity_timeout_seconds": self.typing_activity_timeout_seconds,
+            "announce_sender_name": self.announce_sender_name,
+            "sender_name_position": self.sender_name_position,
             "shortcut_bindings": self.shortcut_bindings,
             "voice_message_volume": self.voice_message_volume,
             "voice_recording_shortcut_sends_immediately": self.voice_recording_shortcut_sends_immediately,
@@ -276,6 +280,10 @@ class Config:
             self.typing_announcements_enabled = bool(data["typing_announcements_enabled"])
         if "typing_activity_timeout_seconds" in data:
             self.typing_activity_timeout_seconds = float(data["typing_activity_timeout_seconds"])
+        if "announce_sender_name" in data:
+            self.announce_sender_name = bool(data["announce_sender_name"])
+        if data.get("sender_name_position") in {"before", "after"}:
+            self.sender_name_position = str(data["sender_name_position"])
         saved_shortcuts = data.get("shortcut_bindings")
         if isinstance(saved_shortcuts, dict):
             self.shortcut_bindings = DEFAULT_SHORTCUTS.copy()
