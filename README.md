@@ -169,7 +169,9 @@ Letter shortcuts that must work independently of the active keyboard layout use 
 
 ## Diagnostic logging
 
-Detailed diagnostic logging is enabled automatically. The private rotating log is stored at `~/.local/state/linuxgram/logs/linuxgram.log` (or under `$XDG_STATE_HOME`). It records keyboard shortcuts, focus changes, screen-reader announcements, Telegram operations, and errors. Ordinary typed message text is not logged. The log may contain technical chat/message identifiers; review it before sharing.
+Detailed development tracing is enabled automatically. The private rotating log is stored at `~/.local/state/linuxgram/logs/linuxgram.log` (or under `$XDG_STATE_HOME`). It covers application/login/settings callbacks, chat and folder navigation, topics, search, message reading and actions, Telegram API calls, history cache, media upload/download/playback, keyboard shortcuts, focus changes, screen-reader announcement events, async tasks, and exceptions. Ordinary typed message text and message bodies are not logged by default. Safe technical chat/message identifiers may be recorded.
+
+For a local-only investigation of the exact text sent to GTK screen-reader announcements, set `LINUXGRAM_DIAGNOSTIC_CONTENT=1` before launching. This can record private names and message excerpts; unset it after testing. Logs rotate at 10 MiB with five backups. Review logs before sharing.
 
 ## Accessibility and preferences
 
