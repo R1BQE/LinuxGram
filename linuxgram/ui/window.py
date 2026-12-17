@@ -8,6 +8,7 @@ import asyncio
 import logging
 import re
 import time
+from urllib.parse import parse_qs, unquote, urlparse
 from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
@@ -680,6 +681,10 @@ class MessageRow(Gtk.ListBoxRow):
     def _confirm_and_open_url(self, url: str) -> None:
         """Ask for confirmation before opening a URL from a message."""
         root = self.get_root()
+        open_telegram_link = getattr(root, "_open_telegram_link", None)
+        if callable(open_telegram_link) and open_telegram_link(url):
+            return
+
         parent = root if isinstance(root, Gtk.Window) else None
         logger.info(
             "URL action entered: message_id=%s url=%r parent=%r",
@@ -2511,9 +2516,10 @@ class MainWindow(Gtk.ApplicationWindow):
             return False
 
         controller.connect("key-pressed", on_key_pressed)
-        # Capture Tab at the message-list boundary so nested controls cannot
-        # fall through to GTK's next-row traversal.
-        self._messages_listbox.add_controller(controller)
+        # Capture Tab at the window boundary, before Gtk.LinkButton and other
+        # nested controls can consume it. The handler itself only acts while
+        # focus belongs to a message row.
+        self.add_controller(controller)
 
     async def _navigate_to_replied_message(
         self, row: MessageRow, move_focus: bool
@@ -6465,6 +6471,220 @@ class MainWindow(Gtk.ApplicationWindow):
             on_view_profile=self._on_search_view_profile,
         )
         dialog.present()
+
+    @staticmethod
+    def _parse_telegram_link(url: str) -> dict[str, Any] | None:
+        """Parse supported Telegram chat/message links without opening a browser."""
+        try:
+            parsed = urlparse(url)
+            host = (parsed.hostname or "").lower()
+            query = parse_qs(parsed.query)
+
+            if parsed.scheme == "tg" and parsed.netloc.lower() == "resolve":
+                username = (query.get("domain") or [None])[0]
+                post = (query.get("post") or [None])[0]
+                if not username:
+                    return None
+                return {
+                    "entity": username,
+                    "message_id": int(post) if post and post.isdigit() else None,
+                }
+
+            if host not in {
+                "t.me", "www.t.me", "telegram.me", "www.telegram.me"
+            }:
+                return None
+
+            parts = [
+                unquote(part) for part in parsed.path.split("/") if part
+            ]
+            if parts and parts[0].lower() == "s":
+                parts = parts[1:]
+            if not parts:
+                return None
+
+            if parts[0].lower() == "c":
+                if len(parts) < 2 or not parts[1].isdigit():
+                    return None
+                channel_id = int(parts[1])
+                target: dict[str, Any] = {
+                    "entity": -1_000_000_000_000 - channel_id,
+                    "message_id": None,
+                }
+                numeric_tail = [part for part in parts[2:] if part.isdigit()]
+                if numeric_tail:
+                    target["message_id"] = int(numeric_tail[-1])
+                return target
+
+            username = parts[0].lstrip("@")
+            if not username or username.startswith("+"):
+                return None
+            target = {"entity": username, "message_id": None}
+            if len(parts) >= 2 and parts[1].isdigit():
+                target["message_id"] = int(parts[-1]) if parts[-1].isdigit() else None
+            return target
+        except (TypeError, ValueError):
+            return None
+
+    def _open_telegram_link(self, url: str) -> bool:
+        """Handle Telegram deep links internally; return False for other URLs."""
+        try:
+            parsed = urlparse(url)
+        except ValueError:
+            return False
+        host = (parsed.hostname or "").lower()
+        is_telegram_link = (
+            host in {"t.me", "www.t.me", "telegram.me", "www.telegram.me"}
+            or (parsed.scheme == "tg" and parsed.netloc.lower() == "resolve")
+        )
+        if not is_telegram_link:
+            return False
+
+        target = self._parse_telegram_link(url)
+        if target is None:
+            self._announcer.announce(
+                "This type of Telegram link is not supported for in-app navigation"
+            )
+            return True
+
+        run_async(self._navigate_telegram_link(target))
+        return True
+
+    async def _navigate_telegram_link(self, target: dict[str, Any]) -> None:
+        """Open a Telegram chat and, when present, focus its linked message."""
+        if self._client is None:
+            self._announcer.announce("Telegram is not connected")
+            return
+
+        entity_key = target.get("entity")
+        message_id = target.get("message_id")
+        try:
+            entity = await self._client.get_entity(entity_key)
+        except Exception as error:
+            logger.warning("Could not resolve Telegram link target %r: %s", entity_key, error)
+            entity = None
+        if entity is None:
+            self._announcer.announce("Could not find the Telegram chat from this link")
+            return
+
+        try:
+            dialog_id = int(tl_utils.get_peer_id(entity))
+        except (TypeError, ValueError):
+            dialog_id = int(getattr(entity, "id", 0) or 0)
+        dialog = next(
+            (
+                item for item in self._all_dialogs
+                if int(getattr(item, "id", 0) or 0) == dialog_id
+            ),
+            None,
+        )
+        if dialog is None:
+            dialog = self._create_dialog_stub(entity)
+
+        same_chat = (
+            self._current_dialog is not None
+            and int(getattr(self._current_dialog, "id", 0) or 0) == dialog_id
+            and self._current_topic is None
+        )
+        if not same_chat:
+            self._clear_selected_messages()
+            self._active_hashtag_filter = None
+            self._hashtag_search_generation += 1
+            self._current_dialog = dialog
+            self._current_topic = None
+            self._remember_current_chat_user_status()
+            self._chat_session_token += 1
+            self._message_entry_return_row = None
+            self._message_entry_return_session_token = None
+            self._messages_loading = True
+            self._initial_focus_pending = True
+            self._pending_message_navigation = None
+            row = self._dialog_rows.get(dialog_id)
+            if row is not None:
+                self._chat_listbox.select_row(row)
+            self._show_chat_view()
+            self._topics_scrolled.set_visible(False)
+            self._messages_scrolled.set_visible(True)
+            self._back_to_topics_button.set_visible(False)
+            await self._load_messages()
+
+        session_token = self._chat_session_token
+        if message_id is None:
+            self._announcer.announce(
+                f"Opened Telegram chat {getattr(dialog, 'name', 'chat')}"
+            )
+            return
+
+        existing_row = self._message_rows.get(int(message_id))
+        if existing_row is not None and existing_row.get_parent() is self._messages_listbox:
+            target_message = existing_row.message
+        else:
+            try:
+                nearby = await self._client.get_messages(
+                    entity, limit=1, offset_id=int(message_id) + 1
+                )
+            except Exception as error:
+                logger.warning(
+                    "Could not load Telegram message %s from %r: %s",
+                    message_id, entity_key, error,
+                )
+                nearby = []
+
+            target_message = next(
+                (
+                    item for item in nearby
+                    if int(getattr(item, "id", 0) or 0) == int(message_id)
+                ),
+                None,
+            )
+
+        if (
+            target_message is None
+            or self._chat_session_token != session_token
+            or self._current_dialog is None
+            or int(getattr(self._current_dialog, "id", 0) or 0) != dialog_id
+        ):
+            self._announcer.announce(
+                f"Could not find message {message_id} in the Telegram chat"
+            )
+            return
+
+        def focus_target_message() -> bool:
+            if (
+                self._chat_session_token != session_token
+                or self._current_dialog is None
+                or int(getattr(self._current_dialog, "id", 0) or 0) != dialog_id
+            ):
+                return False
+
+            target_row = self._message_rows.get(int(message_id))
+            if target_row is None or target_row.get_parent() is not self._messages_listbox:
+                target_row = MessageRow(
+                    target_message,
+                    self._media_manager,
+                    self._client,
+                    config=self._config,
+                )
+                insert_index = 0
+                sibling = self._messages_listbox.get_first_child()
+                while sibling is not None:
+                    sibling_message = getattr(sibling, "message", None)
+                    sibling_id = int(getattr(sibling_message, "id", 0) or 0)
+                    if sibling_id > int(message_id):
+                        break
+                    insert_index += 1
+                    sibling = sibling.get_next_sibling()
+                self._messages_listbox.insert(target_row, insert_index)
+                self._track_message_row(target_row, target_message)
+
+            self._focus_message_row(target_row)
+            sender = self._get_message_sender_name(target_message)
+            self._announcer.announce(
+                f"Opened message {message_id} from {sender}"
+            )
+            return False
+
+        GLib.idle_add(focus_target_message)
 
     def _on_search_view_profile(self, entity: Any) -> None:
         """Handle view profile from search dialog."""
