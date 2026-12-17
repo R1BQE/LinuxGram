@@ -184,3 +184,24 @@ def test_invalid_sender_position_keeps_default(tmp_path):
     config._load_from_dict({"sender_name_position": "middle"})
 
     assert config.sender_name_position == "before"
+
+
+
+def test_history_cache_retention_is_persisted(tmp_path):
+    config_path = tmp_path / "config.json"
+    config = Config(_config_path=config_path)
+    assert config.history_cache_days == 7
+
+    config.history_cache_days = 30
+    config.save()
+
+    loaded = Config(_config_path=config_path)
+    loaded._load_from_dict(json.loads(config_path.read_text(encoding="utf-8")))
+    assert loaded.history_cache_days == 30
+
+
+def test_invalid_history_cache_retention_keeps_default(tmp_path):
+    config = Config(_config_path=tmp_path / "config.json")
+    config._load_from_dict({"history_cache_days": 14})
+
+    assert config.history_cache_days == 7

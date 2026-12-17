@@ -307,7 +307,7 @@ class LinuxGramClient:
                 int(reply_to or 0),
                 limit,
                 offset_id,
-                self._config.history_cache_days,
+                config.history_cache_days,
             )
             messages = []
             custom_parameters = inspect.signature(CustomMessage.__init__).parameters
@@ -351,7 +351,8 @@ class LinuxGramClient:
     async def _store_cached_messages(
         self, chat: Any, messages: list[Any], reply_to: int | None
     ) -> None:
-        if self._config.history_cache_days <= 0 or not messages:
+        config = getattr(self, "_config", None)
+        if config is None or config.history_cache_days <= 0 or not messages:
             return
         try:
             peer_id = tl_utils.get_peer_id(chat)
