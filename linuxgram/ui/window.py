@@ -36,7 +36,7 @@ from linuxgram.ui.widgets.voice_player import VoicePlayerWidget
 from linuxgram.ui.widgets.voice_recorder import VoiceRecorderWidget
 from linuxgram.utils.async_bridge import create_task_with_callback, run_async
 from linuxgram.utils.config import Config, get_cache_dir
-from linuxgram.utils.diagnostics import log_event
+from linuxgram.utils.diagnostics import instrument_class, log_event
 from linuxgram.utils.formatting import (
     format_message_preview,
     get_media_duration,
@@ -7905,3 +7905,30 @@ class MainWindow(Gtk.ApplicationWindow):
         """Handle message deletion error."""
         self._announcer.announce(f"Failed to delete message: {error}")
         logger.exception("Failed to delete message: %s", error)
+
+ 
+# Development diagnostics: trace user-facing callbacks and navigation workflows.
+_DIAGNOSTIC_CALLBACK_PREFIXES = (
+    "on_", "_on_", "_handle_", "_switch_", "_load_", "_open_",
+    "_navigate_", "_send_", "_delete_", "_mark_", "_select_",
+    "_forward_", "_download_", "_upload_", "_play_", "_pause_",
+    "_seek_", "_toggle_", "_move_", "_archive_", "_mute_", "_pin_",
+    "_leave_", "_join_", "_search_", "_refresh_", "_edit_", "_reply_",
+    "_copy_", "_save_", "_cancel_", "_start_", "_stop_", "_clear_",
+    "_add_", "_remove_", "_update_",
+)
+instrument_class(ChatRow, include=lambda name: name.startswith(("on_", "_on_")))
+instrument_class(
+    MessageRow,
+    include=lambda name: name.startswith(("on_", "_on_", "_activate_", "_build_")),
+)
+instrument_class(
+    MainWindow,
+    include=lambda name: name.startswith(_DIAGNOSTIC_CALLBACK_PREFIXES)
+    or name in {
+        "load_dialogs", "update_dialog", "update_dialog_list", "add_dialog",
+        "notify", "announce", "mark_target_read", "mark_as_read", "is_read",
+        "set_muted", "update_user_status", "toggle_media_playback",
+        "seek_media_by", "cycle_media_speed",
+    },
+)
