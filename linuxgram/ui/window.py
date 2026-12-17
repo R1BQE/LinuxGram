@@ -2486,26 +2486,34 @@ class MainWindow(Gtk.ApplicationWindow):
 
             if is_tab:
                 targets = focused_row.get_tab_focusable_widgets()
+                # The row itself is targets[0] and contains every child.
+                # Search from the deepest descendant first, otherwise the row
+                # would always match and Tab would repeatedly select item 1.
                 current_index = next(
                     (
-                        index for index, target in enumerate(targets)
-                        if self._is_widget_inside(focus_widget, target)
+                        index
+                        for index in range(len(targets) - 1, 0, -1)
+                        if self._is_widget_inside(focus_widget, targets[index])
                     ),
                     None,
                 )
+                if current_index is None and focus_widget is focused_row:
+                    current_index = 0
                 if current_index is None:
                     return False
 
                 if not is_shift_tab:
-                    if current_index + 1 < len(targets):
-                        return self._grab_focus_and_verify(targets[current_index + 1])
+                    for index in range(current_index + 1, len(targets)):
+                        if self._grab_focus_and_verify(targets[index]):
+                            return True
                     next_widget = self._get_first_compose_focus_widget()
-                    if next_widget is not None:
-                        return self._grab_focus_and_verify(next_widget)
+                    if self._grab_focus_and_verify(next_widget):
+                        return True
                     return self._grab_focus_and_verify(self._chat_listbox)
 
-                if current_index > 0:
-                    return self._grab_focus_and_verify(targets[current_index - 1])
+                for index in range(current_index - 1, -1, -1):
+                    if self._grab_focus_and_verify(targets[index]):
+                        return True
                 previous_widget = (
                     self._load_older_button
                     if self._load_older_button.get_sensitive()
