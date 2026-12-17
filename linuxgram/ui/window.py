@@ -1014,12 +1014,13 @@ class MessageRow(Gtk.ListBoxRow):
                 else:
                     accessible_text = f"Копировать {visible_text}"
 
-                # URLs use Gtk.LinkButton so assistive technology exposes
-                # a link role and the visible caption as its accessible name.
-                # Activation is intercepted to retain LinuxGram's confirmation.
+                # Keep the Link role for assistive technology, but never give
+                # Gtk.LinkButton the real destination: its native activation can
+                # otherwise launch an external URI before our confirmation flow.
+                # The actual URL is handled only by LinuxGram's callbacks below.
                 if action == "url":
                     action_widget = Gtk.LinkButton.new_with_label(
-                        value, visible_text
+                        "about:blank", visible_text
                     )
                 else:
                     action_widget = Gtk.Button(label=tr(accessible_text))
@@ -1066,18 +1067,41 @@ class MessageRow(Gtk.ListBoxRow):
                         )
 
                 if action == "url":
-                    def on_link_activated(
-                        _link, selected_value=value, selected_description=description
-                    ) -> bool:
+                    # Gtk.LinkButton may emit both "clicked" and "activate-link"
+                    # during one activation. Handle either signal, but show only
+                    # one confirmation dialog for that key/click event.
+                    activation_guard = {"pending": False}
+
+                    def activate_link_once(
+                        link,
+                        selected_value=value,
+                        selected_description=description,
+                        selected_text=visible_text,
+                    ) -> None:
+                        if activation_guard["pending"]:
+                            return
+                        activation_guard["pending"] = True
                         on_entity_action_clicked(
-                            _link,
+                            link,
                             selected_action="url",
                             selected_value=selected_value,
-                            selected_text=visible_text,
+                            selected_text=selected_text,
                             selected_description=selected_description,
                         )
+
+                        def reset_activation_guard() -> bool:
+                            activation_guard["pending"] = False
+                            return GLib.SOURCE_REMOVE
+
+                        GLib.idle_add(reset_activation_guard)
+
+                    def on_link_activated(_link) -> bool:
+                        activate_link_once(_link)
+                        # Stop Gtk.LinkButton's native URI launcher. The widget
+                        # URI is deliberately harmless ("about:blank") as well.
                         return True
 
+                    action_widget.connect("clicked", activate_link_once)
                     action_widget.connect("activate-link", on_link_activated)
                 else:
                     action_widget.connect("clicked", on_entity_action_clicked)
