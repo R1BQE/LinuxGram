@@ -608,5 +608,9 @@
   "Choose whether the sender name is spoken before or after the message text": "Choose whether the sender name is spoken before or after the message text",
   "{count} attachments": "{count} attachments",
   "New message: {c}": "New message: {c}",
-  "New message: {c}, {s}": "New message: {c}, {s}"
+  "New message: {c}, {s}": "New message: {c}, {s}",
+  "Edited": "Edited",
+  "Forwarded from": "Forwarded from",
+  "Forwarded message": "Forwarded message",
+  "Announce focused message date and edit status": "Announce focused message date and edit status"
 }
