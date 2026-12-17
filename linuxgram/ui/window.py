@@ -1369,7 +1369,7 @@ class MessageRow(Gtk.ListBoxRow):
                     or getattr(forward_sender, "username", None)
                 )
             forwarded_suffix = (
-                tr(f"Forwarded from {forwarded_name}")
+                f"{tr('Forwarded from')} {forwarded_name}"
                 if forwarded_name
                 else tr("Forwarded message")
             )
