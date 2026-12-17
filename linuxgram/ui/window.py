@@ -7852,35 +7852,58 @@ class MainWindow(Gtk.ApplicationWindow):
         )
 
     def _on_message_deleted(self, message: Any, *, announce: bool = True) -> None:
-        """Remove a deleted message while retaining the other items of its album."""
+        """Remove a deleted message and restore focus to a nearby surviving row."""
         message_id = getattr(message, "id", None)
-        root = self.get_root()
-        focus_before = root.get_focus() if root else None
+        focus_before = self.get_focus()
         row = self._message_rows.get(message_id)
+        original_row_index = row.get_index() if row is not None else None
+        focus_was_inside_row = bool(
+            row and focus_before and self._is_widget_inside(focus_before, row)
+        )
         log_event(
             "message_row_removal_started",
             message_id=message_id,
-            row_index=row.get_index() if row is not None else None,
+            row_index=original_row_index,
             row_message_ids=[
                 int(item.id) for item in getattr(row, "messages", [])
                 if getattr(item, "id", None) is not None
             ],
             focus_widget=type(focus_before).__name__ if focus_before else None,
-            focus_inside_row=bool(row and focus_before and self._is_widget_inside(focus_before, row)),
+            focus_inside_row=focus_was_inside_row,
             row_found=row is not None,
         )
         self._selected_message_ids.discard(message_id)
         row = self._message_rows.pop(message_id, None)
+        row_removed = False
         if row is not None:
             became_empty = row.remove_album_message(message_id)
             if became_empty:
                 self._messages_listbox.remove(row)
+                row_removed = True
                 for tracked_id, tracked_row in list(self._message_rows.items()):
                     if tracked_row is row:
                         del self._message_rows[tracked_id]
             else:
                 for album_message in row.messages:
                     self._message_rows[album_message.id] = row
+
+        # Removing the focused Gtk.ListBoxRow can leave GTK focus on the list
+        # itself (or nowhere). Restore it only when focus was inside the row;
+        # never steal focus from the composer or another control.
+        focus_target = None
+        if focus_was_inside_row and original_row_index is not None:
+            if row is not None and not row_removed:
+                focus_target = row
+            else:
+                # The row now at the old index is the next message. If the
+                # deleted row was last, fall back to the previous message.
+                focus_target = self._messages_listbox.get_row_at_index(original_row_index)
+                if focus_target is None and original_row_index > 0:
+                    focus_target = self._messages_listbox.get_row_at_index(
+                        original_row_index - 1
+                    )
+            if focus_target is not None:
+                focus_target.grab_focus()
 
         focus_after = self.get_focus()
         focus_row = focus_after
@@ -7890,6 +7913,10 @@ class MainWindow(Gtk.ApplicationWindow):
             int(item.id) for item in getattr(focus_row, "messages", [])
             if getattr(item, "id", None) is not None
         ]
+        target_message_ids = [
+            int(item.id) for item in getattr(focus_target, "messages", [])
+            if getattr(item, "id", None) is not None
+        ]
         log_event(
             "message_row_removal_finished",
             message_id=message_id,
@@ -7897,6 +7924,8 @@ class MainWindow(Gtk.ApplicationWindow):
             focus_widget=type(focus_after).__name__ if focus_after else None,
             focused_row_index=focus_row.get_index() if focus_row is not None else None,
             focused_row_message_ids=focus_message_ids,
+            focus_target_message_ids=target_message_ids,
+            focus_restored=bool(focus_target and focus_target is focus_row),
         )
         if announce:
             self._announcer.announce("Message deleted")
