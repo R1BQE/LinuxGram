@@ -436,20 +436,26 @@ class MessageRow(Gtk.ListBoxRow):
         forwarded_source = self._get_forward_source()
         if forwarded_source is not None:
             forwarded_name, forwarded_url = forwarded_source
-            source_label = tr(f"Forward source: {forwarded_name}")
-            source_button = Gtk.Button(label=source_label)
-            source_button.set_halign(Gtk.Align.START)
-            source_button.set_hexpand(False)
-            source_button.add_css_class("entity-action")
-            source_button.update_property(
-                [Gtk.AccessibleProperty.LABEL], [source_label]
-            )
-            source_button.connect(
-                "clicked",
-                lambda _button, url=forwarded_url: self._confirm_and_open_url(url),
-            )
-            header.append(source_button)
-            self._entity_action_buttons.append(source_button)
+            if forwarded_url:
+                source_label = tr(f"Forward source: {forwarded_name}")
+                source_button = Gtk.Button(label=source_label)
+                source_button.set_halign(Gtk.Align.START)
+                source_button.set_hexpand(False)
+                source_button.add_css_class("entity-action")
+                source_button.update_property(
+                    [Gtk.AccessibleProperty.LABEL], [source_label]
+                )
+                source_button.connect(
+                    "clicked",
+                    lambda _button, url=forwarded_url: self._confirm_and_open_url(url),
+                )
+                header.append(source_button)
+                self._entity_action_buttons.append(source_button)
+            else:
+                source_label = Gtk.Label(label=tr(f"Forwarded from {forwarded_name}"))
+                source_label.set_xalign(0)
+                source_label.add_css_class("caption")
+                header.append(source_label)
 
         box.append(header)
 
@@ -564,7 +570,7 @@ class MessageRow(Gtk.ListBoxRow):
         )
         return reply_box
 
-    def _get_forward_source(self) -> tuple[str, str] | None:
+    def _get_forward_source(self) -> tuple[str, str | None] | None:
         """Return the source name and Telegram URL for a forwarded message."""
         forwarded = getattr(self.message, "fwd_from", None)
         if forwarded is None:
@@ -616,7 +622,7 @@ class MessageRow(Gtk.ListBoxRow):
                 f"https://t.me/c/{int(source_peer.channel_id)}/"
                 f"{int(source_message_id)}"
             )
-        return (name, url) if url else None
+        return name, url
 
     def _get_sender_name(self) -> str:
         """Get the sender's display name."""
@@ -1202,6 +1208,22 @@ class MessageRow(Gtk.ListBoxRow):
             return True
         return False
 
+    def get_tab_focusable_widgets(self) -> list[Gtk.Widget]:
+        """Return this message's focusable controls in GTK child order."""
+        widgets: list[Gtk.Widget] = [self]
+
+        def visit(parent: Gtk.Widget) -> None:
+            child = parent.get_first_child()
+            while child is not None:
+                if child.get_visible() and child.get_sensitive():
+                    if child.get_focusable():
+                        widgets.append(child)
+                    visit(child)
+                child = child.get_next_sibling()
+
+        visit(self)
+        return widgets
+
     @staticmethod
     def _is_widget_inside(widget: Gtk.Widget | None, ancestor: Gtk.Widget) -> bool:
         current = widget
@@ -1362,17 +1384,27 @@ class MessageRow(Gtk.ListBoxRow):
         sender = self._get_sender_name()
         time_str = to_local_datetime(self.message.date).strftime("%H:%M") if self.message.date else ""
 
-        # Check if this is a reply
+        # Use the actual sender when the replied-to message is available.
+        # Never invent a "someone" placeholder when Telegram has not loaded it.
         reply_prefix = ""
-        if hasattr(self.message, "reply_to") and self.message.reply_to:
-            if hasattr(self.message, "reply_to_msg") and self.message.reply_to_msg:
-                reply_msg = self.message.reply_to_msg
+        if getattr(self.message, "reply_to", None):
+            reply_msg = getattr(self.message, "reply_to_msg", None)
+            if reply_msg is not None:
                 if reply_msg.out:
                     reply_sender = tr("yourself")
-                elif reply_msg.sender and hasattr(reply_msg.sender, "first_name"):
-                    reply_sender = reply_msg.sender.first_name or tr("someone")
                 else:
-                    reply_sender = tr("someone")
+                    sender_obj = getattr(reply_msg, "sender", None)
+                    reply_sender = (
+                        getattr(sender_obj, "title", None)
+                        or " ".join(
+                            part for part in (
+                                getattr(sender_obj, "first_name", None),
+                                getattr(sender_obj, "last_name", None),
+                            ) if part
+                        )
+                        or getattr(sender_obj, "username", None)
+                        or tr("Unknown")
+                    )
                 reply_prefix = tr(f"Reply to {reply_sender}: ")
             else:
                 reply_prefix = tr("Reply to a message: ")
@@ -1397,7 +1429,9 @@ class MessageRow(Gtk.ListBoxRow):
             media_description = tr("Sticker")
 
         if media_description and self.message.text:
-            content = tr(f"{media_description} with caption: {self.message.text}")
+            content = tr(
+                f"{media_description} with caption: {self._get_raw_message_text()}"
+            )
         elif self.message.text:
             content = self._get_raw_message_text()
         elif media_description:
@@ -2416,84 +2450,34 @@ class MainWindow(Gtk.ApplicationWindow):
                     self._on_edit_message(None, None)
                     return True
 
-            entity_widgets = focused_row._entity_action_buttons
-            entity_index = next(
-                (
-                    index
-                    for index, action_widget in enumerate(entity_widgets)
-                    if self._is_widget_inside(focus_widget, action_widget)
-                ),
-                None,
-            )
-            buttons_widget = focused_row._inline_buttons_widget
-            inline_buttons = buttons_widget._buttons if buttons_widget else []
-            inline_index = (
-                buttons_widget.button_index_for_focus(focus_widget)
-                if buttons_widget and inline_buttons
-                else None
-            )
+            if is_tab:
+                targets = focused_row.get_tab_focusable_widgets()
+                current_index = next(
+                    (
+                        index for index, target in enumerate(targets)
+                        if self._is_widget_inside(focus_widget, target)
+                    ),
+                    None,
+                )
+                if current_index is None:
+                    return False
 
-            if is_tab and not is_shift_tab:
-                # Forward order: message -> text entities -> bot keyboard -> composer.
-                if entity_index is None and inline_index is None:
-                    if entity_widgets:
-                        return self._grab_focus_and_verify(entity_widgets[0])
-                    if inline_buttons:
-                        return buttons_widget.focus_button_at(0)
+                if not is_shift_tab:
+                    if current_index + 1 < len(targets):
+                        return self._grab_focus_and_verify(targets[current_index + 1])
                     next_widget = self._get_first_compose_focus_widget()
-                    if next_widget is None:
-                        # Read-only channel: skip the hidden composer and let
-                        # GTK move to the next visible control in the window.
-                        return False
-                    return self._grab_focus_and_verify(next_widget)
+                    if next_widget is not None:
+                        return self._grab_focus_and_verify(next_widget)
+                    return self._grab_focus_and_verify(self._chat_listbox)
 
-                if entity_index is not None:
-                    if entity_index + 1 < len(entity_widgets):
-                        return self._grab_focus_and_verify(
-                            entity_widgets[entity_index + 1]
-                        )
-                    if inline_buttons:
-                        return buttons_widget.focus_button_at(0)
-                    next_widget = self._get_first_compose_focus_widget()
-                    if next_widget is None:
-                        # Read-only channel: skip the hidden composer and let
-                        # GTK move to the next visible control in the window.
-                        return False
-                    return self._grab_focus_and_verify(next_widget)
-
-                if inline_index is not None:
-                    if inline_index + 1 < len(inline_buttons):
-                        return buttons_widget.focus_button_at(inline_index + 1)
-                    next_widget = self._get_first_compose_focus_widget()
-                    if next_widget is None:
-                        # Read-only channel: skip the hidden composer and let
-                        # GTK move to the next visible control in the window.
-                        return False
-                    return self._grab_focus_and_verify(next_widget)
-
-            elif is_shift_tab:
-                # Reverse order is exactly the inverse of the forward order.
-                if inline_index is not None:
-                    if inline_index > 0:
-                        return buttons_widget.focus_button_at(inline_index - 1)
-                    if entity_widgets:
-                        return self._grab_focus_and_verify(entity_widgets[-1])
-                    return self._grab_focus_and_verify(focused_row)
-
-                if entity_index is not None:
-                    if entity_index > 0:
-                        return self._grab_focus_and_verify(
-                            entity_widgets[entity_index - 1]
-                        )
-                    return self._grab_focus_and_verify(focused_row)
-
-                if focus_widget is focused_row:
-                    previous_widget = (
-                        self._load_older_button
-                        if self._load_older_button.get_sensitive()
-                        else self._chat_listbox
-                    )
-                    return self._grab_focus_and_verify(previous_widget)
+                if current_index > 0:
+                    return self._grab_focus_and_verify(targets[current_index - 1])
+                previous_widget = (
+                    self._load_older_button
+                    if self._load_older_button.get_sensitive()
+                    else self._chat_listbox
+                )
+                return self._grab_focus_and_verify(previous_widget)
 
             return False
 
