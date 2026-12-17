@@ -205,6 +205,7 @@ class LinuxGramApplication(Gtk.Application):
         language_label = Gtk.Label(label=tr("Interface language"))
         language_label.set_xalign(0)
         language_label.set_hexpand(True)
+        language_label.set_mnemonic_widget(language_selector)
         language_row.append(language_label)
 
         # Gtk.DropDown exposes its selected item and model strings to AT-SPI.
@@ -245,6 +246,7 @@ class LinuxGramApplication(Gtk.Application):
         cache_label = Gtk.Label(label=tr("Keep downloaded message history"))
         cache_label.set_xalign(0)
         cache_label.set_hexpand(True)
+        cache_label.set_mnemonic_widget(cache_selector)
         cache_row.append(cache_label)
 
         cache_values = [0, 1, 7, 30]
@@ -632,6 +634,7 @@ class LinuxGramApplication(Gtk.Application):
             "toggle_chat_status_announcements": tr("Toggle automatic chat status announcements"),
             "show_forum_topics": tr("Return to forum topic list"),
             "cancel_voice_recording": tr("Cancel voice recording without sending"),
+            "announce_message_datetime": tr("Announce focused message date and edit status"),
         }
         shortcut_buttons: dict[str, Gtk.Button] = {}
 
@@ -999,6 +1002,9 @@ class LinuxGramApplication(Gtk.Application):
                 [Gtk.AccessibleState.SELECTED],
                 [shortcuts_selected],
             )
+            # Roving tab stop: only the active page tab participates in Tab traversal.
+            general_tab.set_focusable(general_selected)
+            shortcuts_tab.set_focusable(shortcuts_selected)
             pages.set_visible_child_name(
                 "general-settings" if general_selected else "keyboard-shortcuts"
             )
