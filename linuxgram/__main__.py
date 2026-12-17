@@ -27,6 +27,11 @@ def main() -> int:
 
     setup_async_glib()
 
+    # Configure private rotating diagnostics before importing application modules.
+    from linuxgram.utils.diagnostics import setup_logging
+
+    setup_logging()
+
     # Import and run the application
     from linuxgram.app import LinuxGramApplication
 
