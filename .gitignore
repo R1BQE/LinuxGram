@@ -41,3 +41,8 @@ src/
 
 # Generated Telegram API configuration (release builds only)
 linuxgram/_build_config.py
+
+# Diagnostic logs and locally exported diagnostic bundles
+*.log
+*.log.*
+diagnostic-exports/
