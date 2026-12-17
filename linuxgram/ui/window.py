@@ -1361,8 +1361,17 @@ class MessageRow(Gtk.ListBoxRow):
         if forwarded is not None:
             forwarded_name = getattr(forwarded, "from_name", None)
             if not forwarded_name:
-                forward_peer = getattr(self.message, "forward", None)
-                forward_sender = getattr(forward_peer, "sender", None)
+                forward_sender = None
+                forward_id = getattr(forwarded, "from_id", None)
+                entities = getattr(self.message, "_entities", {}) or {}
+                if forward_id is not None:
+                    try:
+                        forward_sender = entities.get(tl_utils.get_peer_id(forward_id))
+                    except (TypeError, ValueError):
+                        forward_sender = None
+                if forward_sender is None:
+                    forward_peer = getattr(self.message, "forward", None)
+                    forward_sender = getattr(forward_peer, "sender", None)
                 forwarded_name = (
                     getattr(forward_sender, "title", None)
                     or getattr(forward_sender, "first_name", None)
