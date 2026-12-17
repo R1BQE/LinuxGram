@@ -296,7 +296,10 @@ class LinuxGramClient:
         reply_to: int | None = None,
     ) -> list[Any]:
         """Return a cached history page, restoring Telethon message helpers."""
-        if not self._client or self._config.history_cache_days <= 0:
+        if not self._client:
+            return []
+        if self._config.history_cache_days <= 0:
+            await self._history_cache.clear()
             return []
 
         try:
@@ -352,7 +355,10 @@ class LinuxGramClient:
         self, chat: Any, messages: list[Any], reply_to: int | None
     ) -> None:
         config = getattr(self, "_config", None)
-        if config is None or config.history_cache_days <= 0 or not messages:
+        if config is None or not messages:
+            return
+        if config.history_cache_days <= 0:
+            await self._history_cache.clear()
             return
         try:
             peer_id = tl_utils.get_peer_id(chat)
@@ -420,11 +426,11 @@ class LinuxGramClient:
         reply_ids: list[int] = []
         individual_replies: list[Message] = []
         for message in messages:
-            reply_to = getattr(message, "reply_to", None)
-            reply_id = getattr(reply_to, "reply_to_msg_id", None)
+            reply_header = getattr(message, "reply_to", None)
+            reply_id = getattr(reply_header, "reply_to_msg_id", None)
             if not reply_id:
                 continue
-            if getattr(reply_to, "reply_to_peer_id", None) is not None:
+            if getattr(reply_header, "reply_to_peer_id", None) is not None:
                 individual_replies.append(message)
             else:
                 reply_ids.append(int(reply_id))
@@ -454,9 +460,9 @@ class LinuxGramClient:
                 replies_by_id = {}
 
             for message in messages:
-                reply_to = getattr(message, "reply_to", None)
-                reply_id = getattr(reply_to, "reply_to_msg_id", None)
-                if not reply_id or getattr(reply_to, "reply_to_peer_id", None) is not None:
+                reply_header = getattr(message, "reply_to", None)
+                reply_id = getattr(reply_header, "reply_to_msg_id", None)
+                if not reply_id or getattr(reply_header, "reply_to_peer_id", None) is not None:
                     continue
                 reply_message = replies_by_id.get(int(reply_id))
                 if reply_message is not None:
