@@ -7,11 +7,15 @@ for the UI layer, handling connection management and event dispatching.
 import asyncio
 import copy
 import logging
+import inspect
 from collections.abc import AsyncIterator, Callable
 from pathlib import Path
 from typing import Any
 
-from telethon import TelegramClient, events
+from telethon import TelegramClient, events, utils as tl_utils
+from telethon.extensions import BinaryReader
+from telethon.tl import types as tl_types
+from telethon.tl.custom import Message as CustomMessage
 from telethon.tl.types import (
     Dialog,
     Message,
@@ -24,7 +28,8 @@ from telethon.tl.types import (
     UserStatusRecently,
 )
 
-from linuxgram.utils.config import Config, get_session_path
+from linuxgram.core.history_cache import HistoryCache
+from linuxgram.utils.config import Config, get_cache_dir, get_session_path
 from linuxgram.utils.formatting import to_local_datetime
 from linuxgram.utils.i18n import tr
 
@@ -48,6 +53,7 @@ class LinuxGramClient:
         self._config = config
         self._client: TelegramClient | None = client
         self._connected = client is not None and client.is_connected()
+        self._history_cache = HistoryCache(get_cache_dir() / "history.sqlite3")
 
         # Callbacks for events
         self._new_message_callbacks: list[Callable[[events.NewMessage.Event], Any]] = []
@@ -282,6 +288,108 @@ class LinuxGramClient:
     # Message Operations
     # =========================================================================
 
+    async def get_cached_messages(
+        self,
+        chat: Any,
+        limit: int = 50,
+        offset_id: int = 0,
+        reply_to: int | None = None,
+    ) -> list[Any]:
+        """Return a cached history page, restoring Telethon message helpers."""
+        if not self._client or self._config.history_cache_days <= 0:
+            return []
+
+        try:
+            peer_id = tl_utils.get_peer_id(chat)
+            input_chat = tl_utils.get_input_peer(chat)
+            payloads = await self._history_cache.get_page(
+                peer_id,
+                int(reply_to or 0),
+                limit,
+                offset_id,
+                self._config.history_cache_days,
+            )
+            messages = []
+            custom_parameters = inspect.signature(CustomMessage.__init__).parameters
+            for payload in payloads:
+                try:
+                    raw_message = BinaryReader(payload).tgread_object()
+                    if not isinstance(raw_message, (tl_types.Message, tl_types.MessageService)):
+                        continue
+                    values = {
+                        name: getattr(raw_message, name, None)
+                        for name in custom_parameters
+                        if name != "self"
+                    }
+                    message = CustomMessage(**values)
+                    message._finish_init(self._client, {}, input_chat)
+                    messages.append(message)
+                except Exception:
+                    logger.warning("Skipping an unreadable cached Telegram message", exc_info=True)
+
+            messages_by_id = {
+                message.id: message for message in messages
+                if getattr(message, "id", None) is not None
+            }
+            for message in messages:
+                reply_header = getattr(message, "reply_to", None)
+                reply_id = getattr(reply_header, "reply_to_msg_id", None)
+                if reply_id in messages_by_id:
+                    message.reply_to_msg = messages_by_id[reply_id]
+            return messages
+        except Exception:
+            logger.warning("Could not read cached Telegram history", exc_info=True)
+            return []
+
+    async def set_history_cache_days(self, ttl_days: int) -> None:
+        """Apply a cache retention setting and immediately remove expired data."""
+        if ttl_days not in {0, 1, 7, 30}:
+            raise ValueError("History cache retention must be 0, 1, 7, or 30 days")
+        self._config.history_cache_days = ttl_days
+        await self._history_cache.prune(ttl_days)
+
+    async def _store_cached_messages(
+        self, chat: Any, messages: list[Any], reply_to: int | None
+    ) -> None:
+        if self._config.history_cache_days <= 0 or not messages:
+            return
+        try:
+            peer_id = tl_utils.get_peer_id(chat)
+            raw_parameters_cache: dict[type, tuple[str, ...]] = {}
+            records = []
+            for message in messages:
+                message_id = getattr(message, "id", None)
+                if not message_id:
+                    continue
+                raw_class = (
+                    tl_types.MessageService
+                    if getattr(message, "action", None) is not None
+                    else tl_types.Message
+                )
+                parameter_names = raw_parameters_cache.get(raw_class)
+                if parameter_names is None:
+                    parameter_names = tuple(
+                        name for name in inspect.signature(raw_class.__init__).parameters
+                        if name != "self"
+                    )
+                    raw_parameters_cache[raw_class] = parameter_names
+                values = {
+                    name: getattr(message, name, None)
+                    for name in parameter_names
+                }
+                raw_message = raw_class(**values)
+                payload = bytes(raw_message)
+                message_date = int(getattr(getattr(message, "date", None), "timestamp", lambda: 0)())
+                records.append((int(message_id), message_date, payload))
+            await self._history_cache.store_page(
+                peer_id,
+                int(reply_to or 0),
+                records,
+                self._config.history_cache_days,
+            )
+        except Exception:
+            logger.warning("Could not update cached Telegram history", exc_info=True)
+
     async def get_messages(
         self,
         chat: Any,
@@ -363,6 +471,7 @@ class LinuxGramClient:
             except Exception as e:
                 logger.debug("Could not fetch reply message: %s", e)
 
+        await self._store_cached_messages(chat, messages, reply_to)
         return messages
 
     async def iter_messages(

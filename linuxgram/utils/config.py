@@ -168,6 +168,7 @@ class Config:
     language: str = "ru"
     message_preview_length: int = 50
     max_messages_to_load: int = 100
+    history_cache_days: int = 7
 
     # Accessibility settings
     announce_new_messages: bool = True
@@ -206,6 +207,7 @@ class Config:
             "language": self.language,
             "message_preview_length": self.message_preview_length,
             "max_messages_to_load": self.max_messages_to_load,
+            "history_cache_days": self.history_cache_days,
             "announce_new_messages": self.announce_new_messages,
             "announce_sent_messages": self.announce_sent_messages,
             "high_contrast": self.high_contrast,
@@ -270,6 +272,8 @@ class Config:
             self.message_preview_length = int(data["message_preview_length"])
         if "max_messages_to_load" in data:
             self.max_messages_to_load = int(data["max_messages_to_load"])
+        if data.get("history_cache_days") in {0, 1, 7, 30}:
+            self.history_cache_days = int(data["history_cache_days"])
         if "announce_new_messages" in data:
             self.announce_new_messages = bool(data["announce_new_messages"])
         if "announce_sent_messages" in data:
