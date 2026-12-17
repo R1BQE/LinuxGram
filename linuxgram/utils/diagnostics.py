@@ -143,7 +143,7 @@ def instrument_class(cls: type, *, include: Any) -> type:
             @functools.wraps(descriptor)
             def sync_wrapper(self, *args, __fn=descriptor, __name=name, **kwargs):
                 started = time.monotonic()
-                log_event("call_started", component=cls.__name__, method=__name__)
+                log_event("call_started", component=cls.__name__, method=__name__, **_safe_call_metadata(__fn, args, kwargs))
                 try:
                     result = __fn(self, *args, **kwargs)
                     log_event("call_finished", component=cls.__name__, method=__name__, duration_ms=round((time.monotonic()-started)*1000, 2), result_type=type(result).__name__)
