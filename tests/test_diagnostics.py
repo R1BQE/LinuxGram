@@ -6,8 +6,8 @@ from linuxgram.utils.diagnostics import instrument_class, log_announcement
 
 def _event_payload(record: logging.LogRecord) -> tuple[str, dict]:
     message = record.getMessage()
-    prefix, payload = message.split(" ", 1)
-    return prefix, json.loads(payload)
+    _event, _name, payload = message.split(" ", 2)
+    return _name, json.loads(payload)
 
 
 def test_instrument_class_records_original_method_name(caplog):
