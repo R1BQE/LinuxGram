@@ -30,6 +30,12 @@ class HistoryCache:
         connection.execute("PRAGMA synchronous=NORMAL")
         connection.execute("PRAGMA busy_timeout=5000")
         connection.execute("PRAGMA max_page_count=65536")
+        schema_version = connection.execute("PRAGMA user_version").fetchone()[0]
+        if schema_version > 1:
+            connection.close()
+            raise sqlite3.DatabaseError(
+                f"History cache schema {schema_version} is newer than supported schema 1"
+            )
         connection.execute(
             """
             CREATE TABLE IF NOT EXISTS history_messages (
@@ -57,7 +63,8 @@ class HistoryCache:
             )
             """
         )
-        connection.execute("PRAGMA user_version=1")
+        if schema_version == 0:
+            connection.execute("PRAGMA user_version=1")
         connection.commit()
         try:
             self.path.chmod(0o600)
@@ -73,6 +80,7 @@ class HistoryCache:
     def _prune(connection: sqlite3.Connection, ttl_days: int) -> None:
         if ttl_days <= 0:
             connection.execute("DELETE FROM history_messages")
+            connection.execute("DELETE FROM history_sync")
             return
         cutoff = int(time.time()) - ttl_days * 86400
         connection.execute(
@@ -149,7 +157,7 @@ class HistoryCache:
         ids = [record[0] for record in records]
         placeholders = ",".join("?" for _ in ids)
         low_id, high_id = min(ids), max(ids)
-        with self._connect() as connection:
+        with closing(self._connect()) as connection:
             self._prune(connection, ttl_days)
             # Reconcile the fetched ID range so deleted Telegram messages do
             # not remain visible in the local cache indefinitely.
@@ -196,6 +204,7 @@ class HistoryCache:
             return
         with self._connect() as connection:
             connection.execute("DELETE FROM history_messages")
+            connection.execute("DELETE FROM history_sync")
             connection.commit()
 
     async def prune(self, ttl_days: int) -> None:
