@@ -7860,6 +7860,11 @@ class MainWindow(Gtk.ApplicationWindow):
         log_event(
             "message_row_removal_started",
             message_id=message_id,
+            row_index=row.get_index() if row is not None else None,
+            row_message_ids=[
+                int(item.id) for item in getattr(row, "messages", [])
+                if getattr(item, "id", None) is not None
+            ],
             focus_widget=type(focus_before).__name__ if focus_before else None,
             focus_inside_row=bool(row and focus_before and self._is_widget_inside(focus_before, row)),
             row_found=row is not None,
@@ -7877,11 +7882,21 @@ class MainWindow(Gtk.ApplicationWindow):
                 for album_message in row.messages:
                     self._message_rows[album_message.id] = row
 
+        focus_after = self.get_focus()
+        focus_row = focus_after
+        while focus_row is not None and not isinstance(focus_row, MessageRow):
+            focus_row = focus_row.get_parent()
+        focus_message_ids = [
+            int(item.id) for item in getattr(focus_row, "messages", [])
+            if getattr(item, "id", None) is not None
+        ]
         log_event(
             "message_row_removal_finished",
             message_id=message_id,
             has_message_rows=self._messages_listbox.get_first_child() is not None,
-            focus_widget=type(self.get_focus()).__name__ if self.get_focus() else None,
+            focus_widget=type(focus_after).__name__ if focus_after else None,
+            focused_row_index=focus_row.get_index() if focus_row is not None else None,
+            focused_row_message_ids=focus_message_ids,
         )
         if announce:
             self._announcer.announce("Message deleted")
