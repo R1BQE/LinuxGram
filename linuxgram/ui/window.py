@@ -36,6 +36,7 @@ from linuxgram.ui.widgets.voice_player import VoicePlayerWidget
 from linuxgram.ui.widgets.voice_recorder import VoiceRecorderWidget
 from linuxgram.utils.async_bridge import create_task_with_callback, run_async
 from linuxgram.utils.config import Config, get_cache_dir
+from linuxgram.utils.diagnostics import log_event
 from linuxgram.utils.formatting import (
     format_message_preview,
     get_media_duration,
@@ -1667,10 +1668,57 @@ class MainWindow(Gtk.ApplicationWindow):
         self._setup_shortcuts()
         self._setup_event_handlers()
 
+        # Record keyboard shortcuts/navigation and focus changes without logging
+        # ordinary typed characters or message contents.
+        self.connect("notify::focus-widget", self._on_diagnostic_focus_changed)
+        diagnostic_keys = Gtk.EventControllerKey()
+        diagnostic_keys.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
+        diagnostic_keys.connect("key-pressed", self._on_diagnostic_key_pressed)
+        self.add_controller(diagnostic_keys)
+
         # Set up accessibility
         self.update_property(
             [Gtk.AccessibleProperty.LABEL],
             [tr(f"LinuxGram main window, logged in as {user_name}")],
+        )
+
+    def _on_diagnostic_key_pressed(
+        self,
+        controller: Gtk.EventControllerKey,
+        keyval: int,
+        keycode: int,
+        state: int,
+    ) -> bool:
+        """Log shortcuts and navigation keys, never ordinary typed text."""
+        from gi.repository import Gdk
+
+        key_name = Gdk.keyval_name(keyval) or str(keyval)
+        modifiers = int(state)
+        navigation_keys = {
+            Gdk.KEY_Tab, Gdk.KEY_ISO_Left_Tab, Gdk.KEY_Return, Gdk.KEY_KP_Enter,
+            Gdk.KEY_Escape, Gdk.KEY_Delete, Gdk.KEY_BackSpace, Gdk.KEY_Up,
+            Gdk.KEY_Down, Gdk.KEY_Left, Gdk.KEY_Right, Gdk.KEY_Page_Up,
+            Gdk.KEY_Page_Down, Gdk.KEY_Home, Gdk.KEY_End, Gdk.KEY_space,
+        }
+        if modifiers or keyval in navigation_keys or key_name.startswith("F"):
+            focus = self.get_focus()
+            log_event(
+                "keyboard",
+                key=key_name,
+                keycode=keycode,
+                modifiers=modifiers,
+                focus_widget=type(focus).__name__ if focus else None,
+                focus_name=focus.get_name() if focus else None,
+            )
+        return False
+
+    def _on_diagnostic_focus_changed(self, *_args: Any) -> None:
+        """Record focus transitions to help diagnose unexpected focus jumps."""
+        focus = self.get_focus()
+        log_event(
+            "focus_changed",
+            widget=type(focus).__name__ if focus else None,
+            widget_name=focus.get_name() if focus else None,
         )
 
     def _build_ui(self) -> None:
@@ -7806,6 +7854,19 @@ class MainWindow(Gtk.ApplicationWindow):
     def _on_message_deleted(self, message: Any, *, announce: bool = True) -> None:
         """Remove a deleted message while retaining the other items of its album."""
         message_id = getattr(message, "id", None)
+        root = self.get_root()
+        focus_before = root.get_focus() if root else None
+        row = self._message_rows.get(message_id)
+        row_index = self._messages_listbox.get_row_at_index(
+            self._messages_listbox.get_row_at_index(0).get_index()
+        ) if self._messages_listbox.get_first_child() else None
+        log_event(
+            "message_row_removal_started",
+            message_id=message_id,
+            focus_widget=type(focus_before).__name__ if focus_before else None,
+            focus_inside_row=bool(row and focus_before and self._is_widget_inside(focus_before, row)),
+            row_found=row is not None,
+        )
         self._selected_message_ids.discard(message_id)
         row = self._message_rows.pop(message_id, None)
         if row is not None:
@@ -7819,6 +7880,12 @@ class MainWindow(Gtk.ApplicationWindow):
                 for album_message in row.messages:
                     self._message_rows[album_message.id] = row
 
+        log_event(
+            "message_row_removal_finished",
+            message_id=message_id,
+            remaining_rows=self._messages_listbox.get_n_rows(),
+            focus_widget=type(self.get_focus()).__name__ if self.get_focus() else None,
+        )
         if announce:
             self._announcer.announce("Message deleted")
 
