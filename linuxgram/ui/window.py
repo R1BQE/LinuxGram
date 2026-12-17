@@ -6881,6 +6881,7 @@ class MainWindow(Gtk.ApplicationWindow):
 
     def _on_mark_read_error(self, error: Exception, chat_name: str) -> None:
         """Handle mark as read error."""
+        self._mark_read_advance_chat = False
         self._announcer.announce(f"Failed to mark {chat_name} as read: {error}")
         logger.exception("Failed to mark chat as read: %s", error)
 
