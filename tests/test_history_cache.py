@@ -66,3 +66,15 @@ async def test_history_cache_file_is_private(tmp_path):
 
     assert path.stat().st_mode & 0o777 == 0o600
     assert path.parent.stat().st_mode & 0o777 == 0o700
+
+
+
+@pytest.mark.asyncio
+async def test_history_cache_records_last_successful_sync(tmp_path):
+    cache = HistoryCache(tmp_path / "history.sqlite3")
+    await cache.store_page(100, 55, [(1, 1, b"topic message")], ttl_days=7)
+
+    synced_at = await cache.get_last_sync(100, 55)
+
+    assert synced_at is not None
+    assert synced_at > 0

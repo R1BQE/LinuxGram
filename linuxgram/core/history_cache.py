@@ -29,6 +29,7 @@ class HistoryCache:
         connection.execute("PRAGMA journal_mode=WAL")
         connection.execute("PRAGMA synchronous=NORMAL")
         connection.execute("PRAGMA busy_timeout=5000")
+        connection.execute("PRAGMA max_page_count=65536")
         connection.execute(
             """
             CREATE TABLE IF NOT EXISTS history_messages (
@@ -46,6 +47,17 @@ class HistoryCache:
             "CREATE INDEX IF NOT EXISTS idx_history_cached_at "
             "ON history_messages(cached_at)"
         )
+        connection.execute(
+            """
+            CREATE TABLE IF NOT EXISTS history_sync (
+                peer_id INTEGER NOT NULL,
+                topic_id INTEGER NOT NULL DEFAULT 0,
+                synced_at INTEGER NOT NULL,
+                PRIMARY KEY (peer_id, topic_id)
+            )
+            """
+        )
+        connection.execute("PRAGMA user_version=1")
         connection.commit()
         try:
             self.path.chmod(0o600)
@@ -67,6 +79,7 @@ class HistoryCache:
             "DELETE FROM history_messages WHERE cached_at < ?",
             (cutoff,),
         )
+        connection.execute("DELETE FROM history_sync WHERE synced_at < ?", (cutoff,))
 
     async def get_page(
         self,
@@ -164,6 +177,15 @@ class HistoryCache:
                     for mid, message_date, payload in records
                 ],
             )
+            connection.execute(
+                """
+                INSERT INTO history_sync (peer_id, topic_id, synced_at)
+                VALUES (?, ?, ?)
+                ON CONFLICT(peer_id, topic_id) DO UPDATE SET
+                    synced_at = excluded.synced_at
+                """,
+                (peer_id, topic_id, now),
+            )
             connection.commit()
 
     async def clear(self) -> None:
@@ -188,3 +210,17 @@ class HistoryCache:
         with self._connect() as connection:
             self._prune(connection, ttl_days)
             connection.commit()
+
+    async def get_last_sync(self, peer_id: int, topic_id: int = 0) -> int | None:
+        """Return the Unix timestamp of the most recent successful page sync."""
+        return await asyncio.to_thread(self._get_last_sync, peer_id, topic_id)
+
+    def _get_last_sync(self, peer_id: int, topic_id: int) -> int | None:
+        if not self.path.exists():
+            return None
+        with closing(self._connect()) as connection:
+            row = connection.execute(
+                "SELECT synced_at FROM history_sync WHERE peer_id = ? AND topic_id = ?",
+                (peer_id, topic_id),
+            ).fetchone()
+        return int(row[0]) if row else None
