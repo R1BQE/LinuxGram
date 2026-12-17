@@ -612,5 +612,13 @@
   "Edited": "Изменено",
   "Forwarded from": "Переслано от",
   "Forwarded message": "Пересланное сообщение",
-  "Announce focused message date and edit status": "Произнести дату, время и статус изменения сообщения"
+  "Announce focused message date and edit status": "Произнести дату, время и статус изменения сообщения",
+  "Forward source: {forwarded_name}": "Источник пересылки: {forwarded_name}",
+  "Forwarded from {forwarded_name}": "Переслано от {forwarded_name}",
+  "Reply to {sender}: {preview}": "Ответ на сообщение от {sender}: {preview}",
+  "Reply to {reply_sender}: ": "Ответ на сообщение от {reply_sender}: ",
+  "Reply to a message: ": "Ответ на сообщение: ",
+  "Go to replied-to message": "Перейти к исходному сообщению",
+  "Could not open the original replied-to message": "Не удалось открыть исходное сообщение, на которое дан ответ",
+  "Telegram user": "Пользователь Telegram"
 }
