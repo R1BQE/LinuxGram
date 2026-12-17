@@ -13,6 +13,7 @@ gi.require_version("Gtk", "4.0")
 from gi.repository import Gtk
 
 from linuxgram.utils.i18n import tr
+from linuxgram.utils.diagnostics import log_announcement
 
 logger = logging.getLogger(__name__)
 
@@ -57,6 +58,7 @@ class ScreenReaderAnnouncer:
         message = tr(message)
         if priority is None:
             priority = Gtk.AccessibleAnnouncementPriority.MEDIUM
+        log_announcement(message, priority=str(priority))
 
         if self._has_announce:
             try:
