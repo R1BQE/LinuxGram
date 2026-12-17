@@ -202,7 +202,7 @@ class HistoryCache:
     def _clear(self) -> None:
         if not self.path.exists():
             return
-        with self._connect() as connection:
+        with closing(self._connect()) as connection:
             connection.execute("DELETE FROM history_messages")
             connection.execute("DELETE FROM history_sync")
             connection.commit()
@@ -216,7 +216,7 @@ class HistoryCache:
     def _prune_file(self, ttl_days: int) -> None:
         if not self.path.exists():
             return
-        with self._connect() as connection:
+        with closing(self._connect()) as connection:
             self._prune(connection, ttl_days)
             connection.commit()
 
