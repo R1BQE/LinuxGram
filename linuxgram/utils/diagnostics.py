@@ -168,7 +168,7 @@ def log_event(event: str, **fields: Any) -> None:
     safe_fields = {
         str(key): value
         for key, value in fields.items()
-        if value is None or isinstance(value, (str, int, float, bool))
+        if value is None or isinstance(value, (str, int, float, bool)) or (isinstance(value, (list, tuple)) and all(item is None or isinstance(item, (str, int, float, bool)) for item in value))
     }
     logging.getLogger("linuxgram.diagnostics").debug(
         "EVENT %s %s",
