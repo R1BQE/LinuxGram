@@ -1356,13 +1356,35 @@ class MessageRow(Gtk.ListBoxRow):
 
         include_sender = getattr(self._config, "announce_sender_name", True)
         sender_after = getattr(self._config, "sender_name_position", "before") == "after"
-        message_part = f"{time_str}: {reply_prefix}{content}{status_suffix}{buttons_suffix}"
+        forwarded = getattr(self.message, "fwd_from", None)
+        forwarded_suffix = ""
+        if forwarded is not None:
+            forwarded_name = getattr(forwarded, "from_name", None)
+            if not forwarded_name:
+                forward_peer = getattr(self.message, "forward", None)
+                forward_sender = getattr(forward_peer, "sender", None)
+                forwarded_name = (
+                    getattr(forward_sender, "title", None)
+                    or getattr(forward_sender, "first_name", None)
+                    or getattr(forward_sender, "username", None)
+                )
+            forwarded_suffix = (
+                tr(f"Forwarded from {forwarded_name}")
+                if forwarded_name
+                else tr("Forwarded message")
+            )
+
+        message_part = f"{reply_prefix}{content}{status_suffix}{buttons_suffix}"
+        if forwarded_suffix:
+            message_part = f"{forwarded_suffix}. {message_part}"
         if include_sender and sender_after:
             accessible_label = f"{selection_prefix}{message_part}, {sender}"
         elif include_sender:
             accessible_label = f"{selection_prefix}{sender}, {message_part}"
         else:
             accessible_label = f"{selection_prefix}{message_part}"
+        if time_str:
+            accessible_label = f"{accessible_label}, {time_str}"
         self.update_property(
             [Gtk.AccessibleProperty.LABEL],
             [accessible_label],
@@ -1440,6 +1462,7 @@ class MainWindow(Gtk.ApplicationWindow):
         self._dialog_render_generation = 0
         self._message_rows: dict[int, MessageRow] = {}  # Track message rows by ID
         self._selected_message_ids: set[int] = set()
+        self._mark_read_advance_chat = False
         self._muted_chats: set[int] = set()  # Track muted chat IDs locally
         self._reply_to_message: Any = None  # Message being replied to
         self._editing_message: Any = None  # Message being edited
@@ -2870,12 +2893,14 @@ class MainWindow(Gtk.ApplicationWindow):
                 item = getattr(current, "dialog", None)
                 if item is not None:
                     self._context_menu_dialog = item
+                    self._mark_read_advance_chat = True
                     self._on_mark_as_read(None, None)
                     return True
             current = current.get_parent()
         selected = self._chat_listbox.get_selected_row()
         if isinstance(selected, ChatRow):
             self._context_menu_dialog = selected.dialog
+            self._mark_read_advance_chat = True
             self._on_mark_as_read(None, None)
         else:
             self._announcer.announce("Focus a chat or folder first")
@@ -3266,6 +3291,7 @@ class MainWindow(Gtk.ApplicationWindow):
             return configured == accelerator
 
         callbacks = {
+            "announce_message_datetime": self._on_announce_message_datetime_shortcut,
             "cancel_voice_recording": self._on_cancel_voice_recording_shortcut,
             "copy_message_text": self._on_copy_message_text_shortcut,
             "show_message_text": self._on_show_message_text_shortcut,
@@ -6811,8 +6837,27 @@ class MainWindow(Gtk.ApplicationWindow):
             if row:
                 row.update_dialog(dialog)
 
+            self._update_folder_counts()
             self._announcer.announce(f"{chat_name} marked as read")
+            if self._mark_read_advance_chat:
+                self._mark_read_advance_chat = False
+                current_row = self._dialog_rows.get(chat_id)
+                next_row = (
+                    current_row.get_next_sibling()
+                    if current_row is not None
+                    else None
+                )
+                while next_row is not None and not isinstance(next_row, ChatRow):
+                    next_row = next_row.get_next_sibling()
+                if not isinstance(next_row, ChatRow):
+                    next_row = self._chat_listbox.get_first_child()
+                    while next_row is not None and not isinstance(next_row, ChatRow):
+                        next_row = next_row.get_next_sibling()
+                if isinstance(next_row, ChatRow):
+                    self._chat_listbox.select_row(next_row)
+                    next_row.grab_focus()
         else:
+            self._mark_read_advance_chat = False
             self._announcer.announce(f"Failed to mark {chat_name} as read")
 
     def _on_mark_read_error(self, error: Exception, chat_name: str) -> None:
@@ -7355,45 +7400,55 @@ class MainWindow(Gtk.ApplicationWindow):
     # =========================================================================
 
     def _on_delete_message_for_all(self, action: Gio.SimpleAction, param: None) -> None:
-        """Delete message for everyone."""
+        """Delete selected messages for everyone, or the context message."""
         message = self._context_menu_message
-        if not message:
-            return
-
-        self._delete_message(message, revoke=True)
+        if message is not None:
+            self._delete_message(message, revoke=True)
 
     def _on_delete_message_for_me(self, action: Gio.SimpleAction, param: None) -> None:
-        """Delete message for self only."""
+        """Delete selected messages for self, or the context message."""
         message = self._context_menu_message
-        if not message:
-            return
-
-        self._delete_message(message, revoke=False)
+        if message is not None:
+            self._delete_message(message, revoke=False)
 
     def _delete_message(self, message: Any, revoke: bool) -> None:
-        """Delete a message.
-
-        Args:
-            message: The message to delete.
-            revoke: If True, delete for everyone.
-        """
+        """Delete selected messages, or the focused/context message when none are selected."""
         if not self._current_dialog:
             return
 
+        selected = self._get_selected_messages()
+        messages = selected if selected else [message]
+        message_ids = list(dict.fromkeys(
+            int(item.id) for item in messages if getattr(item, "id", None) is not None
+        ))
+        if not message_ids:
+            return
+
         action_text = "for everyone" if revoke else "for me"
-        self._announcer.announce(f"Deleting message {action_text}")
+        self._announcer.announce(
+            f"Deleting {len(message_ids)} messages {action_text}"
+            if len(message_ids) > 1
+            else f"Deleting message {action_text}"
+        )
 
         create_task_with_callback(
             self._client.delete_messages(
                 self._current_dialog.entity,
-                [message.id],
+                message_ids,
                 revoke=revoke,
             ),
-            lambda _: self._on_message_deleted(message),
+            lambda _: self._on_messages_deleted(messages),
             self._on_message_delete_error,
         )
 
-    def _on_message_deleted(self, message: Any) -> None:
+    def _on_messages_deleted(self, messages: list[Any]) -> None:
+        for message in messages:
+            self._on_message_deleted(message, announce=False)
+        self._announcer.announce(
+            f"{len(messages)} messages deleted" if len(messages) > 1 else "Message deleted"
+        )
+
+    def _on_message_deleted(self, message: Any, *, announce: bool = True) -> None:
         """Remove a deleted message while retaining the other items of its album."""
         message_id = getattr(message, "id", None)
         self._selected_message_ids.discard(message_id)
@@ -7409,7 +7464,8 @@ class MainWindow(Gtk.ApplicationWindow):
                 for album_message in row.messages:
                     self._message_rows[album_message.id] = row
 
-        self._announcer.announce("Message deleted")
+        if announce:
+            self._announcer.announce("Message deleted")
 
     def _on_message_delete_error(self, error: Exception) -> None:
         """Handle message deletion error."""
