@@ -6580,6 +6580,8 @@ class MainWindow(Gtk.ApplicationWindow):
         )
         if dialog is None:
             dialog = self._create_dialog_stub(entity)
+            # Dialog.id uses Telethon's marked peer ID (not the raw entity ID).
+            dialog.id = dialog_id
 
         same_chat = (
             self._current_dialog is not None
