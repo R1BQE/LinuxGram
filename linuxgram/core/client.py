@@ -522,7 +522,30 @@ class LinuxGramClient:
         """
         if not self._client:
             raise RuntimeError("Client not connected")
-        return await self._client.send_message(chat, text, reply_to=reply_to)
+        chat_id = getattr(chat, "id", None)
+        logger.debug(
+            "Telegram send_message started: chat_id=%s reply_to=%s text_length=%d",
+            chat_id, reply_to, len(text or ""),
+        )
+        try:
+            result = await self._client.send_message(chat, text, reply_to=reply_to)
+            logger.info(
+                "Telegram send_message succeeded: chat_id=%s message_id=%s",
+                chat_id, getattr(result, "id", None),
+            )
+            return result
+        except Exception as error:
+            wait_seconds = getattr(error, "seconds", None)
+            if wait_seconds is not None:
+                logger.warning(
+                    "Telegram rate limit on send_message: chat_id=%s wait_seconds=%s",
+                    chat_id, wait_seconds,
+                )
+            logger.exception(
+                "Telegram send_message failed: chat_id=%s error_type=%s",
+                chat_id, type(error).__name__,
+            )
+            raise
 
     async def send_file(
         self,
@@ -589,8 +612,25 @@ class LinuxGramClient:
         """
         if not self._client:
             raise RuntimeError("Client not connected")
-        result = await self._client.delete_messages(chat, message_ids, revoke=revoke)
-        return result.pts_count if hasattr(result, "pts_count") else len(message_ids)
+        chat_id = getattr(chat, "id", None)
+        logger.debug(
+            "Telegram delete_messages started: chat_id=%s message_ids=%s revoke=%s",
+            chat_id, message_ids, revoke,
+        )
+        try:
+            result = await self._client.delete_messages(chat, message_ids, revoke=revoke)
+            deleted_count = result.pts_count if hasattr(result, "pts_count") else len(message_ids)
+            logger.info(
+                "Telegram delete_messages succeeded: chat_id=%s requested=%d result=%d",
+                chat_id, len(message_ids), deleted_count,
+            )
+            return deleted_count
+        except Exception as error:
+            logger.exception(
+                "Telegram delete_messages failed: chat_id=%s message_ids=%s error_type=%s",
+                chat_id, message_ids, type(error).__name__,
+            )
+            raise
 
     async def forward_messages(
         self,
