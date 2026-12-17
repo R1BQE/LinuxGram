@@ -205,7 +205,6 @@ class LinuxGramApplication(Gtk.Application):
         language_label = Gtk.Label(label=tr("Interface language"))
         language_label.set_xalign(0)
         language_label.set_hexpand(True)
-        language_label.set_mnemonic_widget(language_selector)
         language_row.append(language_label)
 
         # Gtk.DropDown exposes its selected item and model strings to AT-SPI.
@@ -214,6 +213,7 @@ class LinuxGramApplication(Gtk.Application):
         language_selector = Gtk.DropDown.new(language_model, None)
         language_selector.set_selected(0 if self._config.language == "ru" else 1)
         language_selector.set_enable_search(False)
+        language_label.set_mnemonic_widget(language_selector)
         language_selector.update_property(
             [Gtk.AccessibleProperty.LABEL, Gtk.AccessibleProperty.HELP_TEXT],
             [tr("Interface language"), tr("Choose the language used by LinuxGram")],
@@ -246,7 +246,6 @@ class LinuxGramApplication(Gtk.Application):
         cache_label = Gtk.Label(label=tr("Keep downloaded message history"))
         cache_label.set_xalign(0)
         cache_label.set_hexpand(True)
-        cache_label.set_mnemonic_widget(cache_selector)
         cache_row.append(cache_label)
 
         cache_values = [0, 1, 7, 30]
@@ -262,6 +261,7 @@ class LinuxGramApplication(Gtk.Application):
             if self._config.history_cache_days in cache_values else 2
         )
         cache_selector.set_enable_search(False)
+        cache_label.set_mnemonic_widget(cache_selector)
         cache_selector.update_property(
             [Gtk.AccessibleProperty.LABEL, Gtk.AccessibleProperty.HELP_TEXT],
             [
