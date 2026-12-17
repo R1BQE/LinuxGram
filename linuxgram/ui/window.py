@@ -6695,11 +6695,9 @@ class MainWindow(Gtk.ApplicationWindow):
         last_message = target.message if hasattr(target, "message") else None
 
         async def mark_target_read() -> bool:
-            read_result = await self._client.mark_read(target.entity, last_message)
-            clear_result = await self._client.mark_dialog_unread(
-                target.entity, unread=False
-            )
-            return bool(read_result or clear_result)
+            await self._client.mark_read(target.entity, last_message)
+            await self._client.mark_dialog_unread(target.entity, unread=False)
+            return True
 
         create_task_with_callback(
             mark_target_read(),
@@ -6847,6 +6845,8 @@ class MainWindow(Gtk.ApplicationWindow):
         if result:
             # Update the dialog's unread count
             dialog.unread_count = 0
+            if hasattr(dialog, "unread_mark"):
+                dialog.unread_mark = False
             raw_dialog = getattr(dialog, "dialog", None)
             if raw_dialog is not None and hasattr(raw_dialog, "unread_mark"):
                 raw_dialog.unread_mark = False
