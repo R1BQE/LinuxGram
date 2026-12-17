@@ -11,6 +11,8 @@ from typing import Iterable
 
 logger = logging.getLogger(__name__)
 
+from linuxgram.utils.diagnostics import instrument_class
+
 
 class HistoryCache:
     """Store serialized Telegram messages outside the Telegram session database."""
@@ -233,3 +235,6 @@ class HistoryCache:
                 (peer_id, topic_id),
             ).fetchone()
         return int(row[0]) if row else None
+
+
+instrument_class(HistoryCache, include=lambda name: not name.startswith("__"))
