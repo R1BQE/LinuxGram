@@ -16,7 +16,7 @@ _CONFIGURED = False
 
 def get_log_dir() -> Path:
     """Return the private XDG state directory used for diagnostic logs."""
-    base = Path(os.environ.get("XDG_STATE_HOME", Path.home() / ".local" / "state"))
+    base = Path(os.environ.get("XDG_STATE_HOME") or (Path.home() / ".local" / "state"))
     path = base / "linuxgram" / "logs"
     path.mkdir(parents=True, exist_ok=True, mode=0o700)
     try:
