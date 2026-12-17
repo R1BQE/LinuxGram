@@ -438,17 +438,23 @@ class MessageRow(Gtk.ListBoxRow):
             forwarded_name, forwarded_url = forwarded_source
             if forwarded_url:
                 source_label = tr(f"Forward source: {forwarded_name}")
-                source_button = Gtk.Button(label=source_label)
+                source_button = Gtk.LinkButton.new_with_label(
+                    forwarded_url, source_label
+                )
                 source_button.set_halign(Gtk.Align.START)
                 source_button.set_hexpand(False)
                 source_button.add_css_class("entity-action")
                 source_button.update_property(
                     [Gtk.AccessibleProperty.LABEL], [source_label]
                 )
-                source_button.connect(
-                    "clicked",
-                    lambda _button, url=forwarded_url: self._confirm_and_open_url(url),
-                )
+
+                def on_forward_source_activated(
+                    _button, url=forwarded_url
+                ) -> bool:
+                    self._confirm_and_open_url(url)
+                    return True
+
+                source_button.connect("activate-link", on_forward_source_activated)
                 header.append(source_button)
                 self._entity_action_buttons.append(source_button)
             else:
@@ -1001,14 +1007,19 @@ class MessageRow(Gtk.ListBoxRow):
                 # the correct BUTTON role. The accessible name describes the
                 # action; URLs are not assigned LINK role and cannot launch
                 # a browser through GTK's default link activation.
-                action_widget = Gtk.Button(label=tr(accessible_text))
+                if action == "url":
+                    action_widget = Gtk.LinkButton.new_with_label(
+                        value, visible_text
+                    )
+                else:
+                    action_widget = Gtk.Button(label=tr(accessible_text))
                 action_widget.set_halign(Gtk.Align.START)
                 action_widget.set_hexpand(False)
                 action_widget.add_css_class("entity-action")
                 action_widget.update_property(
-                    [Gtk.AccessibleProperty.LABEL],
-                    [accessible_text],
+                    [Gtk.AccessibleProperty.LABEL], [accessible_text]
                 )
+
                 def on_entity_action_clicked(
                     button,
                     selected_action=action,
@@ -1022,7 +1033,7 @@ class MessageRow(Gtk.ListBoxRow):
                         self._announce(f"Спойлер раскрыт: {selected_text}")
                         return
                     logger.info(
-                        "Message entity button clicked: message_id=%r action=%r "
+                        "Message entity action activated: message_id=%r action=%r "
                         "value=%r",
                         getattr(self.message, "id", None),
                         selected_action,
@@ -1030,9 +1041,7 @@ class MessageRow(Gtk.ListBoxRow):
                     )
                     try:
                         self._activate_message_entity(
-                            selected_action,
-                            selected_value,
-                            selected_description,
+                            selected_action, selected_value, selected_description
                         )
                     except Exception:
                         logger.exception(
@@ -1046,7 +1055,22 @@ class MessageRow(Gtk.ListBoxRow):
                             f"Не удалось выполнить действие: {selected_description}"
                         )
 
-                action_widget.connect("clicked", on_entity_action_clicked)
+                if action == "url":
+                    def on_link_activated(
+                        _link, selected_value=value, selected_description=description
+                    ) -> bool:
+                        on_entity_action_clicked(
+                            _link,
+                            selected_action="url",
+                            selected_value=selected_value,
+                            selected_text=visible_text,
+                            selected_description=selected_description,
+                        )
+                        return True
+
+                    action_widget.connect("activate-link", on_link_activated)
+                else:
+                    action_widget.connect("clicked", on_entity_action_clicked)
                 actions_box.append(action_widget)
                 self._entity_action_buttons.append(action_widget)
             container.append(actions_box)
