@@ -3457,6 +3457,25 @@ class MainWindow(Gtk.ApplicationWindow):
         self._announcer.announce("Start audio playback before changing its speed")
         return True
 
+    def _on_announce_message_datetime_shortcut(self, *args) -> bool:
+        """Announce the focused message's local date, time, and edit status."""
+        row = self._get_text_shortcut_row()
+        if row is None:
+            self._announcer.announce("Focus a message first")
+            return True
+
+        message = row.message
+        message_date = getattr(message, "date", None)
+        if message_date is None:
+            self._announcer.announce("Message date is unavailable")
+            return True
+
+        date_text = to_local_datetime(message_date).strftime("%d.%m.%Y, %H:%M")
+        if getattr(message, "edit_date", None) is not None:
+            date_text = f"{date_text}, {tr('Edited')}"
+        self._announcer.announce(date_text)
+        return True
+
     def _on_announce_chat_status_shortcut(self, *args) -> bool:
         if not self._current_dialog:
             self._announcer.announce("No chat selected")
