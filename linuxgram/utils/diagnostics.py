@@ -119,7 +119,14 @@ def _safe_call_metadata(function: Any, args: tuple[Any, ...], kwargs: dict[str, 
 def instrument_class(cls: type, *, include: Any) -> type:
     """Trace selected methods without serializing message contents or credentials."""
     for name, descriptor in list(vars(cls).items()):
-        if name.startswith("__") or not callable(descriptor) or not include(name):
+        # Preserve descriptor binding semantics; static/class methods are
+        # intentionally left untouched by this instance-method tracer.
+        if (
+            name.startswith("__")
+            or isinstance(descriptor, (staticmethod, classmethod))
+            or not callable(descriptor)
+            or not include(name)
+        ):
             continue
         if getattr(descriptor, "__linuxgram_diagnostics_wrapped__", False):
             continue
