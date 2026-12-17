@@ -43,7 +43,11 @@ class _PrivateRotatingHandler(RotatingFileHandler):
 
 
 def setup_logging() -> Path:
-    """Enable detailed file logging and retain concise INFO console output."""
+    """Enable detailed file logging and retain concise INFO console output.
+
+    Rotation is deliberately bounded to about 8 MiB total (2 MiB plus three
+    backups) so diagnostic files remain practical to inspect and share.
+    """
     global _CONFIGURED
     log_path = get_log_dir() / "linuxgram.log"
     if _CONFIGURED:
@@ -58,8 +62,8 @@ def setup_logging() -> Path:
 
     file_handler = _PrivateRotatingHandler(
         log_path,
-        maxBytes=10 * 1024 * 1024,
-        backupCount=5,
+        maxBytes=2 * 1024 * 1024,
+        backupCount=3,
         encoding="utf-8",
         delay=False,
     )
@@ -80,7 +84,7 @@ def setup_logging() -> Path:
     _CONFIGURED = True
     logging.getLogger(__name__).info(
         "Diagnostic logging enabled: path=%s max_bytes=%d backups=%d",
-        log_path, 10 * 1024 * 1024, 5,
+        log_path, 2 * 1024 * 1024, 3,
     )
     return log_path
 
@@ -118,6 +122,81 @@ def _safe_call_metadata(function: Any, args: tuple[Any, ...], kwargs: dict[str, 
 
 def instrument_class(cls: type, *, include: Any) -> type:
     """Trace selected methods without serializing message contents or credentials."""
+
+    def make_async_wrapper(method_name: str, method: Any):
+        @functools.wraps(method)
+        async def wrapper(self, *args, **kwargs):
+            started = time.monotonic()
+            log_event(
+                "call_started",
+                component=cls.__name__,
+                method=method_name,
+                **_safe_call_metadata(method, args, kwargs),
+            )
+            try:
+                result = await method(self, *args, **kwargs)
+                log_event(
+                    "call_finished",
+                    component=cls.__name__,
+                    method=method_name,
+                    duration_ms=round((time.monotonic() - started) * 1000, 2),
+                    result_type=type(result).__name__,
+                )
+                return result
+            except asyncio.CancelledError:
+                log_event(
+                    "call_cancelled",
+                    component=cls.__name__,
+                    method=method_name,
+                    duration_ms=round((time.monotonic() - started) * 1000, 2),
+                )
+                raise
+            except Exception as error:
+                logging.getLogger("linuxgram.diagnostics").exception(
+                    "CALL_FAILED component=%s method=%s duration_ms=%.2f error_type=%s",
+                    cls.__name__,
+                    method_name,
+                    (time.monotonic() - started) * 1000,
+                    type(error).__name__,
+                )
+                raise
+
+        wrapper.__linuxgram_diagnostics_wrapped__ = True
+        return wrapper
+
+    def make_sync_wrapper(method_name: str, method: Any):
+        @functools.wraps(method)
+        def wrapper(self, *args, **kwargs):
+            started = time.monotonic()
+            log_event(
+                "call_started",
+                component=cls.__name__,
+                method=method_name,
+                **_safe_call_metadata(method, args, kwargs),
+            )
+            try:
+                result = method(self, *args, **kwargs)
+                log_event(
+                    "call_finished",
+                    component=cls.__name__,
+                    method=method_name,
+                    duration_ms=round((time.monotonic() - started) * 1000, 2),
+                    result_type=type(result).__name__,
+                )
+                return result
+            except Exception as error:
+                logging.getLogger("linuxgram.diagnostics").exception(
+                    "CALL_FAILED component=%s method=%s duration_ms=%.2f error_type=%s",
+                    cls.__name__,
+                    method_name,
+                    (time.monotonic() - started) * 1000,
+                    type(error).__name__,
+                )
+                raise
+
+        wrapper.__linuxgram_diagnostics_wrapped__ = True
+        return wrapper
+
     for name, descriptor in list(vars(cls).items()):
         # Preserve descriptor binding semantics; static/class methods are
         # intentionally left untouched by this instance-method tracer.
@@ -130,37 +209,14 @@ def instrument_class(cls: type, *, include: Any) -> type:
             continue
         if getattr(descriptor, "__linuxgram_diagnostics_wrapped__", False):
             continue
-        if inspect.iscoroutinefunction(descriptor):
-            @functools.wraps(descriptor)
-            async def async_wrapper(self, *args, __fn=descriptor, __name=name, **kwargs):
-                started = time.monotonic()
-                log_event("call_started", component=cls.__name__, method=__name__, **_safe_call_metadata(__fn, args, kwargs))
-                try:
-                    result = await __fn(self, *args, **kwargs)
-                    log_event("call_finished", component=cls.__name__, method=__name__, duration_ms=round((time.monotonic()-started)*1000, 2), result_type=type(result).__name__)
-                    return result
-                except asyncio.CancelledError:
-                    log_event("call_cancelled", component=cls.__name__, method=__name__, duration_ms=round((time.monotonic()-started)*1000, 2))
-                    raise
-                except Exception as error:
-                    logging.getLogger("linuxgram.diagnostics").exception("CALL_FAILED component=%s method=%s duration_ms=%.2f error_type=%s", cls.__name__, __name, (time.monotonic()-started)*1000, type(error).__name__)
-                    raise
-            wrapper = async_wrapper
-        else:
-            @functools.wraps(descriptor)
-            def sync_wrapper(self, *args, __fn=descriptor, __name=name, **kwargs):
-                started = time.monotonic()
-                log_event("call_started", component=cls.__name__, method=__name__, **_safe_call_metadata(__fn, args, kwargs))
-                try:
-                    result = __fn(self, *args, **kwargs)
-                    log_event("call_finished", component=cls.__name__, method=__name__, duration_ms=round((time.monotonic()-started)*1000, 2), result_type=type(result).__name__)
-                    return result
-                except Exception as error:
-                    logging.getLogger("linuxgram.diagnostics").exception("CALL_FAILED component=%s method=%s duration_ms=%.2f error_type=%s", cls.__name__, __name, (time.monotonic()-started)*1000, type(error).__name__)
-                    raise
-            wrapper = sync_wrapper
-        wrapper.__linuxgram_diagnostics_wrapped__ = True
+
+        wrapper = (
+            make_async_wrapper(name, descriptor)
+            if inspect.iscoroutinefunction(descriptor)
+            else make_sync_wrapper(name, descriptor)
+        )
         setattr(cls, name, wrapper)
+
     return cls
 
 def log_announcement(message: str, *, priority: str | None = None) -> None:
