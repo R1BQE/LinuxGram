@@ -35,6 +35,8 @@ from linuxgram.utils.i18n import tr
 
 logger = logging.getLogger(__name__)
 
+from linuxgram.utils.diagnostics import instrument_class
+
 
 class LinuxGramClient:
     """Wrapper around Telethon's TelegramClient.
@@ -1152,3 +1154,13 @@ class LinuxGramClient:
         """
         if self._client:
             await self._client.run_until_disconnected()
+
+
+# Trace Telegram API operations without recording message bodies or credentials.
+instrument_class(
+    LinuxGramClient,
+    include=lambda name: (
+        (not name.startswith("_") and name not in {"is_connected", "is_authorized"})
+        or name.startswith(("on_", "_on_"))
+    ),
+)
