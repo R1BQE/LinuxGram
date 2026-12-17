@@ -7857,9 +7857,6 @@ class MainWindow(Gtk.ApplicationWindow):
         root = self.get_root()
         focus_before = root.get_focus() if root else None
         row = self._message_rows.get(message_id)
-        row_index = self._messages_listbox.get_row_at_index(
-            self._messages_listbox.get_row_at_index(0).get_index()
-        ) if self._messages_listbox.get_first_child() else None
         log_event(
             "message_row_removal_started",
             message_id=message_id,
@@ -7883,7 +7880,7 @@ class MainWindow(Gtk.ApplicationWindow):
         log_event(
             "message_row_removal_finished",
             message_id=message_id,
-            remaining_rows=self._messages_listbox.get_n_rows(),
+            has_message_rows=self._messages_listbox.get_first_child() is not None,
             focus_widget=type(self.get_focus()).__name__ if self.get_focus() else None,
         )
         if announce:
