@@ -137,6 +137,7 @@ The current AppImage bundles LinuxGram and its Python Telegram client dependenci
 | `Alt+B` | Focus the inline bot keyboard on the focused message |
 | `Ctrl+C` (on a message) | Copy the complete text of the focused message |
 | `Alt+C` (on a message) | Open the complete message text in a separate reading window |
+| `Alt+W` (on a message) | Announce the message date, local time, and whether it was edited |
 | `Alt+P` | Play/pause audio on the focused media message; download and open video externally |
 | `Space` (on a focused voice/audio message) | Play or pause the message |
 | `Ctrl+Shift+Left` / `Ctrl+Shift+Right` | Seek 5 seconds backward / forward in the focused audio message |
@@ -149,8 +150,8 @@ The current AppImage bundles LinuxGram and its Python Telegram client dependenci
 | `Right Arrow` | Focus the first media action (download/play) on the focused message |
 | `Page Up` | Load older messages in the current chat |
 | `Ctrl+R` | Start or stop voice message recording (works in any keyboard layout) |
-| `Delete` (on a message) | Delete the message only for yourself |
-| `Shift+Delete` (on a message) | Delete the message for everyone, when Telegram permits it |
+| `Delete` (on a message) | Delete all selected messages for yourself, or the focused message if none are selected |
+| `Shift+Delete` (on a message) | Delete all selected messages for everyone, or the focused message if none are selected, when Telegram permits it |
 | `Alt+Backspace` (on your own message) | Edit the message |
 | `Enter` (on a message) | Reply to that message and focus the composer |
 | `Enter` (on a command action) | Send the command to the current chat |
