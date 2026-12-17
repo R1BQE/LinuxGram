@@ -167,6 +167,10 @@ Message navigation order is consistent in both directions: focus the message row
 
 Letter shortcuts that must work independently of the active keyboard layout use physical XKB keycodes. User assignments can be changed in Preferences.
 
+## Diagnostic logging
+
+Detailed diagnostic logging is enabled automatically. The private rotating log is stored at `~/.local/state/linuxgram/logs/linuxgram.log` (or under `$XDG_STATE_HOME`). It records keyboard shortcuts, focus changes, screen-reader announcements, Telegram operations, and errors. Ordinary typed message text is not logged. The log may contain technical chat/message identifiers; review it before sharing.
+
 ## Accessibility and preferences
 
 - Typing activity announcements are limited to the currently open chat.
