@@ -21,6 +21,8 @@ from linuxgram.utils.config import Config, get_session_path
 
 logger = logging.getLogger(__name__)
 
+from linuxgram.utils.diagnostics import instrument_class
+
 
 class AuthState(Enum):
     """Authentication state machine states."""
@@ -260,3 +262,6 @@ class AuthManager:
         if self._client:
             await self._client.disconnect()
             self._client = None
+
+
+instrument_class(AuthManager, include=lambda name: not name.startswith("__"))
