@@ -48,6 +48,10 @@ def setup_logging() -> Path:
     root = logging.getLogger()
     root.setLevel(logging.DEBUG)
 
+    # Telethon's DEBUG output can include serialized API request data.
+    # Keep it quiet; LinuxGram logs safe operation metadata at its own layer.
+    logging.getLogger("telethon").setLevel(logging.WARNING)
+
     file_handler = _PrivateRotatingHandler(
         log_path,
         maxBytes=10 * 1024 * 1024,
