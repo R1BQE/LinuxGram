@@ -235,6 +235,53 @@ class LinuxGramApplication(Gtk.Application):
 
         language_selector.connect("notify::selected", on_language_changed)
 
+        # -- Message history cache ----------------------------------------
+        cache_heading = Gtk.Label(label=tr("Message history cache"))
+        cache_heading.add_css_class("heading")
+        cache_heading.set_xalign(0)
+        content.append(cache_heading)
+
+        cache_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
+        cache_label = Gtk.Label(label=tr("Keep downloaded message history"))
+        cache_label.set_xalign(0)
+        cache_label.set_hexpand(True)
+        cache_row.append(cache_label)
+
+        cache_values = [0, 1, 7, 30]
+        cache_labels = [
+            tr("Do not cache"),
+            tr("1 day"),
+            tr("7 days"),
+            tr("30 days"),
+        ]
+        cache_selector = Gtk.DropDown.new(Gtk.StringList.new(cache_labels), None)
+        cache_selector.set_selected(
+            cache_values.index(self._config.history_cache_days)
+            if self._config.history_cache_days in cache_values else 2
+        )
+        cache_selector.set_enable_search(False)
+        cache_selector.update_property(
+            [Gtk.AccessibleProperty.LABEL, Gtk.AccessibleProperty.HELP_TEXT],
+            [
+                tr("Keep downloaded message history"),
+                tr("Choose how long locally downloaded message history is retained"),
+            ],
+        )
+        cache_row.append(cache_selector)
+        content.append(cache_row)
+
+        def on_history_cache_changed(selector: Gtk.DropDown, _property: object) -> None:
+            selected = selector.get_selected()
+            if selected >= len(cache_values):
+                return
+            days = cache_values[selected]
+            self._config.history_cache_days = days
+            self._config.save()
+            if self._client is not None:
+                run_async(self._client.set_history_cache_days(days))
+
+        cache_selector.connect("notify::selected", on_history_cache_changed)
+
         # -- Sounds section ------------------------------------------------
 
         sounds_heading = Gtk.Label(label=tr("Sounds"))

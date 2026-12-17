@@ -4819,6 +4819,24 @@ class MainWindow(Gtk.ApplicationWindow):
             try:
                 batch = visible_rows[offset : offset + batch_size]
                 for album_messages in batch:
+                    existing_row = next(
+                        (
+                            self._message_rows[item.id]
+                            for item in album_messages
+                            if getattr(item, "id", None) in self._message_rows
+                        ),
+                        None,
+                    )
+                    if existing_row is not None:
+                        existing_ids = {
+                            getattr(item, "id", None) for item in existing_row.messages
+                        }
+                        for item in album_messages:
+                            if getattr(item, "id", None) not in existing_ids:
+                                existing_row.add_album_message(item)
+                                self._track_message_row(existing_row, item)
+                        continue
+
                     row = MessageRow(
                         album_messages[0], self._media_manager, self._client,
                         grouped_messages=album_messages, config=self._config,
@@ -4980,7 +4998,95 @@ class MainWindow(Gtk.ApplicationWindow):
             self._last_typing_summary.clear()
             self._update_load_older_button_state()
 
-            # Load messages (newest first, then reverse for display)
+            # Prefer the local SQLite page so a previously opened chat becomes
+            # readable immediately, even while Telegram is slow or unavailable.
+            cached_messages = await self._client.get_cached_messages(
+                chat_entity,
+                limit=self._config.max_messages_to_load,
+                reply_to=topic_reply_id,
+            )
+            if cached_messages:
+                if (
+                    self._chat_session_token != session_token
+                    or self._current_dialog is not dialog
+                    or self._current_topic is not topic
+                ):
+                    return
+
+                cached_ids = [
+                    int(message.id) for message in cached_messages
+                    if getattr(message, "id", None)
+                ]
+                self._oldest_loaded_message_id = min(cached_ids) if cached_ids else None
+                self._history_exhausted = (
+                    len(cached_messages) < self._config.max_messages_to_load
+                )
+                rendered = await self._append_message_rows_in_batches(
+                    cached_messages,
+                    int(getattr(getattr(dialog, "dialog", None), "read_outbox_max_id", 0) or 0),
+                    session_token,
+                    dialog,
+                    topic,
+                )
+                if not rendered:
+                    return
+                self._update_load_older_button_state()
+
+                # Refresh the cache in the background. New messages missed while
+                # offline are appended without clearing the focused history list.
+                def on_history_refreshed(fresh_messages: list[Any]) -> None:
+                    if (
+                        self._chat_session_token != session_token
+                        or self._current_dialog is not dialog
+                        or self._current_topic is not topic
+                    ):
+                        return
+                    new_messages = [
+                        message for message in fresh_messages
+                        if getattr(message, "id", None) not in self._message_rows
+                    ]
+                    if new_messages:
+                        run_async(
+                            self._append_message_rows_in_batches(
+                                new_messages,
+                                int(getattr(
+                                    getattr(dialog, "dialog", None),
+                                    "read_outbox_max_id",
+                                    0,
+                                ) or 0),
+                                session_token,
+                                dialog,
+                                topic,
+                            )
+                        )
+                        self._update_load_older_button_state()
+
+                def on_history_refresh_error(error: Exception) -> None:
+                    logger.debug("Background Telegram history refresh failed: %s", error)
+
+                create_task_with_callback(
+                    self._client.get_messages(
+                        chat_entity,
+                        limit=self._config.max_messages_to_load,
+                        reply_to=topic_reply_id,
+                    ),
+                    on_history_refreshed,
+                    on_history_refresh_error,
+                )
+
+                if dialog.unread_count > 0:
+                    dialog.unread_count = 0
+                    dialog_row = self._dialog_rows.get(dialog.id)
+                    if dialog_row:
+                        dialog_row.update_dialog(dialog)
+                create_task_with_callback(
+                    self._client.mark_read(chat_entity),
+                    lambda _result: None,
+                    lambda error: logger.debug("Could not mark cached history as read: %s", error),
+                )
+                return
+
+            # No local page exists yet; fetch the first page from Telegram.
             messages = await self._client.get_messages(
                 chat_entity,
                 limit=self._config.max_messages_to_load,
@@ -5096,15 +5202,40 @@ class MainWindow(Gtk.ApplicationWindow):
         GLib.idle_add(self._update_load_older_button_state)
 
         try:
-            messages = await self._client.get_messages(
+            messages = await self._client.get_cached_messages(
                 dialog.entity,
                 limit=self._config.max_messages_to_load,
                 offset_id=self._oldest_loaded_message_id,
-                reply_to=(
-                    int(getattr(topic, "id", 0))
-                    if topic is not None else None
-                ),
+                reply_to=int(getattr(topic, "id", 0)) if topic is not None else None,
             )
+            if not messages:
+                messages = await self._client.get_messages(
+                    dialog.entity,
+                    limit=self._config.max_messages_to_load,
+                    offset_id=self._oldest_loaded_message_id,
+                    reply_to=int(getattr(topic, "id", 0)) if topic is not None else None,
+                )
+            else:
+                # A cached older page is shown immediately; Telegram refreshes
+                # it asynchronously and updates the database for the next visit.
+                async def refresh_older_page() -> None:
+                    await self._client.get_messages(
+                        dialog.entity,
+                        limit=self._config.max_messages_to_load,
+                        offset_id=self._oldest_loaded_message_id,
+                        reply_to=int(getattr(topic, "id", 0)) if topic is not None else None,
+                    )
+
+                def older_refresh_done(_result: Any) -> None:
+                    logger.debug("Cached older history page refreshed")
+
+                create_task_with_callback(
+                    refresh_older_page(),
+                    older_refresh_done,
+                    lambda error: logger.debug(
+                        "Background older-history refresh failed: %s", error
+                    ),
+                )
 
             if (
                 self._chat_session_token != session_token
