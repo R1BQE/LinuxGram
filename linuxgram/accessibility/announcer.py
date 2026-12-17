@@ -63,12 +63,12 @@ class ScreenReaderAnnouncer:
         if self._has_announce:
             try:
                 self._widget.announce(message, priority)
-                logger.debug("Announced: %s", message)
+                logger.debug("Screen reader announcement sent (characters=%d)", len(message))
             except Exception as e:
-                logger.warning("Failed to announce message: %s", e)
+                logger.warning("Failed to announce message (error_type=%s)", type(e).__name__)
         else:
             # Fallback: just log
-            logger.info("Screen reader announcement: %s", message)
+            logger.info("GTK announcements unavailable; announcement was not sent")
 
     def announce_polite(self, message: str) -> None:
         """Announce a message with low priority (polite).
