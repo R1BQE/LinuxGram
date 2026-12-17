@@ -85,8 +85,39 @@ def setup_logging() -> Path:
     return log_path
 
 
+def _safe_call_metadata(function: Any, args: tuple[Any, ...], kwargs: dict[str, Any]) -> dict[str, Any]:
+    """Extract only explicitly approved scalar identifiers from a call."""
+    allowed = {
+        "chat_id", "dialog_id", "folder_id", "topic_id", "message_id",
+        "message_ids", "peer_id", "offset", "limit", "revoke", "muted",
+        "archived", "unread", "read", "count", "duration_seconds",
+        "file_size", "reply_to", "is_channel", "is_group",
+    }
+    try:
+        bound = inspect.signature(function).bind_partial(None, *args, **kwargs)
+    except (TypeError, ValueError):
+        return {}
+    result: dict[str, Any] = {}
+    for key, value in bound.arguments.items():
+        if key in {"self", "cls"}:
+            continue
+        if key in allowed and (value is None or isinstance(value, (str, int, float, bool))):
+            result[key] = value
+        elif key in {"chat", "dialog", "folder", "topic", "message", "row"}:
+            identifier = getattr(value, "id", None)
+            if isinstance(identifier, (str, int)):
+                result[f"{key}_id"] = identifier
+        elif key in {"messages", "message_ids"} and isinstance(value, (list, tuple)):
+            ids = [
+                getattr(item, "id", item if isinstance(item, int) else None)
+                for item in value
+            ]
+            result["message_ids"] = [item for item in ids if isinstance(item, int)][:100]
+    return result
+
+
 def instrument_class(cls: type, *, include: Any) -> type:
-    """Trace selected methods without serializing arguments or return values."""
+    """Trace selected methods without serializing message contents or credentials."""
     for name, descriptor in list(vars(cls).items()):
         if name.startswith("__") or not callable(descriptor) or not include(name):
             continue
@@ -96,7 +127,7 @@ def instrument_class(cls: type, *, include: Any) -> type:
             @functools.wraps(descriptor)
             async def async_wrapper(self, *args, __fn=descriptor, __name=name, **kwargs):
                 started = time.monotonic()
-                log_event("call_started", component=cls.__name__, method=__name__)
+                log_event("call_started", component=cls.__name__, method=__name__, **_safe_call_metadata(__fn, args, kwargs))
                 try:
                     result = await __fn(self, *args, **kwargs)
                     log_event("call_finished", component=cls.__name__, method=__name__, duration_ms=round((time.monotonic()-started)*1000, 2), result_type=type(result).__name__)
