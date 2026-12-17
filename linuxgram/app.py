@@ -23,6 +23,7 @@ from linuxgram.ui.window import MainWindow
 from linuxgram.utils.async_bridge import run_async
 from linuxgram.utils.config import DEFAULT_SHORTCUTS, Config
 from linuxgram.utils.i18n import set_language, tr
+from linuxgram.utils.diagnostics import instrument_class
 
 logger = logging.getLogger(__name__)
 
@@ -1149,3 +1150,10 @@ class LinuxGramApplication(Gtk.Application):
     def get_config(self) -> Config:
         """Get the application configuration."""
         return self._config
+
+
+# Trace application lifecycle, preferences, authentication and login workflows.
+instrument_class(
+    LinuxGramApplication,
+    include=lambda name: not name.startswith("__"),
+)
