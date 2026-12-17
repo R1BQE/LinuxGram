@@ -6,7 +6,13 @@ import pytest
 
 from linuxgram.core.client import LinuxGramClient
 
-from linuxgram.utils.config import Config, get_cache_dir, get_config_dir, get_data_dir
+from linuxgram.utils.config import (
+    DEFAULT_SHORTCUTS,
+    Config,
+    get_cache_dir,
+    get_config_dir,
+    get_data_dir,
+)
 
 
 def test_credentials_are_loaded_from_environment(monkeypatch, tmp_path):
@@ -205,3 +211,18 @@ def test_invalid_history_cache_retention_keeps_default(tmp_path):
     config._load_from_dict({"history_cache_days": 14})
 
     assert config.history_cache_days == 7
+
+
+
+def test_message_datetime_shortcut_is_default_and_persisted(tmp_path):
+    config_path = tmp_path / "config.json"
+    config = Config(_config_path=config_path)
+
+    assert DEFAULT_SHORTCUTS["announce_message_datetime"] == "physical:25:8"
+
+    config.shortcut_bindings["announce_message_datetime"] = "physical:24:8"
+    config.save()
+
+    loaded = Config(_config_path=config_path)
+    loaded._load_from_dict(json.loads(config_path.read_text(encoding="utf-8")))
+    assert loaded.shortcut_bindings["announce_message_datetime"] == "physical:24:8"
