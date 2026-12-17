@@ -597,6 +597,12 @@ class MessageRow(Gtk.ListBoxRow):
                 source_entity = entities.get(tl_utils.get_peer_id(source_peer))
             except (TypeError, ValueError):
                 source_entity = None
+        if source_entity is None:
+            forward_object = getattr(self.message, "forward", None)
+            source_entity = (
+                getattr(forward_object, "sender", None)
+                or getattr(forward_object, "chat", None)
+            )
 
         name = (
             getattr(forwarded, "from_name", None)
@@ -1003,10 +1009,9 @@ class MessageRow(Gtk.ListBoxRow):
                 else:
                     accessible_text = f"Копировать {visible_text}"
 
-                # Every text action is a real GTK button, so AT-SPI exposes
-                # the correct BUTTON role. The accessible name describes the
-                # action; URLs are not assigned LINK role and cannot launch
-                # a browser through GTK's default link activation.
+                # URLs use Gtk.LinkButton so assistive technology exposes
+                # a link role and the visible caption as its accessible name.
+                # Activation is intercepted to retain LinuxGram's confirmation.
                 if action == "url":
                     action_widget = Gtk.LinkButton.new_with_label(
                         value, visible_text
