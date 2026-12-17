@@ -4,9 +4,13 @@ The diagnostic log records application flow without recording message bodies,
 typed text, Telegram credentials, session contents, or media payloads.
 """
 
+import asyncio
+import functools
+import inspect
 import json
 import logging
 import os
+import time
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
 from typing import Any
@@ -80,6 +84,53 @@ def setup_logging() -> Path:
     )
     return log_path
 
+
+def instrument_class(cls: type, *, include: Any) -> type:
+    """Trace selected methods without serializing arguments or return values."""
+    for name, descriptor in list(vars(cls).items()):
+        if name.startswith("__") or not callable(descriptor) or not include(name):
+            continue
+        if getattr(descriptor, "__linuxgram_diagnostics_wrapped__", False):
+            continue
+        if inspect.iscoroutinefunction(descriptor):
+            @functools.wraps(descriptor)
+            async def async_wrapper(self, *args, __fn=descriptor, __name=name, **kwargs):
+                started = time.monotonic()
+                log_event("call_started", component=cls.__name__, method=__name__)
+                try:
+                    result = await __fn(self, *args, **kwargs)
+                    log_event("call_finished", component=cls.__name__, method=__name__, duration_ms=round((time.monotonic()-started)*1000, 2), result_type=type(result).__name__)
+                    return result
+                except asyncio.CancelledError:
+                    log_event("call_cancelled", component=cls.__name__, method=__name__, duration_ms=round((time.monotonic()-started)*1000, 2))
+                    raise
+                except Exception as error:
+                    logging.getLogger("linuxgram.diagnostics").exception("CALL_FAILED component=%s method=%s duration_ms=%.2f error_type=%s", cls.__name__, __name, (time.monotonic()-started)*1000, type(error).__name__)
+                    raise
+            wrapper = async_wrapper
+        else:
+            @functools.wraps(descriptor)
+            def sync_wrapper(self, *args, __fn=descriptor, __name=name, **kwargs):
+                started = time.monotonic()
+                log_event("call_started", component=cls.__name__, method=__name__)
+                try:
+                    result = __fn(self, *args, **kwargs)
+                    log_event("call_finished", component=cls.__name__, method=__name__, duration_ms=round((time.monotonic()-started)*1000, 2), result_type=type(result).__name__)
+                    return result
+                except Exception as error:
+                    logging.getLogger("linuxgram.diagnostics").exception("CALL_FAILED component=%s method=%s duration_ms=%.2f error_type=%s", cls.__name__, __name, (time.monotonic()-started)*1000, type(error).__name__)
+                    raise
+            wrapper = sync_wrapper
+        wrapper.__linuxgram_diagnostics_wrapped__ = True
+        setattr(cls, name, wrapper)
+    return cls
+
+def log_announcement(message: str, *, priority: str | None = None) -> None:
+    """Log announcement metadata; full text is opt-in for local debugging."""
+    fields: dict[str, Any] = {"priority": priority, "character_count": len(message)}
+    if os.environ.get("LINUXGRAM_DIAGNOSTIC_CONTENT") == "1":
+        fields["announcement_text"] = message
+    log_event("screen_reader_announcement", **fields)
 
 def log_event(event: str, **fields: Any) -> None:
     """Write a structured event; callers must pass metadata, never message text."""
