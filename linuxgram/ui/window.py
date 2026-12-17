@@ -394,6 +394,7 @@ class MessageRow(Gtk.ListBoxRow):
 
     def _build_ui(self) -> None:
         """Build the message UI."""
+        self._entity_action_buttons = []
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
         box.set_margin_start(12)
         box.set_margin_end(12)
@@ -431,6 +432,24 @@ class MessageRow(Gtk.ListBoxRow):
             header.append(self._status_label)
         else:
             self._status_label = None
+
+        forwarded_source = self._get_forward_source()
+        if forwarded_source is not None:
+            forwarded_name, forwarded_url = forwarded_source
+            source_label = tr(f"Forward source: {forwarded_name}")
+            source_button = Gtk.Button(label=source_label)
+            source_button.set_halign(Gtk.Align.START)
+            source_button.set_hexpand(False)
+            source_button.add_css_class("entity-action")
+            source_button.update_property(
+                [Gtk.AccessibleProperty.LABEL], [source_label]
+            )
+            source_button.connect(
+                "clicked",
+                lambda _button, url=forwarded_url: self._confirm_and_open_url(url),
+            )
+            header.append(source_button)
+            self._entity_action_buttons.append(source_button)
 
         box.append(header)
 
@@ -495,53 +514,109 @@ class MessageRow(Gtk.ListBoxRow):
         reply_icon.set_pixel_size(12)
         reply_box.append(reply_icon)
 
-        # Reply info
+        # Replace the vague reply header with an explicit, focusable action.
         reply_info = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
-
-        # Try to get the reply message for context
-        reply_header = tr("Replying to a message")
-        reply_preview = ""
-
-        # Check if we have the reply message available
-        if hasattr(self.message, "reply_to_msg") and self.message.reply_to_msg:
-            reply_msg = self.message.reply_to_msg
-            # Get sender name
+        reply_msg = getattr(self.message, "reply_to_msg", None)
+        if reply_msg is not None:
             if reply_msg.out:
                 sender = tr("yourself")
-            elif reply_msg.sender:
-                if hasattr(reply_msg.sender, "first_name"):
-                    sender = reply_msg.sender.first_name or tr("Unknown")
-                elif hasattr(reply_msg.sender, "title"):
-                    sender = reply_msg.sender.title or tr("Unknown")
-                else:
-                    sender = tr("Unknown")
             else:
-                sender = "Unknown"
-            reply_header = tr(f"Replying to {sender}")
+                sender_obj = getattr(reply_msg, "sender", None)
+                sender = (
+                    getattr(sender_obj, "title", None)
+                    or " ".join(
+                        part for part in (
+                            getattr(sender_obj, "first_name", None),
+                            getattr(sender_obj, "last_name", None),
+                        ) if part
+                    )
+                    or getattr(sender_obj, "username", None)
+                    or tr("Unknown")
+                )
+            preview = truncate_text(format_message_preview(reply_msg), 60)
+            button_label = tr(f"Reply to {sender}: {preview}")
+        else:
+            button_label = tr("Go to replied-to message")
 
-            # Get preview
-            reply_preview = truncate_text(format_message_preview(reply_msg), 40)
+        reply_button = Gtk.Button(label=button_label)
+        reply_button.set_halign(Gtk.Align.START)
+        reply_button.set_hexpand(False)
+        reply_button.add_css_class("flat")
+        reply_button.add_css_class("caption")
+        reply_button.update_property(
+            [Gtk.AccessibleProperty.LABEL], [button_label]
+        )
 
-        # Reply header label
-        header_label = Gtk.Label(label=tr(reply_header))
-        header_label.set_xalign(0)
-        header_label.add_css_class("caption")
-        reply_info.append(header_label)
+        def on_reply_clicked(_button) -> None:
+            root = self.get_root()
+            navigate = getattr(root, "_navigate_to_replied_message", None)
+            if callable(navigate):
+                run_async(navigate(self, move_focus=True))
+            else:
+                self._announce("Could not open the original replied-to message")
 
-        # Reply preview if available
-        if reply_preview:
-            preview_label = Gtk.Label(label=reply_preview)
-            preview_label.set_xalign(0)
-            preview_label.set_ellipsize(True)
-            preview_label.add_css_class("caption")
-            reply_info.append(preview_label)
-
+        reply_button.connect("clicked", on_reply_clicked)
+        reply_info.append(reply_button)
+        self._entity_action_buttons.append(reply_button)
         reply_box.append(reply_info)
-
-        # Store reply message ID for potential navigation
-        self._reply_to_msg_id = getattr(self.message.reply_to, "reply_to_msg_id", None)
-
+        self._reply_to_msg_id = getattr(
+            self.message.reply_to, "reply_to_msg_id", None
+        )
         return reply_box
+
+    def _get_forward_source(self) -> tuple[str, str] | None:
+        """Return the source name and Telegram URL for a forwarded message."""
+        forwarded = getattr(self.message, "fwd_from", None)
+        if forwarded is None:
+            return None
+
+        entities = getattr(self.message, "_entities", {}) or {}
+        source_peer = (
+            getattr(forwarded, "saved_from_peer", None)
+            or getattr(forwarded, "from_id", None)
+        )
+        source_message_id = (
+            getattr(forwarded, "saved_from_msg_id", None)
+            or getattr(forwarded, "channel_post", None)
+        )
+        source_entity = None
+        if source_peer is not None:
+            try:
+                source_entity = entities.get(tl_utils.get_peer_id(source_peer))
+            except (TypeError, ValueError):
+                source_entity = None
+
+        name = (
+            getattr(forwarded, "from_name", None)
+            or getattr(source_entity, "title", None)
+            or " ".join(
+                part for part in (
+                    getattr(source_entity, "first_name", None),
+                    getattr(source_entity, "last_name", None),
+                ) if part
+            )
+            or getattr(source_entity, "username", None)
+        )
+        if not name and source_peer is not None:
+            name = (
+                tr("Channel")
+                if isinstance(source_peer, tl_types.PeerChannel)
+                else tr("Telegram user")
+            )
+        if not name:
+            return None
+
+        username = getattr(source_entity, "username", None)
+        url = None
+        if username:
+            suffix = f"/{int(source_message_id)}" if source_message_id else ""
+            url = f"https://t.me/{username}{suffix}"
+        elif isinstance(source_peer, tl_types.PeerChannel) and source_message_id:
+            url = (
+                f"https://t.me/c/{int(source_peer.channel_id)}/"
+                f"{int(source_message_id)}"
+            )
+        return (name, url) if url else None
 
     def _get_sender_name(self) -> str:
         """Get the sender's display name."""
@@ -906,7 +981,9 @@ class MessageRow(Gtk.ListBoxRow):
                 if action == "command":
                     accessible_text = f"Команда {visible_text}"
                 elif action == "url":
-                    accessible_text = f"Ссылка {visible_text}"
+                    # Use the visible caption as the accessible name; the
+                    # target URL is not repeated in the spoken message.
+                    accessible_text = visible_text
                 elif action == "reveal":
                     accessible_text = f"Показать {visible_text}"
                 elif action == "hashtag":
@@ -1296,9 +1373,9 @@ class MessageRow(Gtk.ListBoxRow):
                     reply_sender = reply_msg.sender.first_name or tr("someone")
                 else:
                     reply_sender = tr("someone")
-                reply_prefix = tr(f"Replying to {reply_sender}: ")
+                reply_prefix = tr(f"Reply to {reply_sender}: ")
             else:
-                reply_prefix = tr("Reply: ")
+                reply_prefix = tr("Reply to a message: ")
 
         media_description = None
         if self.message.voice and self._is_real_document_message():
@@ -1322,7 +1399,7 @@ class MessageRow(Gtk.ListBoxRow):
         if media_description and self.message.text:
             content = tr(f"{media_description} with caption: {self.message.text}")
         elif self.message.text:
-            content = self.message.text
+            content = self._get_raw_message_text()
         elif media_description:
             content = media_description
         else:
@@ -1356,30 +1433,12 @@ class MessageRow(Gtk.ListBoxRow):
 
         include_sender = getattr(self._config, "announce_sender_name", True)
         sender_after = getattr(self._config, "sender_name_position", "before") == "after"
-        forwarded = getattr(self.message, "fwd_from", None)
+        forwarded_source = self._get_forward_source()
         forwarded_suffix = ""
-        if forwarded is not None:
-            forwarded_name = getattr(forwarded, "from_name", None)
-            if not forwarded_name:
-                forward_sender = None
-                forward_id = getattr(forwarded, "from_id", None)
-                entities = getattr(self.message, "_entities", {}) or {}
-                if forward_id is not None:
-                    try:
-                        forward_sender = entities.get(tl_utils.get_peer_id(forward_id))
-                    except (TypeError, ValueError):
-                        forward_sender = None
-                if forward_sender is None:
-                    forward_peer = getattr(self.message, "forward", None)
-                    forward_sender = getattr(forward_peer, "sender", None)
-                forwarded_name = (
-                    getattr(forward_sender, "title", None)
-                    or getattr(forward_sender, "first_name", None)
-                    or getattr(forward_sender, "username", None)
-                )
+        if getattr(self.message, "fwd_from", None) is not None:
             forwarded_suffix = (
-                f"{tr('Forwarded from')} {forwarded_name}"
-                if forwarded_name
+                f"{tr('Forwarded from')} {forwarded_source[0]}"
+                if forwarded_source is not None
                 else tr("Forwarded message")
             )
 
@@ -2439,9 +2498,9 @@ class MainWindow(Gtk.ApplicationWindow):
             return False
 
         controller.connect("key-pressed", on_key_pressed)
-        # Capture Tab before GTK's default traversal so every action in a
-        # message participates in one predictable forward/reverse sequence.
-        self.add_controller(controller)
+        # Capture Tab at the message-list boundary so nested controls cannot
+        # fall through to GTK's next-row traversal.
+        self._messages_listbox.add_controller(controller)
 
     async def _navigate_to_replied_message(
         self, row: MessageRow, move_focus: bool
