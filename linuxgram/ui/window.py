@@ -5199,20 +5199,21 @@ class MainWindow(Gtk.ApplicationWindow):
         topic = self._current_topic
         session_token = self._chat_session_token
         self._loading_older_messages = True
+        page_offset_id = self._oldest_loaded_message_id
         GLib.idle_add(self._update_load_older_button_state)
 
         try:
             messages = await self._client.get_cached_messages(
                 dialog.entity,
                 limit=self._config.max_messages_to_load,
-                offset_id=self._oldest_loaded_message_id,
+                offset_id=page_offset_id,
                 reply_to=int(getattr(topic, "id", 0)) if topic is not None else None,
             )
             if not messages:
                 messages = await self._client.get_messages(
                     dialog.entity,
                     limit=self._config.max_messages_to_load,
-                    offset_id=self._oldest_loaded_message_id,
+                    offset_id=page_offset_id,
                     reply_to=int(getattr(topic, "id", 0)) if topic is not None else None,
                 )
             else:
@@ -5222,7 +5223,7 @@ class MainWindow(Gtk.ApplicationWindow):
                     await self._client.get_messages(
                         dialog.entity,
                         limit=self._config.max_messages_to_load,
-                        offset_id=self._oldest_loaded_message_id,
+                        offset_id=page_offset_id,
                         reply_to=int(getattr(topic, "id", 0)) if topic is not None else None,
                     )
 

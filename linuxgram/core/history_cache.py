@@ -1,6 +1,7 @@
 """Private SQLite cache for recently loaded Telegram message history."""
 
 import asyncio
+from contextlib import closing
 import logging
 import os
 import sqlite3
@@ -84,7 +85,7 @@ class HistoryCache:
     def _get_page(
         self, peer_id: int, topic_id: int, limit: int, offset_id: int, ttl_days: int
     ) -> list[bytes]:
-        with self._connect() as connection:
+        with closing(self._connect()) as connection:
             self._prune(connection, ttl_days)
             if offset_id > 0:
                 rows = connection.execute(

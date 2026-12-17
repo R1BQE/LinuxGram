@@ -307,7 +307,7 @@ class LinuxGramClient:
                 int(reply_to or 0),
                 limit,
                 offset_id,
-                config.history_cache_days,
+                self._config.history_cache_days,
             )
             messages = []
             custom_parameters = inspect.signature(CustomMessage.__init__).parameters
