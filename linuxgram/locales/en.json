@@ -612,5 +612,13 @@
   "Edited": "Edited",
   "Forwarded from": "Forwarded from",
   "Forwarded message": "Forwarded message",
-  "Announce focused message date and edit status": "Announce focused message date and edit status"
+  "Announce focused message date and edit status": "Announce focused message date and edit status",
+  "Forward source: {forwarded_name}": "Forward source: {forwarded_name}",
+  "Forwarded from {forwarded_name}": "Forwarded from {forwarded_name}",
+  "Reply to {sender}: {preview}": "Reply to {sender}: {preview}",
+  "Reply to {reply_sender}: ": "Reply to {reply_sender}: ",
+  "Reply to a message: ": "Reply to a message: ",
+  "Go to replied-to message": "Go to replied-to message",
+  "Could not open the original replied-to message": "Could not open the original replied-to message",
+  "Telegram user": "Telegram user"
 }
