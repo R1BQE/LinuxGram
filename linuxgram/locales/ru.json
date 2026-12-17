@@ -608,5 +608,9 @@
   "Choose whether the sender name is spoken before or after the message text": "Выберите, произносить имя отправителя до текста сообщения или после него",
   "{count} attachments": "{count} вложений",
   "New message: {c}": "Новое сообщение: {c}",
-  "New message: {c}, {s}": "Новое сообщение: {c}, {s}"
+  "New message: {c}, {s}": "Новое сообщение: {c}, {s}",
+  "Edited": "Изменено",
+  "Forwarded from": "Переслано от",
+  "Forwarded message": "Пересланное сообщение",
+  "Announce focused message date and edit status": "Произнести дату, время и статус изменения сообщения"
 }
