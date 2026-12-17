@@ -16,6 +16,8 @@ from linuxgram.utils.config import get_cache_dir, get_downloads_dir
 
 logger = logging.getLogger(__name__)
 
+from linuxgram.utils.diagnostics import instrument_class
+
 
 class MediaManager:
     """Manages media operations for Telegram messages."""
@@ -338,3 +340,13 @@ def format_file_size(size_bytes: int) -> str:
         return f"{size_bytes / (1024 * 1024):.1f} MB"
     else:
         return f"{size_bytes / (1024 * 1024 * 1024):.1f} GB"
+
+
+# Trace uploads, downloads, voice processing and cache operations.
+instrument_class(
+    MediaManager,
+    include=lambda name: (
+        (not name.startswith("_") and name != "format_file_size")
+        or name.startswith("_on_")
+    ),
+)
