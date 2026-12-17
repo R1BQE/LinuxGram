@@ -194,6 +194,13 @@ class MediaManager:
                     )
                 ]
 
+            chat_id = getattr(chat, "id", None)
+            file_size = voice_path.stat().st_size
+            logger.debug(
+                "Telegram send_voice started: chat_id=%s reply_to=%s "
+                "duration_seconds=%s file_size=%d",
+                chat_id, reply_to, duration_seconds, file_size,
+            )
             result = await self._client._client.send_file(
                 chat,
                 str(voice_path),
@@ -204,11 +211,23 @@ class MediaManager:
                     0, current, total, progress_callback
                 ),
             )
-            logger.info("Voice message sent successfully")
+            logger.info(
+                "Telegram send_voice succeeded: chat_id=%s message_id=%s",
+                chat_id, getattr(result, "id", None),
+            )
             return result
 
         except Exception as e:
-            logger.exception("Failed to send voice message: %s", e)
+            wait_seconds = getattr(e, "seconds", None)
+            if wait_seconds is not None:
+                logger.warning(
+                    "Telegram rate limit on send_voice: chat_id=%s wait_seconds=%s",
+                    getattr(chat, "id", None), wait_seconds,
+                )
+            logger.exception(
+                "Failed to send voice message: chat_id=%s error_type=%s",
+                getattr(chat, "id", None), type(e).__name__,
+            )
             raise
 
     def _get_media_filename(self, message: Message) -> str | None:
