@@ -55,6 +55,7 @@
 | `utils/async_bridge.py` | GLib/asyncio integration, run_async, create_task_with_callback |
 | `utils/config.py` | Config, горячие клавиши по умолчанию, XDG paths, credentials |
 | `utils/formatting.py` | Форматирование текста, дат, медиа и превью |
+| `utils/diagnostics.py` | Настройка приватного ротационного журнала и структурированные диагностические события |
 
 ## tests/
 
