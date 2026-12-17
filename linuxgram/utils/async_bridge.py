@@ -5,6 +5,8 @@ allowing Telethon's async operations to work seamlessly with GTK4.
 """
 
 import asyncio
+import logging
+import time
 from collections.abc import Callable
 from typing import Any, Coroutine, TypeVar
 
@@ -13,6 +15,8 @@ import gi
 gi.require_version("Gtk", "4.0")
 
 T = TypeVar("T")
+
+logger = logging.getLogger(__name__)
 
 
 def setup_async_glib() -> asyncio.AbstractEventLoop:
@@ -49,7 +53,17 @@ def run_async(coro: Coroutine[Any, Any, T]) -> asyncio.Task[T]:
             task.add_done_callback(self.on_messages_fetched)
     """
     loop = asyncio.get_event_loop()
-    return loop.create_task(coro)
+    task_name = getattr(coro, "__qualname__", type(coro).__name__)
+    task = loop.create_task(coro)
+    logger.debug("ASYNC_TASK_CREATED name=%s task_id=%s", task_name, id(task))
+    task.add_done_callback(
+        lambda done: logger.debug(
+            "ASYNC_TASK_FINISHED name=%s task_id=%s cancelled=%s exception_type=%s",
+            task_name, id(done), done.cancelled(),
+            type(done.exception()).__name__ if not done.cancelled() and done.exception() else None,
+        )
+    )
+    return task
 
 
 def create_task_with_callback(
