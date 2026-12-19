@@ -3895,13 +3895,24 @@ class MainWindow(Gtk.ApplicationWindow):
             and not self._history_exhausted
             and self._oldest_loaded_message_id is not None
         ):
+            reply_to_id = (
+                int(getattr(self._current_topic, "id", 0))
+                if self._current_topic is not None else None
+            )
+            logger.debug(
+                "Loading older history for unread navigation: chat_id=%s "
+                "limit=%s offset_id=%s reply_to=%s",
+                chat_id,
+                self._config.max_messages_to_load,
+                self._oldest_loaded_message_id,
+                reply_to_id,
+            )
             try:
                 messages = await self._client.get_messages(
                     dialog.entity,
                     limit=self._config.max_messages_to_load,
                     offset_id=self._oldest_loaded_message_id,
-                    reply_to=(int(getattr(self._current_topic, "id", 0))
-                              if self._current_topic is not None else None),
+                    reply_to=reply_to_id,
                 )
             except Exception:
                 logger.exception("Could not load older messages for unread navigation")
@@ -5276,6 +5287,13 @@ class MainWindow(Gtk.ApplicationWindow):
                 def on_history_refresh_error(error: Exception) -> None:
                     logger.debug("Background Telegram history refresh failed: %s", error)
 
+                logger.debug(
+                    "Refreshing latest Telegram history page: chat_id=%s "
+                    "limit=%s offset_id=0 reply_to=%s",
+                    chat_id,
+                    self._config.max_messages_to_load,
+                    topic_reply_id,
+                )
                 create_task_with_callback(
                     self._client.get_messages(
                         chat_entity,
@@ -5299,6 +5317,13 @@ class MainWindow(Gtk.ApplicationWindow):
                 return
 
             # No local page exists yet; fetch the first page from Telegram.
+            logger.debug(
+                "Loading initial Telegram history page: chat_id=%s "
+                "limit=%s offset_id=0 reply_to=%s",
+                chat_id,
+                self._config.max_messages_to_load,
+                topic_reply_id,
+            )
             messages = await self._client.get_messages(
                 chat_entity,
                 limit=self._config.max_messages_to_load,
