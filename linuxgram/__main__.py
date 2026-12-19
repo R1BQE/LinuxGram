@@ -28,17 +28,16 @@ def main() -> int:
 
     setup_async_glib()
 
-    # Configure private rotating diagnostics before importing application modules.
+    # Configure a private per-launch log before importing application modules.
     from linuxgram.utils.diagnostics import setup_logging
 
     setup_logging()
 
-    # Import and run the application
-    from linuxgram.app import LinuxGramApplication
-
-    app = LinuxGramApplication()
     logger = logging.getLogger("linuxgram")
     try:
+        from linuxgram.app import LinuxGramApplication
+
+        app = LinuxGramApplication()
         exit_code = app.run(sys.argv)
     except KeyboardInterrupt:
         from linuxgram.utils.diagnostics import finish_logging
