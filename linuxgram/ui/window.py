@@ -383,8 +383,16 @@ class MessageRow(Gtk.ListBoxRow):
         self._update_accessibility()
 
     def _announce(self, message: str) -> None:
-        """Send an accessibility announcement from this message row."""
+        """Send a message-row announcement through the shared announcer."""
         message = tr(message)
+        root = self.get_root()
+        announcer = getattr(root, "_announcer", None) if root is not None else None
+        announce = getattr(announcer, "announce", None)
+        if callable(announce):
+            announce(message)
+            return
+
+        # Keep a native GTK fallback for standalone rows and tests.
         priority_type = getattr(Gtk, "AccessibleAnnouncementPriority", None)
         if priority_type is None or not hasattr(self, "announce"):
             logger.info("Accessibility announcement: %s", message)
