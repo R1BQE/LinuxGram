@@ -10,7 +10,8 @@ def _event_payload(record: logging.LogRecord) -> tuple[str, dict]:
     return _name, json.loads(payload)
 
 
-def test_instrument_class_records_original_method_name(caplog):
+def test_instrument_class_records_original_method_name(caplog, monkeypatch):
+    monkeypatch.setenv("LINUXGRAM_DIAGNOSTICS", "1")
     class Sample:
         def update_state(self, value):
             return value + 1
