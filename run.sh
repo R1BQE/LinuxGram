@@ -43,4 +43,18 @@ except Exception as error:
     exit 1
 fi
 
+# Record the exact source revision used by this launch. The dirty flag makes
+# local uncommitted changes visible without logging their filenames or contents.
+if git -C "$ROOT" rev-parse --verify HEAD >/dev/null 2>&1; then
+    export LINUXGRAM_GIT_COMMIT="$(git -C "$ROOT" rev-parse --short=12 HEAD)"
+    if [[ -n "$(git -C "$ROOT" status --porcelain --untracked-files=no)" ]]; then
+        export LINUXGRAM_GIT_DIRTY="yes"
+    else
+        export LINUXGRAM_GIT_DIRTY="no"
+    fi
+else
+    export LINUXGRAM_GIT_COMMIT="unknown"
+    export LINUXGRAM_GIT_DIRTY="unknown"
+fi
+
 exec "$ROOT/.venv/bin/linuxgram" "$@"
