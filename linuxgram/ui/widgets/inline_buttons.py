@@ -176,20 +176,45 @@ class InlineButtonWidget(Gtk.Box):
         return "unknown"
 
     def _on_url_clicked(self, button: Gtk.Button, url: str, text: str) -> None:
-        """Handle URL button click.
+        """Ask for consent before opening a URL supplied by a Telegram button."""
+        self._confirm_url_action(url, text)
 
-        Args:
-            button: The clicked button.
-            url: The URL to open.
-            text: The button text for announcements.
-        """
-        logger.info("Opening URL: %s", url)
-        try:
-            webbrowser.open(url)
-            self._announce(f"Opened link: {text}")
-        except Exception as e:
-            logger.exception("Failed to open URL: %s", e)
-            self._announce(f"Failed to open link: {text}")
+    def _confirm_url_action(self, url: str, text: str) -> None:
+        """Show a keyboard-accessible confirmation before opening a Telegram URL."""
+        root = self.get_root()
+        dialog = Gtk.MessageDialog.new(
+            root if isinstance(root, Gtk.Window) else None,
+            Gtk.DialogFlags.MODAL,
+            Gtk.MessageType.WARNING,
+            Gtk.ButtonsType.OK_CANCEL,
+            "%s",
+            f'Кнопка «{text}» предлагает открыть адрес: {url}. Открыть его в браузере?',
+        )
+        dialog.set_title(tr("Подтверждение открытия ссылки"))
+        dialog.set_default_response(Gtk.ResponseType.CANCEL)
+
+        def on_response(dlg: Gtk.MessageDialog, response: int) -> None:
+            dlg.destroy()
+            if response != Gtk.ResponseType.OK:
+                self._announce("Открытие ссылки отменено")
+                logger.info("User cancelled Telegram URL button %r", text)
+                return
+
+            logger.info("User confirmed Telegram URL button %r", text)
+            try:
+                opened = webbrowser.open(url)
+                if opened:
+                    self._announce(f"Ссылка открыта: {text}")
+                    logger.info("Telegram URL opened successfully")
+                else:
+                    self._announce(f"Не удалось открыть ссылку: {text}")
+                    logger.warning("Default browser did not accept Telegram URL")
+            except Exception:
+                logger.exception("Failed to open Telegram URL")
+                self._announce(f"Не удалось открыть ссылку: {text}")
+
+        dialog.connect("response", on_response)
+        dialog.present()
 
     @staticmethod
     def _telegram_button_chain(msg_button: Any) -> list[Any]:
@@ -245,15 +270,22 @@ class InlineButtonWidget(Gtk.Box):
             )
             raw_type = "KeyboardButtonRequestGeoLocation"
 
-        if raw_type == "KeyboardButtonUrl":
-            url = getattr(raw, "url", None) or getattr(msg_button, "url", None)
-            if url:
-                self._confirm_sensitive_action(
-                    button, msg_button, text,
-                    f"Кнопка предлагает открыть внешний адрес: {url}. Открыть его в браузере?",
-                    {},
-                )
-                return
+        # Telethon 1.46 can expose an inline URL button through its
+        # KeyboardInlineButton wrapper instead of a KeyboardButtonUrl TL
+        # constructor. MessageButton.url is the stable public accessor, so
+        # prefer it over relying on implementation-specific wrapper names.
+        url = next(
+            (
+                value for item in button_chain
+                if (value := getattr(item, "url", None))
+            ),
+            None,
+        )
+        if url is None and self._get_button_type(msg_button) == "url":
+            url = getattr(msg_button, "url", None)
+        if url:
+            self._confirm_url_action(url, text)
+            return
 
         if raw_type == "KeyboardButtonRequestPhone":
             self._confirm_sensitive_action(
@@ -616,12 +648,10 @@ class InlineButtonWidget(Gtk.Box):
             url = getattr(result, "url", None)
 
             if url:
-                # Bot wants to open a URL
-                try:
-                    webbrowser.open(url)
-                    self._announce(f"Opened link from {text}")
-                except Exception as e:
-                    logger.exception("Failed to open callback URL: %s", e)
+                # A callback answer may also contain a URL. Never open it
+                # automatically: the bot's response is still an external
+                # navigation request and requires explicit user consent.
+                self._confirm_url_action(url, text)
 
             if message:
                 # Bot sent a message/notification
