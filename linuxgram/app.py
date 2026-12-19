@@ -43,13 +43,6 @@ class _PreferencesTab(Gtk.ToggleButton):
 _PreferencesTabList.set_accessible_role(Gtk.AccessibleRole.TAB_LIST)
 _PreferencesTab.set_accessible_role(Gtk.AccessibleRole.TAB)
 
-# Configure logging
-logging.basicConfig(
-    level=logging.INFO,
-    format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
-)
-
-
 def _basename_or_default(path: str) -> str:
     """Return the file basename for display, or the bundled Telegram default when empty."""
     if path:
