@@ -8,6 +8,7 @@ import asyncio
 import logging
 import webbrowser
 from typing import Any, Callable
+from urllib.parse import urlsplit
 
 import gi
 
@@ -46,6 +47,10 @@ class InlineButtonWidget(Gtk.Box):
         self._client = client
         self._on_callback_result = on_callback_result
         self._buttons: list[Gtk.Button] = []
+        # Keep the actual Gtk.Button in place while an action is running.
+        # Replacing its child with a spinner or disabling it can make GTK drop
+        # keyboard focus, which is especially disruptive for screen readers.
+        self._pending_button_ids: set[int] = set()
 
         self.add_css_class("inline-buttons")
         self.set_margin_top(8)
@@ -126,17 +131,75 @@ class InlineButtonWidget(Gtk.Box):
         self._announce(f"{text}: this button type is not supported yet")
 
 
-    def _get_button_type(self, msg_button: Any) -> str:
-        """Determine the type of inline button.
+    @staticmethod
+    def _extract_button_url(msg_button: Any) -> str | None:
+        """Find a URL in Telethon's wrapper or TL constructor.
 
-        Args:
-            msg_button: The Telethon MessageButton object.
-
-        Returns:
-            String identifying the button type.
+        Telethon versions and custom wrappers do not always expose the URL
+        through the same public property. Inspect only URL-named fields and
+        nested button data; never interpret callback payloads as URLs.
         """
-        # Check for URL button
-        if hasattr(msg_button, "url") and msg_button.url:
+        seen: set[int] = set()
+
+        def walk(value: Any, depth: int = 0) -> str | None:
+            if value is None or depth > 4 or id(value) in seen:
+                return None
+            if not isinstance(value, (str, bytes, int, float, bool)):
+                seen.add(id(value))
+
+            if isinstance(value, dict):
+                items = value.items()
+            else:
+                to_dict = getattr(value, "to_dict", None)
+                if callable(to_dict):
+                    try:
+                        converted = to_dict()
+                    except Exception:
+                        converted = None
+                    if isinstance(converted, dict):
+                        items = converted.items()
+                    else:
+                        try:
+                            items = vars(value).items()
+                        except TypeError:
+                            return None
+                else:
+                    try:
+                        items = vars(value).items()
+                    except TypeError:
+                        return None
+
+            for key, child in items:
+                key_name = str(key).lower()
+                if "url" in key_name and isinstance(child, str):
+                    candidate = child.strip()
+                    try:
+                        if urlsplit(candidate).scheme.lower() in {"http", "https", "tg"}:
+                            return candidate
+                    except ValueError:
+                        pass
+
+            # Follow only fields that can contain a wrapped button or web
+            # target. This avoids traversing unrelated message/user objects.
+            for key, child in items:
+                if str(key).lower() in {
+                    "button", "keyboard_button", "wrapped_button",
+                    "inner_button", "webview", "web_view",
+                }:
+                    found = walk(child, depth + 1)
+                    if found:
+                        return found
+            return None
+
+        for item in InlineButtonWidget._telegram_button_chain(msg_button):
+            found = walk(item)
+            if found:
+                return found
+        return None
+
+    def _get_button_type(self, msg_button: Any) -> str:
+        """Determine the type of inline button."""
+        if self._extract_button_url(msg_button):
             return "url"
 
         # Check for callback button (has data attribute)
@@ -241,49 +304,39 @@ class InlineButtonWidget(Gtk.Box):
         raw = button_chain[-1]
         chain_types = [type(item).__name__ for item in button_chain]
         raw_type = type(raw).__name__ if raw is not None else "unknown"
+
+        url = self._extract_button_url(msg_button)
+        button_type = "url" if url else self._get_button_type(msg_button)
+        try:
+            parsed_url = urlsplit(url) if url else None
+            url_scheme = parsed_url.scheme if parsed_url else None
+            url_host = parsed_url.hostname if parsed_url else None
+        except ValueError:
+            url_scheme = None
+            url_host = None
+
         logger.debug(
-            "Activated Telegram button %r: wrapper chain=%s",
+            "Activated Telegram button %r: type=%s raw_type=%s "
+            "wrapper_chain=%s url_found=%s url_scheme=%s url_host=%s",
             text,
+            button_type,
+            raw_type,
             " -> ".join(chain_types),
+            bool(url),
+            url_scheme,
+            url_host,
         )
+        # Announce synchronously, before any callback can edit/rebuild the
+        # message row. The announcement must not depend on network timing.
+        self._announce(f"Нажата кнопка: {text}")
 
-        # Some Telethon/custom-button wrappers expose the actionable TL
-        # constructor on an outer object. Inspect every layer, not only the
-        # deepest .button value, before falling back to MessageButton.click().
-        button_types = set(chain_types)
-        if "KeyboardButtonUrl" in button_types:
-            raw = next(
-                item for item in button_chain
-                if type(item).__name__ == "KeyboardButtonUrl"
-            )
-            raw_type = "KeyboardButtonUrl"
-        elif "KeyboardButtonRequestPhone" in button_types:
-            raw = next(
-                item for item in button_chain
-                if type(item).__name__ == "KeyboardButtonRequestPhone"
-            )
-            raw_type = "KeyboardButtonRequestPhone"
-        elif "KeyboardButtonRequestGeoLocation" in button_types:
-            raw = next(
-                item for item in button_chain
-                if type(item).__name__ == "KeyboardButtonRequestGeoLocation"
-            )
-            raw_type = "KeyboardButtonRequestGeoLocation"
-
-        # Telethon 1.46 can expose an inline URL button through its
-        # KeyboardInlineButton wrapper instead of a KeyboardButtonUrl TL
-        # constructor. MessageButton.url is the stable public accessor, so
-        # prefer it over relying on implementation-specific wrapper names.
-        url = next(
-            (
-                value for item in button_chain
-                if (value := getattr(item, "url", None))
-            ),
-            None,
-        )
-        if url is None and self._get_button_type(msg_button) == "url":
-            url = getattr(msg_button, "url", None)
         if url:
+            logger.info(
+                "Telegram URL button detected: text=%r scheme=%s host=%s",
+                text,
+                url_scheme,
+                url_host,
+            )
             self._confirm_url_action(url, text)
             return
 
@@ -591,28 +644,57 @@ class InlineButtonWidget(Gtk.Box):
         text: str,
         **click_kwargs: Any,
     ) -> None:
-        """Run the Telethon action and expose its busy state to assistive tech."""
-        button.set_sensitive(False)
-        original_child = button.get_child()
-        if original_child:
-            button.set_child(None)
+        """Run the Telethon action without replacing or disabling the focused button."""
+        button_id = id(button)
+        if button_id in self._pending_button_ids:
+            self._announce(f"Действие уже выполняется: {text}")
+            return
 
-        spinner = Gtk.Spinner()
-        spinner.start()
-        loading_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=4)
-        loading_box.set_halign(Gtk.Align.CENTER)
-        loading_box.append(spinner)
-        loading_box.append(Gtk.Label(label=text))
-        button.set_child(loading_box)
+        self._pending_button_ids.add(button_id)
+        button.add_css_class("inline-button-busy")
         self._announce(f"Выполняется действие: {text}")
+        logger.debug("Inline button action started: text=%r", text)
 
         create_task_with_callback(
             self._click_button(msg_button, **click_kwargs),
-            lambda result: self._on_callback_done(button, text, result, original_child),
+            lambda result: self._on_callback_done(button, text, result, None),
             lambda error: self._on_callback_error(
-                button, msg_button, text, error, original_child
+                button, msg_button, text, error, None
             ),
         )
+
+    def _finish_button_action(self, button: Gtk.Button, text: str) -> None:
+        """Clear the busy marker and restore focus only if GTK lost it."""
+        self._pending_button_ids.discard(id(button))
+        button.remove_css_class("inline-button-busy")
+        root = self.get_root()
+        if root is None:
+            return
+
+        focus = root.get_focus()
+        if focus is not None:
+            return
+
+        if button.get_root() is root and button.get_visible() and button.get_mapped():
+            button.grab_focus()
+            logger.debug(
+                "Restored focus to inline button after action: %r focused=%s",
+                text,
+                root.get_focus() is button,
+            )
+            return
+
+        # A bot may edit its message while the callback is in flight, causing
+        # the inline keyboard to be rebuilt and the original button destroyed.
+        parent = self
+        while parent is not None and not isinstance(parent, Gtk.ListBoxRow):
+            parent = parent.get_parent()
+        if parent is not None and parent.get_root() is root:
+            parent.grab_focus()
+            logger.debug(
+                "Restored focus to message row after inline keyboard update: %r",
+                text,
+            )
 
     async def _click_button(self, msg_button: Any, **click_kwargs: Any) -> Any:
         """Delegate button semantics to Telethon."""
@@ -633,12 +715,7 @@ class InlineButtonWidget(Gtk.Box):
             result: The callback result from Telegram.
             original_child: The original button child widget.
         """
-        # Restore button state
-        button.set_sensitive(True)
-        if original_child:
-            button.set_child(original_child)
-        else:
-            button.set_label(text)
+        self._finish_button_action(button, text)
 
         # Handle the result
         if result:
@@ -666,9 +743,17 @@ class InlineButtonWidget(Gtk.Box):
                 if self._on_callback_result:
                     self._on_callback_result(message)
             else:
-                self._announce(f"Pressed {text}")
+                self._announce(f"Действие выполнено: {text}")
+        else:
+            self._announce(
+                f"Кнопка {text} активирована. Telegram не вернул дополнительного сообщения."
+            )
 
-        logger.debug("Button callback result: %s", result)
+        logger.debug(
+            "Button callback completed: text=%r result_type=%s",
+            text,
+            type(result).__name__ if result is not None else "None",
+        )
 
     def _on_callback_error(
         self,
@@ -686,12 +771,7 @@ class InlineButtonWidget(Gtk.Box):
             error: The error that occurred.
             original_child: The original button child widget.
         """
-        # Restore button state
-        button.set_sensitive(True)
-        if original_child:
-            button.set_child(original_child)
-        else:
-            button.set_label(text)
+        self._finish_button_action(button, text)
 
         # Defensive fallback: Telethon itself is authoritative about the
         # button constructor. If it identifies a geo button but the earlier
@@ -711,7 +791,7 @@ class InlineButtonWidget(Gtk.Box):
             return
 
         logger.exception("Button callback error: %s", error)
-        self._announce(f"Failed to press {text}")
+        self._announce(f"Не удалось выполнить действие: {text}")
 
     def _on_switch_inline_clicked(
         self, button: Gtk.Button, query: str, text: str
