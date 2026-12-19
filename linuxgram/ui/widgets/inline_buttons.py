@@ -242,7 +242,9 @@ class InlineButtonWidget(Gtk.Box):
         """Ask for consent before opening a URL supplied by a Telegram button."""
         self._confirm_url_action(url, text)
 
-    def _confirm_url_action(self, url: str, text: str) -> None:
+    def _confirm_url_action(
+        self, url: str, text: str, button: Gtk.Button | None = None
+    ) -> None:
         """Show a keyboard-accessible confirmation before opening a Telegram URL."""
         root = self.get_root()
         dialog = Gtk.MessageDialog.new(
@@ -260,6 +262,8 @@ class InlineButtonWidget(Gtk.Box):
             dlg.destroy()
             if response != Gtk.ResponseType.OK:
                 self._announce("Открытие ссылки отменено")
+                if button is not None:
+                    self._restore_inline_focus(button, text)
                 logger.info("User cancelled Telegram URL button %r", text)
                 return
 
@@ -275,6 +279,9 @@ class InlineButtonWidget(Gtk.Box):
             except Exception:
                 logger.exception("Failed to open Telegram URL")
                 self._announce(f"Не удалось открыть ссылку: {text}")
+            finally:
+                if button is not None:
+                    self._restore_inline_focus(button, text)
 
         dialog.connect("response", on_response)
         dialog.present()
@@ -337,7 +344,7 @@ class InlineButtonWidget(Gtk.Box):
                 url_scheme,
                 url_host,
             )
-            self._confirm_url_action(url, text)
+            self._confirm_url_action(url, text, button)
             return
 
         if raw_type == "KeyboardButtonRequestPhone":
@@ -663,16 +670,10 @@ class InlineButtonWidget(Gtk.Box):
             ),
         )
 
-    def _finish_button_action(self, button: Gtk.Button, text: str) -> None:
-        """Clear the busy marker and restore focus only if GTK lost it."""
-        self._pending_button_ids.discard(id(button))
-        button.remove_css_class("inline-button-busy")
+    def _restore_inline_focus(self, button: Gtk.Button, text: str) -> None:
+        """Restore focus only when the action/dialog left GTK without a focus."""
         root = self.get_root()
-        if root is None:
-            return
-
-        focus = root.get_focus()
-        if focus is not None:
+        if root is None or root.get_focus() is not None:
             return
 
         if button.get_root() is root and button.get_visible() and button.get_mapped():
@@ -695,6 +696,12 @@ class InlineButtonWidget(Gtk.Box):
                 "Restored focus to message row after inline keyboard update: %r",
                 text,
             )
+
+    def _finish_button_action(self, button: Gtk.Button, text: str) -> None:
+        """Clear the busy marker and restore focus only if GTK lost it."""
+        self._pending_button_ids.discard(id(button))
+        button.remove_css_class("inline-button-busy")
+        self._restore_inline_focus(button, text)
 
     async def _click_button(self, msg_button: Any, **click_kwargs: Any) -> Any:
         """Delegate button semantics to Telethon."""
@@ -728,7 +735,7 @@ class InlineButtonWidget(Gtk.Box):
                 # A callback answer may also contain a URL. Never open it
                 # automatically: the bot's response is still an external
                 # navigation request and requires explicit user consent.
-                self._confirm_url_action(url, text)
+                self._confirm_url_action(url, text, button)
 
             if message:
                 # Bot sent a message/notification
