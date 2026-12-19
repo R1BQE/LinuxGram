@@ -51,6 +51,9 @@ class InlineButtonWidget(Gtk.Box):
         # Replacing its child with a spinner or disabling it can make GTK drop
         # keyboard focus, which is especially disruptive for screen readers.
         self._pending_button_ids: set[int] = set()
+        # Keep the application announcer alive if Telegram edits the message
+        # and GTK detaches/destroys this inline-button widget mid-callback.
+        self._announcer: Any = None
 
         self.add_css_class("inline-buttons")
         self.set_margin_top(8)
@@ -888,14 +891,20 @@ class InlineButtonWidget(Gtk.Box):
 
         # Use the application's shared announcer. Calling Gtk.Widget.announce()
         # directly bypasses its diagnostic event and delivery logging.
-        root = self.get_root()
-        announcer = getattr(root, "_announcer", None) if root is not None else None
+        announcer = self._announcer
+        if announcer is None:
+            root = self.get_root()
+            announcer = getattr(root, "_announcer", None) if root is not None else None
+            if announcer is not None:
+                self._announcer = announcer
+
         announce = getattr(announcer, "announce", None)
         if callable(announce):
             announce(message, Gtk.AccessibleAnnouncementPriority.MEDIUM)
             return
 
         # Fallback for widgets hosted outside MainWindow (for example tests).
+        root = self.get_root()
         if root is not None and hasattr(root, "announce"):
             root.announce(message, Gtk.AccessibleAnnouncementPriority.MEDIUM)
         else:
