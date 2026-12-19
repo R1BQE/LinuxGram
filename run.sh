@@ -47,7 +47,7 @@ fi
 # local uncommitted changes visible without logging their filenames or contents.
 if git -C "$ROOT" rev-parse --verify HEAD >/dev/null 2>&1; then
     export LINUXGRAM_GIT_COMMIT="$(git -C "$ROOT" rev-parse --short=12 HEAD)"
-    if [[ -n "$(git -C "$ROOT" status --porcelain --untracked-files=no)" ]]; then
+    if [[ -n "$(git -C "$ROOT" status --porcelain)" ]]; then
         export LINUXGRAM_GIT_DIRTY="yes"
     else
         export LINUXGRAM_GIT_DIRTY="no"
