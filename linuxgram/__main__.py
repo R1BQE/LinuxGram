@@ -3,6 +3,7 @@
 Entry point for running the application with: python -m linuxgram
 """
 
+import logging
 import sys
 
 
@@ -36,7 +37,25 @@ def main() -> int:
     from linuxgram.app import LinuxGramApplication
 
     app = LinuxGramApplication()
-    return app.run(sys.argv)
+    logger = logging.getLogger("linuxgram")
+    try:
+        exit_code = app.run(sys.argv)
+    except KeyboardInterrupt:
+        from linuxgram.utils.diagnostics import finish_logging
+
+        finish_logging("keyboard_interrupt", exit_code=130)
+        return 130
+    except BaseException:
+        from linuxgram.utils.diagnostics import finish_logging
+
+        logger.exception("LinuxGram terminated by an unhandled exception")
+        finish_logging("unhandled_exception")
+        raise
+    else:
+        from linuxgram.utils.diagnostics import finish_logging
+
+        finish_logging("normal_exit", exit_code=exit_code)
+        return exit_code
 
 
 if __name__ == "__main__":
