@@ -11,11 +11,12 @@ import json
 import logging
 import os
 import time
-from logging.handlers import RotatingFileHandler
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
 _CONFIGURED = False
+_LOG_PATH: Path | None = None
 
 
 def get_log_dir() -> Path:
@@ -30,67 +31,69 @@ def get_log_dir() -> Path:
     return path
 
 
-class _PrivateRotatingHandler(RotatingFileHandler):
-    """Rotating UTF-8 file handler with owner-only permissions."""
-
-    def _open(self):
-        stream = super()._open()
-        try:
-            os.chmod(self.baseFilename, 0o600)
-        except OSError:
-            pass
-        return stream
-
-
 def setup_logging() -> Path:
-    """Enable detailed file logging and retain concise INFO console output.
+    """Create a new private log file for this application process."""
+    global _CONFIGURED, _LOG_PATH
+    if _CONFIGURED and _LOG_PATH is not None:
+        return _LOG_PATH
 
-    Rotation is deliberately bounded to about 8 MiB total (2 MiB plus three
-    backups) so diagnostic files remain practical to inspect and share.
-    """
-    global _CONFIGURED
-    log_path = get_log_dir() / "linuxgram.log"
-    if _CONFIGURED:
-        return log_path
+    timestamp = datetime.now().astimezone().strftime("%Y-%m-%d_%H-%M-%S_%f")
+    log_path = get_log_dir() / f"linuxgram-{timestamp}.log"
 
     diagnostic_mode = os.environ.get("LINUXGRAM_DIAGNOSTICS") == "1"
     root = logging.getLogger()
     root.setLevel(logging.DEBUG)
 
-    # Telethon's DEBUG output can include serialized API request data.
-    # Keep it quiet even in diagnostic mode; LinuxGram records safe metadata.
+    # Telethon DEBUG output can contain serialized API request data.
     logging.getLogger("telethon").setLevel(logging.WARNING)
 
-    file_handler = _PrivateRotatingHandler(
-        log_path,
-        maxBytes=2 * 1024 * 1024,
-        backupCount=3,
-        encoding="utf-8",
-        delay=False,
-    )
-    # Normal sessions retain useful INFO events only. Detailed call traces
-    # are written only after an explicit diagnostic-mode opt-in.
+    file_handler = logging.FileHandler(log_path, mode="x", encoding="utf-8", delay=False)
+    try:
+        os.chmod(log_path, 0o600)
+    except OSError:
+        pass
     file_handler.setLevel(logging.DEBUG if diagnostic_mode else logging.INFO)
     file_handler.setFormatter(logging.Formatter(
         "%(asctime)s.%(msecs)03d %(levelname)s %(name)s "
         "[%(filename)s:%(lineno)d] %(message)s",
         datefmt="%Y-%m-%d %H:%M:%S",
     ))
+    file_handler._linuxgram_session_handler = True
     root.addHandler(file_handler)
 
-    # Keep useful startup/error output in the terminal without duplicating DEBUG.
     console = logging.StreamHandler()
     console.setLevel(logging.INFO if diagnostic_mode else logging.WARNING)
     console.setFormatter(logging.Formatter("%(levelname)s: %(message)s"))
     root.addHandler(console)
 
     _CONFIGURED = True
-    logging.getLogger(__name__).info(
-        "Logging configured: mode=%s path=%s max_bytes=%d backups=%d",
+    _LOG_PATH = log_path
+
+    logger = logging.getLogger(__name__)
+    logger.info("Logging session started")
+    logger.info("Log file: %s", log_path)
+    logger.info(
+        "Build information: git_commit=%s working_tree_dirty=%s mode=%s",
+        os.environ.get("LINUXGRAM_GIT_COMMIT", "unknown"),
+        os.environ.get("LINUXGRAM_GIT_DIRTY", "unknown"),
         "diagnostic" if diagnostic_mode else "normal",
-        log_path, 2 * 1024 * 1024, 3,
     )
     return log_path
+
+
+def finish_logging(reason: str, *, exit_code: int | None = None) -> None:
+    """Write the final session record and close the per-run file handler."""
+    logging.getLogger(__name__).info(
+        "Logging session finished: reason=%s exit_code=%s",
+        reason,
+        exit_code,
+    )
+    root = logging.getLogger()
+    for handler in list(root.handlers):
+        if getattr(handler, "_linuxgram_session_handler", False):
+            handler.flush()
+            handler.close()
+            root.removeHandler(handler)
 
 
 def _safe_call_metadata(function: Any, args: tuple[Any, ...], kwargs: dict[str, Any]) -> dict[str, Any]:
