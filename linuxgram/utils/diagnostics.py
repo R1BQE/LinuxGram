@@ -53,11 +53,12 @@ def setup_logging() -> Path:
     if _CONFIGURED:
         return log_path
 
+    diagnostic_mode = os.environ.get("LINUXGRAM_DIAGNOSTICS") == "1"
     root = logging.getLogger()
     root.setLevel(logging.DEBUG)
 
     # Telethon's DEBUG output can include serialized API request data.
-    # Keep it quiet; LinuxGram logs safe operation metadata at its own layer.
+    # Keep it quiet even in diagnostic mode; LinuxGram records safe metadata.
     logging.getLogger("telethon").setLevel(logging.WARNING)
 
     file_handler = _PrivateRotatingHandler(
@@ -67,7 +68,9 @@ def setup_logging() -> Path:
         encoding="utf-8",
         delay=False,
     )
-    file_handler.setLevel(logging.DEBUG)
+    # Normal sessions retain useful INFO events only. Detailed call traces
+    # are written only after an explicit diagnostic-mode opt-in.
+    file_handler.setLevel(logging.DEBUG if diagnostic_mode else logging.INFO)
     file_handler.setFormatter(logging.Formatter(
         "%(asctime)s.%(msecs)03d %(levelname)s %(name)s "
         "[%(filename)s:%(lineno)d] %(message)s",
@@ -77,13 +80,14 @@ def setup_logging() -> Path:
 
     # Keep useful startup/error output in the terminal without duplicating DEBUG.
     console = logging.StreamHandler()
-    console.setLevel(logging.INFO)
+    console.setLevel(logging.INFO if diagnostic_mode else logging.WARNING)
     console.setFormatter(logging.Formatter("%(levelname)s: %(message)s"))
     root.addHandler(console)
 
     _CONFIGURED = True
     logging.getLogger(__name__).info(
-        "Diagnostic logging enabled: path=%s max_bytes=%d backups=%d",
+        "Logging configured: mode=%s path=%s max_bytes=%d backups=%d",
+        "diagnostic" if diagnostic_mode else "normal",
         log_path, 2 * 1024 * 1024, 3,
     )
     return log_path
@@ -121,7 +125,14 @@ def _safe_call_metadata(function: Any, args: tuple[Any, ...], kwargs: dict[str, 
 
 
 def instrument_class(cls: type, *, include: Any) -> type:
-    """Trace selected methods without serializing message contents or credentials."""
+    """Trace selected methods only when diagnostic mode is explicitly enabled.
+
+    Wrapping high-frequency UI and cache methods in normal operation adds
+    overhead and produces logs that are not useful for everyday troubleshooting.
+    Set LINUXGRAM_DIAGNOSTICS=1 before launching LinuxGram to enable tracing.
+    """
+    if os.environ.get("LINUXGRAM_DIAGNOSTICS") != "1":
+        return cls
 
     def make_async_wrapper(method_name: str, method: Any):
         @functools.wraps(method)
