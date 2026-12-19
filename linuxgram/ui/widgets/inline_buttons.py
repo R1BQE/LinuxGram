@@ -192,6 +192,21 @@ class InlineButtonWidget(Gtk.Box):
             return None
 
         for item in InlineButtonWidget._telegram_button_chain(msg_button):
+            # MessageButton.url is a computed Telethon property and is not
+            # included in vars() or TLObject.to_dict(). Check it explicitly
+            # before inspecting serialized constructor fields.
+            try:
+                direct_url = getattr(item, "url", None)
+            except Exception:
+                direct_url = None
+            if isinstance(direct_url, str):
+                candidate = direct_url.strip()
+                try:
+                    if urlsplit(candidate).scheme.lower() in {"http", "https", "tg"}:
+                        return candidate
+                except ValueError:
+                    pass
+
             found = walk(item)
             if found:
                 return found
@@ -871,12 +886,20 @@ class InlineButtonWidget(Gtk.Box):
         """
         message = tr(message)
 
-        # Find the main window to use its announcer
-        widget = self.get_root()
-        if widget and hasattr(widget, "announce"):
-            widget.announce(message, Gtk.AccessibleAnnouncementPriority.MEDIUM)
+        # Use the application's shared announcer. Calling Gtk.Widget.announce()
+        # directly bypasses its diagnostic event and delivery logging.
+        root = self.get_root()
+        announcer = getattr(root, "_announcer", None) if root is not None else None
+        announce = getattr(announcer, "announce", None)
+        if callable(announce):
+            announce(message, Gtk.AccessibleAnnouncementPriority.MEDIUM)
+            return
+
+        # Fallback for widgets hosted outside MainWindow (for example tests).
+        if root is not None and hasattr(root, "announce"):
+            root.announce(message, Gtk.AccessibleAnnouncementPriority.MEDIUM)
         else:
-            logger.debug("Screen reader announcement: %s", message)
+            logger.debug("Screen reader announcement unavailable: %s", message)
 
     def _update_accessibility(self) -> None:
         """Update accessible properties for the button container."""
