@@ -117,6 +117,7 @@ FUNCTIONS: dict[str, tuple[tuple[str, str], ...]] = {
     "sendInlineQueryResultMessage": (('chat_id', 'int53'), ('topic_id', 'MessageTopic'), ('reply_to', 'InputMessageReplyTo'), ('options', 'messageSendOptions'), ('query_id', 'int64'), ('result_id', 'string'), ('hide_via_bot', 'Bool')),
     "sendMessage": (('chat_id', 'int53'), ('topic_id', 'MessageTopic'), ('reply_to', 'InputMessageReplyTo'), ('options', 'messageSendOptions'), ('reply_markup', 'ReplyMarkup'), ('input_message_content', 'InputMessageContent')),
     "sendMessageAlbum": (('chat_id', 'int53'), ('topic_id', 'MessageTopic'), ('reply_to', 'InputMessageReplyTo'), ('options', 'messageSendOptions'), ('input_message_contents', 'vector<InputMessageContent>')),
+    "setAutoDownloadSettings": (('settings', 'autoDownloadSettings'), ('type', 'NetworkType')),
     "setAuthenticationPhoneNumber": (('phone_number', 'string'), ('settings', 'phoneNumberAuthenticationSettings')),
     "setBio": (('bio', 'string'),),
     "setChatDescription": (('chat_id', 'int53'), ('description', 'string')),
@@ -257,6 +258,7 @@ OPTIONAL_FIELDS: dict[str, frozenset[str]] = {
     "sendInlineQueryResultMessage": frozenset(['options', 'reply_to', 'topic_id']),
     "sendMessage": frozenset(['options', 'reply_markup', 'reply_to', 'topic_id']),
     "sendMessageAlbum": frozenset(['options', 'reply_to', 'topic_id']),
+    "setAutoDownloadSettings": frozenset([]),
     "setAuthenticationPhoneNumber": frozenset(['settings']),
     "setBio": frozenset([]),
     "setChatDescription": frozenset([]),
@@ -290,6 +292,12 @@ OPTIONAL_FIELDS: dict[str, frozenset[str]] = {
 }
 
 CLASSES: dict[str, tuple[tuple[str, str], ...]] = {
+    "autoDownloadSettings": (('is_auto_download_enabled', 'Bool'), ('max_photo_file_size', 'int32'), ('max_video_file_size', 'int53'), ('max_other_file_size', 'int53'), ('video_upload_bitrate', 'int32'), ('preload_large_videos', 'Bool'), ('preload_next_audio', 'Bool'), ('preload_stories', 'Bool'), ('use_less_data_for_calls', 'Bool')),
+    "networkTypeMobile": (),
+    "networkTypeMobileRoaming": (),
+    "networkTypeNone": (),
+    "networkTypeOther": (),
+    "networkTypeWiFi": (),
     "inputAnimation": (('animation', 'InputFile'), ('thumbnail', 'inputThumbnail'), ('added_sticker_file_ids', 'vector<int32>'), ('duration', 'int32'), ('width', 'int32'), ('height', 'int32')),
     "inputAudio": (('audio', 'InputFile'), ('album_cover_thumbnail', 'inputThumbnail'), ('duration', 'int32'), ('title', 'string'), ('performer', 'string')),
     "inputDocument": (('document', 'InputFile'), ('thumbnail', 'inputThumbnail'), ('disable_content_type_detection', 'Bool')),
@@ -575,6 +583,7 @@ FAMILIES: dict[str, tuple[str, ...]] = {
     "MessageSender": ('messageSenderChat', 'messageSenderUser'),
     "MessageSource": ('messageSourceChatEventLog', 'messageSourceChatHistory', 'messageSourceChatList', 'messageSourceDirectMessagesChatTopicHistory', 'messageSourceForumTopicHistory', 'messageSourceHistoryPreview', 'messageSourceMessageThreadHistory', 'messageSourceNotification', 'messageSourceOther', 'messageSourceScreenshot', 'messageSourceSearch'),
     "MessageTopic": ('messageTopicDirectMessages', 'messageTopicForum', 'messageTopicSavedMessages', 'messageTopicThread'),
+    "NetworkType": ('networkTypeMobile', 'networkTypeMobileRoaming', 'networkTypeNone', 'networkTypeOther', 'networkTypeWiFi'),
     "NotificationSettingsScope": ('notificationSettingsScopeChannelChats', 'notificationSettingsScopeGroupChats', 'notificationSettingsScopePrivateChats'),
     "OptionValue": ('optionValueBoolean', 'optionValueEmpty', 'optionValueInteger', 'optionValueString'),
     "PollMedia": ('pollMediaAnimation', 'pollMediaAudio', 'pollMediaDocument', 'pollMediaLink', 'pollMediaLocation', 'pollMediaPhoto', 'pollMediaSticker', 'pollMediaVenue', 'pollMediaVideo'),

@@ -4,6 +4,23 @@ All notable changes to NvGram are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
 uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.3.0] - 2026-12-27
+
+### Added
+
+- In-app Flatpak and GitHub Releases auto-updater: re-enabled **Help → Check for updates…** and **Check GitHub for updates at startup** inside Flatpak, checking `releases/latest` for newer stable `vX.Y.Z` tags, running `flatpak-spawn --host flatpak update -y in.ashuchoudhury.nvgram` automatically, and falling back to downloading and installing the matching `x86_64`/`aarch64` `.flatpak` bundle into the app cache (or showing the exact terminal command if host spawning is unavailable).
+- Added `--talk-name=org.freedesktop.Flatpak` to the Flatpak manifest and published `in.ashuchoudhury.nvgram.flatpakref` from the GitHub Pages release workflow for one-click installation and automatic updates.
+- Added **Automatic Media Download** settings under **Settings → Data and Storage** (master toggle, per-type toggles for Photos, Videos, Files, Voice notes, and Audio, and a max file size limit in MB). Disabled by default so local storage is never filled unexpectedly, and synced to TDLib via `setAutoDownloadSettings`.
+
+### Changed
+
+- Typing letters, digits, punctuation, or localized characters while focused in the message list now moves focus straight to the message editbox and inserts the character instead of triggering GTK type-ahead search. (`Space` playback and `]` playback speed remain on the list; removed the unmodified `B` shortcut for bot buttons so words starting with `b` type cleanly — `Enter` on inline-keyboard messages and the context menu still open bot buttons.)
+
+### Fixed
+
+- Fixed GtkTreeView built-in type-ahead search jumping to arbitrary messages when pressing keys in the message list.
+- Fixed spurious incoming message sounds by tracking TDLib `updateScopeNotificationSettings` (honoring `use_default_mute_for: true` on muted groups/channels), ignoring per-chat silent sounds (`sound_id == "0"`), filtering service/status messages, own messages (`sender_id.user_id == my_user_id`), pending sends, already-read messages, duplicate `(chat_id, message_id)` deliveries, and dateless messages, and re-checking `earcons_enabled`/`quiet_until` after async sound decoding.
+
 ## [2.2.0] - 2026-12-25
 
 ### Added

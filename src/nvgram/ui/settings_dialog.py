@@ -258,14 +258,66 @@ class SettingsDialog(wx.Dialog):
         sys_panel = wx.Panel(self._detail_container)
         sys_sizer = wx.BoxSizer(wx.VERTICAL)
         self._storage_lbl = wx.StaticText(sys_panel, label="Cache size: loading...")
-        sys_sizer.Add(self._storage_lbl, 0, wx.BOTTOM, 8)
+        sys_sizer.Add(self._storage_lbl, 0, wx.BOTTOM, 6)
         opt_btn = wx.Button(sys_panel, label="&Optimize Cache")
-        sys_sizer.Add(opt_btn, 0, wx.BOTTOM, 10)
+        sys_sizer.Add(opt_btn, 0, wx.BOTTOM, 8)
+
+        dl_box = wx.StaticBoxSizer(wx.VERTICAL, sys_panel, "Automatic Media Download")
+        self._auto_dl_cb = wx.CheckBox(sys_panel, label="Enable &automatic media download")
+        self._auto_dl_cb.SetValue(bool(getattr(settings.prefs, "auto_download_enabled", False)))
+        dl_box.Add(self._auto_dl_cb, 0, wx.LEFT | wx.RIGHT | wx.TOP, 6)
+        dl_types = wx.WrapSizer(wx.HORIZONTAL)
+        self._auto_dl_photos_cb = wx.CheckBox(sys_panel, label="&Photos")
+        self._auto_dl_videos_cb = wx.CheckBox(sys_panel, label="&Videos")
+        self._auto_dl_files_cb = wx.CheckBox(sys_panel, label="&Files")
+        self._auto_dl_voice_cb = wx.CheckBox(sys_panel, label="V&oice notes")
+        self._auto_dl_audio_cb = wx.CheckBox(sys_panel, label="A&udio")
+        self._auto_dl_photos_cb.SetValue(bool(getattr(settings.prefs, "auto_download_photos", False)))
+        self._auto_dl_videos_cb.SetValue(bool(getattr(settings.prefs, "auto_download_videos", False)))
+        self._auto_dl_files_cb.SetValue(bool(getattr(settings.prefs, "auto_download_files", False)))
+        self._auto_dl_voice_cb.SetValue(bool(getattr(settings.prefs, "auto_download_voice", False)))
+        self._auto_dl_audio_cb.SetValue(bool(getattr(settings.prefs, "auto_download_audio", False)))
+        for cb in (
+            self._auto_dl_photos_cb,
+            self._auto_dl_videos_cb,
+            self._auto_dl_files_cb,
+            self._auto_dl_voice_cb,
+            self._auto_dl_audio_cb,
+        ):
+            dl_types.Add(cb, 0, wx.RIGHT | wx.BOTTOM, 8)
+        dl_box.Add(dl_types, 0, wx.LEFT | wx.RIGHT | wx.TOP, 6)
+        dl_size_row = wx.BoxSizer(wx.HORIZONTAL)
+        dl_size_row.Add(
+            wx.StaticText(sys_panel, label="Max auto-download size (MB):"),
+            0,
+            wx.ALIGN_CENTER_VERTICAL | wx.RIGHT,
+            8,
+        )
+        self._auto_dl_max_mb = wx.SpinCtrl(
+            sys_panel,
+            min=1,
+            max=2000,
+            initial=max(1, min(2000, int(getattr(settings.prefs, "auto_download_max_size_mb", 10) or 10))),
+        )
+        self._auto_dl_max_mb.SetName("Maximum auto-download file size in megabytes")
+        dl_size_row.Add(self._auto_dl_max_mb, 0)
+        dl_box.Add(dl_size_row, 0, wx.LEFT | wx.RIGHT | wx.BOTTOM, 6)
+        dl_box.Add(
+            wx.StaticText(
+                sys_panel,
+                label="When disabled, media is only downloaded when you open, play, or save it.",
+            ),
+            0,
+            wx.LEFT | wx.RIGHT | wx.BOTTOM,
+            6,
+        )
+        sys_sizer.Add(dl_box, 0, wx.BOTTOM | wx.EXPAND, 8)
+        self._sync_auto_dl_controls()
 
         sys_sizer.Add(wx.StaticText(sys_panel, label="Proxies:"), 0, wx.BOTTOM, 4)
-        self._proxy_list = wx.ListBox(sys_panel)
+        self._proxy_list = wx.ListBox(sys_panel, size=(-1, 70))
         self._proxy_list.SetName("Proxies")
-        sys_sizer.Add(self._proxy_list, 1, wx.BOTTOM | wx.EXPAND, 8)
+        sys_sizer.Add(self._proxy_list, 1, wx.BOTTOM | wx.EXPAND, 6)
         p_btns = wx.BoxSizer(wx.HORIZONTAL)
         add_proxy_btn = wx.Button(sys_panel, label="&Add SOCKS5...")
         toggle_proxy_btn = wx.Button(sys_panel, label="&Enable / Disable")
@@ -273,7 +325,7 @@ class SettingsDialog(wx.Dialog):
         p_btns.Add(add_proxy_btn, 0, wx.RIGHT, 6)
         p_btns.Add(toggle_proxy_btn, 0, wx.RIGHT, 6)
         p_btns.Add(del_proxy_btn, 0)
-        sys_sizer.Add(p_btns, 0, wx.BOTTOM, 8)
+        sys_sizer.Add(p_btns, 0, wx.BOTTOM, 6)
         self._sys_status = wx.StaticText(sys_panel, label="")
         sys_sizer.Add(self._sys_status, 0, wx.EXPAND)
         sys_panel.SetSizer(sys_sizer)
@@ -356,6 +408,7 @@ class SettingsDialog(wx.Dialog):
         term_all_btn.Bind(wx.EVT_BUTTON, self._on_term_all_others)
         refresh_sess_btn.Bind(wx.EVT_BUTTON, lambda _e: self._run_async(self._refresh_sessions()))
         opt_btn.Bind(wx.EVT_BUTTON, lambda _e: self._run_async(self._optimize_storage()))
+        self._auto_dl_cb.Bind(wx.EVT_CHECKBOX, lambda _e: self._sync_auto_dl_controls())
         support_btn.Bind(wx.EVT_BUTTON, lambda _e: self._run_async(self._open_support()))
         add_proxy_btn.Bind(wx.EVT_BUTTON, self._on_add_proxy)
         toggle_proxy_btn.Bind(wx.EVT_BUTTON, self._on_toggle_proxy)
@@ -802,6 +855,18 @@ class SettingsDialog(wx.Dialog):
         if self and not self.IsBeingDeleted():
             self.EndModal(wx.ID_CANCEL)
 
+    def _sync_auto_dl_controls(self) -> None:
+        enabled = self._auto_dl_cb.GetValue()
+        for ctrl in (
+            self._auto_dl_photos_cb,
+            self._auto_dl_videos_cb,
+            self._auto_dl_files_cb,
+            self._auto_dl_voice_cb,
+            self._auto_dl_audio_cb,
+            self._auto_dl_max_mb,
+        ):
+            ctrl.Enable(enabled)
+
     def _on_save(self, _event: wx.CommandEvent) -> None:
         self._settings.prefs.speech_enabled = self._speech_cb.GetValue()
         self._settings.prefs.earcons_enabled = self._earcons_cb.GetValue()
@@ -815,6 +880,14 @@ class SettingsDialog(wx.Dialog):
             self._settings.prefs.run_in_background = self._run_bg_cb.GetValue()
         if hasattr(self._settings.prefs, "check_updates"):
             self._settings.prefs.check_updates = self._updates_cb.GetValue()
+        if hasattr(self._settings.prefs, "auto_download_enabled"):
+            self._settings.prefs.auto_download_enabled = self._auto_dl_cb.GetValue()
+            self._settings.prefs.auto_download_photos = self._auto_dl_photos_cb.GetValue()
+            self._settings.prefs.auto_download_videos = self._auto_dl_videos_cb.GetValue()
+            self._settings.prefs.auto_download_files = self._auto_dl_files_cb.GetValue()
+            self._settings.prefs.auto_download_voice = self._auto_dl_voice_cb.GetValue()
+            self._settings.prefs.auto_download_audio = self._auto_dl_audio_cb.GetValue()
+            self._settings.prefs.auto_download_max_size_mb = int(self._auto_dl_max_mb.GetValue())
         try:
             self._settings.save_prefs()
         except OSError as exc:

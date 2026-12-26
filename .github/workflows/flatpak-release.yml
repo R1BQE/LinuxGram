@@ -188,13 +188,26 @@ jobs:
               Comment=Accessible, keyboard-first Telegram desktop client
               GPGKey={gpg_b64}
           """))
+          pathlib.Path("site/in.ashuchoudhury.nvgram.flatpakref").write_text(textwrap.dedent(f"""\
+              [Flatpak Ref]
+              Title=NVGram
+              Name=in.ashuchoudhury.nvgram
+              Branch=master
+              Url={base_url}/repo
+              RuntimeRepo=https://dl.flathub.org/repo/flathub.flatpakrepo
+              SuggestRemoteName=nvgram
+              IsRuntime=false
+              GPGKey={gpg_b64}
+          """))
           pathlib.Path("site/index.html").write_text(textwrap.dedent(f"""\
               <!doctype html>
               <html lang="en">
               <head><meta charset="utf-8"><title>NVGram Flatpak Repository</title></head>
               <body>
                 <h1>NVGram Flatpak Repository</h1>
+                <p><a href="in.ashuchoudhury.nvgram.flatpakref">Install NVGram (flatpakref)</a></p>
                 <p><a href="nvgram.flatpakrepo">Download nvgram.flatpakrepo</a> (open in Bazaar / GNOME Software / Discover)</p>
+                <pre>flatpak install --from {base_url}/in.ashuchoudhury.nvgram.flatpakref</pre>
                 <pre>flatpak remote-add --if-not-exists nvgram {base_url}/nvgram.flatpakrepo
               flatpak install -y nvgram in.ashuchoudhury.nvgram</pre>
               </body>

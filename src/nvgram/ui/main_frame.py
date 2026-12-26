@@ -28,7 +28,7 @@ from nvgram.core.events import (
     PlaybackStateChanged,
     SpeechAnnounceRequested,
 )
-from nvgram.core.notifications import NotificationLimiter
+from nvgram.core.notifications import NotificationLimiter, is_notifiable_message
 from nvgram.media.audio_service import AudioService
 from nvgram.media.call_service import CallService
 from nvgram.services.auth_service import AuthService
@@ -857,13 +857,17 @@ class MainFrame(wx.Frame):
 
     def _on_new_message_notify(self, event: NewMessageReceived) -> None:
         msg = event.message
+        if not msg.get("is_outgoing", False) and hasattr(self._settings_svc, "auto_download_target"):
+            target = self._settings_svc.auto_download_target(msg)
+            if target is not None:
+                fid, name = target
+                self._conv_panel.download_names.setdefault(fid, name)
+                self._run_async(self._msg_svc.start_download_file(fid))
         if time.time() < self._settings_svc.prefs.quiet_until:
             return
-        if msg.get("is_outgoing", False):
+        if not is_notifiable_message(self._client, event.chat_id, msg):
             return
         chat = self._client.chats.get(event.chat_id, {})
-        if int(chat.get("notification_settings", {}).get("mute_for", 0)) > 0:
-            return
         conn_state = str(getattr(self._client, "connection_state", "") or "")
         if not self._notif_limiter.allow(event.chat_id, msg, connection_state=conn_state):
             return

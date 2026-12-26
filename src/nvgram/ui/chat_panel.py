@@ -18,7 +18,11 @@ import wx
 import wx.adv
 import wx.dataview as dv
 
-from nvgram.a11y.gtk_list import apply_gtk_list_a11y, move_list_cursor
+from nvgram.a11y.gtk_list import (
+    apply_gtk_list_a11y,
+    disable_gtk_list_typeahead,
+    move_list_cursor,
+)
 from nvgram.ui.message_window import needs_newest_fetch, newest_loaded_id
 from nvgram.ui.prefetch_window import needs_more
 from nvgram.ui.scroll_anchor import anchor_entry, anchor_row, is_stale
@@ -601,6 +605,7 @@ class _VirtualMessageList(dv.DataViewCtrl):
         self._on_message_selected = on_message_selected
         self._suppress_select_event = False
         apply_gtk_list_a11y(self, "Messages")
+        disable_gtk_list_typeahead(self)
         wx.CallAfter(self._ensure_list_a11y)
 
         self.Bind(wx.EVT_SIZE, self._on_resize)
@@ -611,6 +616,7 @@ class _VirtualMessageList(dv.DataViewCtrl):
     def _ensure_list_a11y(self) -> None:
         if self:
             apply_gtk_list_a11y(self, "Messages")
+            disable_gtk_list_typeahead(self)
 
     def _on_show_a11y(self, event: wx.ShowEvent) -> None:
         if event.IsShown():
@@ -1016,6 +1022,7 @@ class ConversationPanel(wx.Panel):
         self._input_ctrl.Bind(wx.EVT_KEY_DOWN, self._on_input_key)
 
         self._msg_list.Bind(wx.EVT_KEY_DOWN, self._on_msg_list_key)
+        self._msg_list.Bind(wx.EVT_CHAR, self._on_msg_list_char)
         self._msg_list.Bind(wx.EVT_CONTEXT_MENU, self._on_msg_context_menu)
         self._msg_actions_panel.Bind(wx.EVT_CHAR_HOOK, self._on_actions_char_hook)
 
@@ -4040,10 +4047,35 @@ class ConversationPanel(wx.Panel):
             self._pin_selected()
         elif event.ControlDown() and event.ShiftDown() and code == ord("N"):
             self._on_open_pinned(event)
-        elif code == ord("B") and not event.HasAnyModifiers():
-            self._open_bot_buttons()
+        elif (
+            ord("A") <= code <= ord("Z")
+            and not event.ControlDown()
+            and not event.AltDown()
+            and not event.MetaDown()
+        ):
+            ch = chr(code) if event.ShiftDown() else chr(code).lower()
+            self._focus_input_with_char(ch)
+            return
         else:
             event.Skip()
+
+    def _on_msg_list_char(self, event: wx.KeyEvent) -> None:
+        if event.ControlDown() or event.AltDown() or event.MetaDown():
+            event.Skip()
+            return
+        uc = event.GetUnicodeKey()
+        if uc != wx.WXK_NONE and uc >= 32 and uc != 127:
+            ch = chr(uc)
+            if ch not in (" ", "]"):
+                self._focus_input_with_char(ch)
+                return
+        event.Skip()
+
+    def _focus_input_with_char(self, ch: str) -> None:
+        if not ch or not self._input_ctrl.IsShown() or not self._input_ctrl.IsEnabled():
+            return
+        self._input_ctrl.SetFocus()
+        self._input_ctrl.WriteText(ch)
 
     def _go_to_first_message(self) -> None:
         """Home: reach the first message of the chat.
@@ -4241,7 +4273,7 @@ class ConversationPanel(wx.Panel):
             item = menu.Append(wx.ID_ANY, "&Pause\tSpace" if is_playing else "&Play\tSpace")
             menu.Bind(wx.EVT_MENU, lambda _e: self._toggle_play_selected(), item)
         if has_inline_kb:
-            item = menu.Append(wx.ID_ANY, "&Bot buttons\tB")
+            item = menu.Append(wx.ID_ANY, "&Bot buttons")
             menu.Bind(wx.EVT_MENU, lambda _e: self._open_bot_buttons(), item)
         if is_poll:
             item = menu.Append(wx.ID_ANY, "&Vote in poll\tEnter")

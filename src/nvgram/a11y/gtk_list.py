@@ -109,6 +109,7 @@ def _load_cursor_libs() -> tuple[Any, Any] | None:
             ctypes.c_void_p,
             ctypes.c_int,
         ]
+        gtk.gtk_tree_view_set_enable_search.argtypes = [ctypes.c_void_p, ctypes.c_int]
         _cursor_libs = (gobj, gtk)
         return _cursor_libs
     except Exception:
@@ -156,6 +157,39 @@ def move_list_cursor(ctrl: Any, row: int) -> bool:
         return True
     except Exception:
         logger.debug("Failed to move the list cursor to row %s", row, exc_info=True)
+        return False
+
+
+def disable_gtk_list_typeahead(ctrl: Any) -> bool:
+    """Turn off GtkTreeView's built-in type-ahead search on *ctrl*.
+
+    Otherwise pressing a letter key jumps selection to an arbitrary row whose
+    text starts with that letter instead of letting the app handle typing.
+    """
+    if not hasattr(ctrl, "GetGtkWidget"):
+        return False
+    libs = _load_cursor_libs()
+    if libs is None:
+        return False
+    gobj, gtk = libs
+    try:
+        ptr = ctrl.GetGtkWidget()
+        if not ptr:
+            return False
+        target = int(ptr)
+        name = gobj.g_type_name_from_instance(target)
+        if name and b"TreeView" not in name:
+            child = gtk.gtk_bin_get_child(target)
+            if not child:
+                return False
+            target = int(child)
+            name = gobj.g_type_name_from_instance(target)
+        if not name or b"TreeView" not in name:
+            return False
+        gtk.gtk_tree_view_set_enable_search(target, 0)
+        return True
+    except Exception:
+        logger.debug("Failed to disable GTK type-ahead search on list", exc_info=True)
         return False
 
 

@@ -5,12 +5,15 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import platform
 from dataclasses import dataclass
 from pathlib import Path
 import re
 import shutil
 import stat
+import subprocess
 from tempfile import TemporaryDirectory
+from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 from zipfile import ZipFile
 
@@ -19,9 +22,13 @@ from nvgram import __version__
 REPO = "ashu-choudhury/NvGram"
 PAGE = f"https://github.com/{REPO}/releases"
 API = f"https://api.github.com/repos/{REPO}/releases?per_page=100"
+LATEST_API = f"https://api.github.com/repos/{REPO}/releases/latest"
+FLATPAK_APP_ID = "in.ashuchoudhury.nvgram"
 MAX_SIZE = 32 * 1024 * 1024
+MAX_BUNDLE_SIZE = 256 * 1024 * 1024
 VERSION = r"(?:0|[1-9][0-9]{0,6})"
 TAG = re.compile(rf"integrated-v({VERSION}\.{VERSION}\.{VERSION})")
+RELEASE_TAG = re.compile(rf"v?({VERSION}\.{VERSION}\.{VERSION})")
 
 
 @dataclass(frozen=True)
@@ -33,6 +40,14 @@ class Release:
     @property
     def url(self) -> str:
         return f"{PAGE}/download/integrated-v{self.version}/nvgram-{self.version}-py3-none-any.whl"
+
+
+@dataclass(frozen=True)
+class AppRelease:
+    version: str
+    notes: str
+    html_url: str
+    flatpak_bundle_url: str | None = None
 
 
 def number(version: str):
@@ -141,6 +156,165 @@ def stage(release: Release, root: Path) -> None:
 
 def is_flatpak() -> bool:
     return Path("/.flatpak-info").is_file() or bool(os.environ.get("FLATPAK_ID"))
+
+
+def current_flatpak_id() -> str:
+    return os.environ.get("FLATPAK_ID") or FLATPAK_APP_ID
+
+
+def flatpak_update_command() -> str:
+    return f"flatpak update {current_flatpak_id()}"
+
+
+def _arch_name() -> str:
+    machine = platform.machine().lower()
+    if machine in ("aarch64", "arm64"):
+        return "aarch64"
+    return "x86_64"
+
+
+def plain_notes(notes: str) -> str:
+    """Convert Markdown release notes to concise plain text for dialogs."""
+    lines = []
+    for raw in (notes or "").replace("\r\n", "\n").splitlines():
+        line = raw.rstrip()
+        if line.strip() == "---":
+            continue
+        line = line.lstrip("# ")
+        line = line.replace("**", "").replace("`", "")
+        if line.startswith("- "):
+            line = "• " + line[2:]
+        lines.append(line)
+    text = "\n".join(lines).strip()
+    while "\n\n\n" in text:
+        text = text.replace("\n\n\n", "\n\n")
+    return text[:3000]
+
+
+def select_app_release(
+    item: dict,
+    current: str = __version__,
+    arch: str | None = None,
+) -> AppRelease | None:
+    """Return an ``AppRelease`` if *item* describes a newer stable ``vX.Y.Z`` release."""
+    if not isinstance(item, dict) or item.get("draft") or item.get("prerelease"):
+        return None
+    match = RELEASE_TAG.fullmatch(str(item.get("tag_name") or "").strip())
+    if not match or not RELEASE_TAG.fullmatch(str(current).strip()):
+        return None
+    version = match[1]
+    cur_match = RELEASE_TAG.fullmatch(str(current).strip())
+    assert cur_match is not None
+    if number(version) <= number(cur_match[1]):
+        return None
+    target_arch = arch or _arch_name()
+    wanted = f"nvgram-{target_arch}.flatpak"
+    bundle_url: str | None = None
+    for asset in item.get("assets") or []:
+        name = str(asset.get("name") or "")
+        link = str(asset.get("browser_download_url") or "")
+        if not link.startswith("https://"):
+            continue
+        if name == wanted:
+            bundle_url = link
+            break
+    html_url = str(item.get("html_url") or "")
+    if not html_url.startswith("https://"):
+        html_url = f"{PAGE}/latest"
+    return AppRelease(
+        version=version,
+        notes=(item.get("body") or "")[:3000],
+        html_url=html_url,
+        flatpak_bundle_url=bundle_url,
+    )
+
+
+def check_flatpak() -> AppRelease | None:
+    try:
+        raw = fetch(LATEST_API, 4 * 1024 * 1024)
+    except HTTPError as exc:
+        if exc.code == 404:
+            return None
+        raise
+    return select_app_release(json.loads(raw))
+
+
+def try_update_flatpak(timeout: int = 300) -> tuple[bool, str]:
+    """Run ``flatpak update`` on the host via ``flatpak-spawn`` when available."""
+    cmd = flatpak_update_command()
+    if not is_flatpak():
+        return False, f"Not running inside Flatpak. Run: {cmd}"
+    spawner = shutil.which("flatpak-spawn")
+    if not spawner:
+        return False, f"Automatic Flatpak update is unavailable here. Run: {cmd}"
+    try:
+        proc = subprocess.run(
+            [spawner, "--host", "flatpak", "update", "-y", current_flatpak_id()],
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError) as exc:
+        return False, f"Could not update automatically ({exc}). Run: {cmd}"
+    if proc.returncode == 0:
+        return True, "Flatpak update finished. Restart NVGram to use the new version."
+    reason = (proc.stderr or proc.stdout or f"exit code {proc.returncode}").strip()
+    return False, f"Could not update automatically ({reason}). Run: {cmd}"
+
+
+def flatpak_cache_dir() -> Path:
+    base = Path(os.environ.get("XDG_CACHE_HOME") or (Path.home() / ".cache"))
+    return base / "nvgram" / "updates"
+
+
+def download_flatpak_bundle(release: AppRelease) -> Path:
+    """Download a matching ``.flatpak`` bundle into the app cache (visible on host)."""
+    if not release.flatpak_bundle_url or not release.flatpak_bundle_url.startswith("https://"):
+        raise ValueError("No HTTPS Flatpak bundle is available for this architecture.")
+    data = fetch(release.flatpak_bundle_url, MAX_BUNDLE_SIZE)
+    dest_dir = flatpak_cache_dir()
+    dest_dir.mkdir(parents=True, exist_ok=True)
+    name = f"nvgram-{release.version}-{_arch_name()}.flatpak"
+    dest = dest_dir / name
+    tmp = dest.with_suffix(".flatpak.part")
+    tmp.write_bytes(data)
+    tmp.replace(dest)
+    return dest
+
+
+def try_install_flatpak_bundle(bundle_path: Path, timeout: int = 300) -> tuple[bool, str]:
+    """Install a downloaded ``.flatpak`` bundle on the host via ``flatpak-spawn``."""
+    quoted = "'" + str(bundle_path).replace("'", "'\"'\"'") + "'"
+    cmd = f"flatpak install --user -y --reinstall {quoted}"
+    if not is_flatpak():
+        return False, f"Not running inside Flatpak. Run: {cmd}"
+    spawner = shutil.which("flatpak-spawn")
+    if not spawner:
+        return False, f"Downloaded to {bundle_path}. Run: {cmd}"
+    try:
+        proc = subprocess.run(
+            [
+                spawner,
+                "--host",
+                "flatpak",
+                "install",
+                "--user",
+                "-y",
+                "--reinstall",
+                str(bundle_path),
+            ],
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError) as exc:
+        return False, f"Downloaded to {bundle_path}, but automatic install failed ({exc}). Run: {cmd}"
+    if proc.returncode == 0:
+        return True, "Flatpak update installed. Restart NVGram to use the new version."
+    reason = (proc.stderr or proc.stdout or f"exit code {proc.returncode}").strip()
+    return False, f"Downloaded to {bundle_path}, but automatic install failed ({reason}). Run: {cmd}"
 
 
 def update_directory():

@@ -226,3 +226,95 @@ def test_desktop_notifier_replaces_existing_notification_per_chat() -> None:
     assert calls[0][1] == 0
     assert calls[1][1] == 10
     assert calls[2][1] == 0
+
+
+def test_is_notifiable_message_filters_silent_own_read_and_scope_muted() -> None:
+    from types import SimpleNamespace
+
+    from nvgram.core.notifications import is_notifiable_message
+
+    client = SimpleNamespace(
+        my_user_id=7,
+        chats={
+            10: {
+                "id": 10,
+                "type": {"@type": "chatTypeSupergroup", "is_channel": True},
+                "notification_settings": {"use_default_mute_for": True, "mute_for": 0},
+                "last_read_inbox_message_id": 50,
+            },
+            20: {
+                "id": 20,
+                "type": {"@type": "chatTypePrivate", "user_id": 99},
+                "notification_settings": {"use_default_mute_for": False, "mute_for": 0, "use_default_sound": False, "sound_id": "0"},
+                "last_read_inbox_message_id": 0,
+            },
+            30: {
+                "id": 30,
+                "type": {"@type": "chatTypePrivate", "user_id": 88},
+                "notification_settings": {"use_default_mute_for": True, "mute_for": 0},
+                "last_read_inbox_message_id": 10,
+            },
+        },
+        scope_notification_settings={
+            "notificationSettingsScopeChannelChats": {"mute_for": 3600},
+            "notificationSettingsScopePrivateChats": {"mute_for": 0},
+        },
+    )
+
+    normal = {
+        "id": 11,
+        "date": 1_700_000_000,
+        "is_outgoing": False,
+        "sender_id": {"@type": "messageSenderUser", "user_id": 88},
+        "content": {"@type": "messageText", "text": {"text": "hi"}},
+    }
+    assert is_notifiable_message(client, 30, normal) is True
+    # Scope-muted channel with chat mute_for=0 and use_default_mute_for=True
+    assert is_notifiable_message(client, 10, {**normal, "id": 60}) is False
+    # Per-chat silent sound (sound_id == "0")
+    assert is_notifiable_message(client, 20, normal) is False
+    # Service message
+    assert is_notifiable_message(client, 30, {**normal, "content": {"@type": "messagePinMessage"}}) is False
+    # Own user id even when is_outgoing is False
+    assert is_notifiable_message(client, 30, {**normal, "sender_id": {"@type": "messageSenderUser", "user_id": 7}}) is False
+    # Already read on another device
+    assert is_notifiable_message(client, 30, {**normal, "id": 10}) is False
+    # Pending local send
+    assert is_notifiable_message(client, 30, {**normal, "sending_state": {"@type": "messageSendingStatePending"}}) is False
+
+
+def test_limiter_rejects_duplicates_and_missing_date() -> None:
+    clock = _FakeClock()
+    limiter = NotificationLimiter(
+        initial_state="connectionStateReady",
+        global_cooldown_s=0.0,
+        per_chat_cooldown_s=0.0,
+        mono_clock=clock.get_mono,
+        wall_clock=clock.get_wall,
+    )
+    assert limiter.allow(100, {"id": 1, "date": 0, "is_outgoing": False}) is False
+    msg = _msg(42, clock.wall)
+    assert limiter.allow(100, msg) is True
+    assert limiter.allow(100, msg) is False
+
+
+@pytest.mark.asyncio
+async def test_client_service_tracks_scope_notification_settings() -> None:
+    from nvgram.core.events import TDLibUpdateEvent
+    from nvgram.services.client_service import ClientService
+
+    bus = EventBus()
+    client = ClientService(bus)
+    try:
+        await bus.publish(
+            TDLibUpdateEvent(
+                "updateScopeNotificationSettings",
+                {
+                    "scope": {"@type": "notificationSettingsScopeGroupChats"},
+                    "notification_settings": {"mute_for": 7200},
+                },
+            )
+        )
+        assert client.scope_notification_settings["notificationSettingsScopeGroupChats"]["mute_for"] == 7200
+    finally:
+        client.close()

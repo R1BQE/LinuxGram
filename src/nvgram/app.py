@@ -117,6 +117,14 @@ class NVGramApp:
         self.audio_svc.earcons_enabled = prefs.earcons_enabled
         if not prefs.earcons_enabled:
             self._loop.call_soon_threadsafe(self.audio_svc.stop_ringing)
+        if self._loop is not None:
+            self.run_async(self._sync_auto_download_settings())
+
+    async def _sync_auto_download_settings(self) -> None:
+        try:
+            await self.settings_svc.apply_auto_download_settings()
+        except Exception:
+            logging.getLogger(__name__).debug("Could not sync auto-download settings", exc_info=True)
 
     def _on_auth_state(self, event: AuthStateChanged) -> None:
         if event.stage == AuthStage.READY:
@@ -140,6 +148,7 @@ class NVGramApp:
                 )
                 self._main_frame.Show()
                 self.plugin_manager.notify_main_frame_ready(self._main_frame)
+                self.run_async(self._sync_auto_download_settings())
                 if self._pending_urls:
                     pending = list(self._pending_urls)
                     self._pending_urls.clear()

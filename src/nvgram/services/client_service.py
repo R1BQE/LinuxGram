@@ -62,6 +62,7 @@ class ClientService:
         self.secret_chats: dict[int, dict[str, Any]] = {}
         self.online_counts: dict[int, int] = {}
         self.chat_folders: list[dict[str, Any]] = []
+        self.scope_notification_settings: dict[str, dict[str, Any]] = {}
         self.options: dict[str, Any] = {}
         self.connection_state: str = "connectionStateConnecting"
         self._unsub = self._bus.subscribe(TDLibUpdateEvent, self._on_tdlib_update, weak=False)
@@ -180,6 +181,13 @@ class ClientService:
                 if chat_id in self.chats:
                     self.chats[chat_id]["notification_settings"] = settings
                     await self._bus.publish(ChatUpdated(chat_id=chat_id, chat=self.chats[chat_id]))
+
+            case "updateScopeNotificationSettings":
+                scope_type = str((data.get("scope") or {}).get("@type", ""))
+                if scope_type:
+                    self.scope_notification_settings[scope_type] = dict(
+                        data.get("notification_settings") or {}
+                    )
 
             case "updateChatAction":
                 chat_id = int(data["chat_id"])

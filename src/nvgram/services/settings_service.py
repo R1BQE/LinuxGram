@@ -34,6 +34,14 @@ class AppPreferences(msgspec.Struct):
     announce_typing: bool = False
     run_in_background: bool = True
     language_code: str = "en"
+    # Media auto-download defaults to Off so local storage is never filled unexpectedly.
+    auto_download_enabled: bool = False
+    auto_download_photos: bool = False
+    auto_download_videos: bool = False
+    auto_download_files: bool = False
+    auto_download_voice: bool = False
+    auto_download_audio: bool = False
+    auto_download_max_size_mb: int = 10
     # Per chat: [message id, pixel offset] of where the user was reading.
     chat_anchors: dict[str, list[int]] = msgspec.field(default_factory=dict)
 
@@ -153,6 +161,93 @@ class SettingsService:
                 },
             }
         )
+
+    # --- Media Auto-Download ---
+
+    def auto_download_max_bytes(self) -> int:
+        mb = max(1, min(2000, int(getattr(self.prefs, "auto_download_max_size_mb", 10) or 10)))
+        return mb * 1024 * 1024
+
+    def build_auto_download_settings(self) -> dict[str, Any]:
+        p = self.prefs
+        enabled = bool(getattr(p, "auto_download_enabled", False))
+        limit = self.auto_download_max_bytes()
+        photo_limit = min(limit, 2_147_483_647)
+        allow_other = bool(
+            getattr(p, "auto_download_files", False)
+            or getattr(p, "auto_download_voice", False)
+            or getattr(p, "auto_download_audio", False)
+        )
+        return {
+            "@type": "autoDownloadSettings",
+            "is_auto_download_enabled": enabled,
+            "max_photo_file_size": photo_limit if (enabled and getattr(p, "auto_download_photos", False)) else 0,
+            "max_video_file_size": limit if (enabled and getattr(p, "auto_download_videos", False)) else 0,
+            "max_other_file_size": limit if (enabled and allow_other) else 0,
+            "video_upload_bitrate": 0,
+            "preload_large_videos": False,
+            "preload_next_audio": bool(enabled and getattr(p, "auto_download_audio", False)),
+            "preload_stories": False,
+            "use_less_data_for_calls": False,
+        }
+
+    async def apply_auto_download_settings(self) -> None:
+        if self._gateway is None:
+            return
+        payload = self.build_auto_download_settings()
+        for net_type in (
+            "networkTypeWiFi",
+            "networkTypeMobile",
+            "networkTypeMobileRoaming",
+            "networkTypeOther",
+        ):
+            await self._gateway.request(
+                {
+                    "@type": "setAutoDownloadSettings",
+                    "settings": payload,
+                    "type": {"@type": net_type},
+                }
+            )
+
+    def auto_download_target(self, message: dict[str, Any]) -> tuple[int, str] | None:
+        """Return ``(file_id, file_name)`` if *message* should auto-download under current prefs."""
+        p = self.prefs
+        if not getattr(p, "auto_download_enabled", False):
+            return None
+        content = message.get("content") or {}
+        ctype = content.get("@type", "")
+        file_obj: dict[str, Any] | None = None
+        name = ""
+        if ctype == "messagePhoto" and getattr(p, "auto_download_photos", False):
+            sizes = (content.get("photo") or {}).get("sizes") or []
+            if sizes:
+                file_obj = (sizes[-1] or {}).get("photo")
+                name = "photo.jpg"
+        elif ctype == "messageVideo" and getattr(p, "auto_download_videos", False):
+            vid = content.get("video") or {}
+            file_obj = vid.get("video")
+            name = str(vid.get("file_name") or "video.mp4")
+        elif ctype == "messageDocument" and getattr(p, "auto_download_files", False):
+            doc = content.get("document") or {}
+            file_obj = doc.get("document")
+            name = str(doc.get("file_name") or "document")
+        elif ctype == "messageVoiceNote" and getattr(p, "auto_download_voice", False):
+            file_obj = (content.get("voice_note") or {}).get("voice")
+            name = "voice.ogg"
+        elif ctype == "messageAudio" and getattr(p, "auto_download_audio", False):
+            aud = content.get("audio") or {}
+            file_obj = aud.get("audio")
+            name = str(aud.get("file_name") or "audio")
+        if not isinstance(file_obj, dict):
+            return None
+        local = file_obj.get("local") or {}
+        if local.get("is_downloading_completed") or local.get("is_downloading_active"):
+            return None
+        file_id = int(file_obj.get("id", 0) or 0)
+        size = int(file_obj.get("expected_size", 0) or file_obj.get("size", 0) or 0)
+        if file_id <= 0 or size > self.auto_download_max_bytes():
+            return None
+        return file_id, name
 
     # --- Storage & Proxies ---
 

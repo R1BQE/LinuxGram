@@ -16,6 +16,108 @@ _NON_READY_STATES = frozenset(
     }
 )
 
+# Service/status updates TDLib delivers through updateNewMessage that do not
+# represent an actual incoming user message.
+_SILENT_CONTENT_TYPES = frozenset(
+    {
+        "messageBasicGroupChatCreate",
+        "messageSupergroupChatCreate",
+        "messageChatChangeTitle",
+        "messageChatChangePhoto",
+        "messageChatDeletePhoto",
+        "messageChatAddMembers",
+        "messageChatJoinByLink",
+        "messageChatJoinByRequest",
+        "messageChatDeleteMember",
+        "messageChatUpgradeTo",
+        "messageChatUpgradeFrom",
+        "messagePinMessage",
+        "messageScreenshotTaken",
+        "messageChatSetBackground",
+        "messageChatSetTheme",
+        "messageChatSetMessageAutoDeleteTime",
+        "messageChatBoost",
+        "messageCustomServiceAction",
+        "messageContactRegistered",
+        "messageExpiredPhoto",
+        "messageExpiredVideo",
+        "messageExpiredVoiceNote",
+        "messageExpiredVideoNote",
+        "messageGiftedPremium",
+        "messageVideoChatEnded",
+        "messageVideoChatScheduled",
+        "messageInviteVideoChatParticipants",
+        "messageForumTopicCreated",
+        "messageForumTopicEdited",
+        "messageForumTopicIsClosedToggled",
+        "messageForumTopicIsHiddenToggled",
+        "messageUnsupported",
+    }
+)
+
+
+def _chat_scope_type(chat: dict[str, Any]) -> str:
+    chat_type = (chat.get("type") or {}).get("@type", "")
+    if chat_type in ("chatTypePrivate", "chatTypeSecret"):
+        return "notificationSettingsScopePrivateChats"
+    if chat_type == "chatTypeSupergroup":
+        return (
+            "notificationSettingsScopeChannelChats"
+            if chat["type"].get("is_channel")
+            else "notificationSettingsScopeGroupChats"
+        )
+    if chat_type == "chatTypeBasicGroup":
+        return "notificationSettingsScopeGroupChats"
+    return ""
+
+
+def is_muted_for_message(client: Any, chat_id: int) -> bool:
+    """Return True if *chat_id* is muted directly or via its TDLib scope defaults."""
+    if client is None:
+        return False
+    chats = getattr(client, "chats", None) or {}
+    chat = chats.get(chat_id, {})
+    if not chat:
+        return False
+    ns = chat.get("notification_settings") or {}
+    use_default_mute = ns.get("use_default_mute_for")
+    if use_default_mute is True:
+        scope_map = getattr(client, "scope_notification_settings", None) or {}
+        scope_type = _chat_scope_type(chat)
+        scope_ns = scope_map.get(scope_type) or {}
+        if int(scope_ns.get("mute_for", 0) or 0) > 0:
+            return True
+    elif int(ns.get("mute_for", 0) or 0) > 0:
+        return True
+    if ns.get("use_default_sound") is False and str(ns.get("sound_id", "") or "") == "0":
+        return True
+    return False
+
+
+def is_notifiable_message(client: Any, chat_id: int, message: dict[str, Any]) -> bool:
+    """Return False for own, pending, service, muted, or already-read messages."""
+    if not isinstance(message, dict) or not message:
+        return False
+    if message.get("is_outgoing", False) or message.get("sending_state"):
+        return False
+    content = message.get("content")
+    if isinstance(content, dict) and content.get("@type") in _SILENT_CONTENT_TYPES:
+        return False
+    if client is not None:
+        my_id = int(getattr(client, "my_user_id", 0) or 0)
+        sender = message.get("sender_id") or {}
+        if my_id > 0 and sender.get("@type") == "messageSenderUser":
+            if int(sender.get("user_id", 0) or 0) == my_id:
+                return False
+        chat = (getattr(client, "chats", None) or {}).get(chat_id, {})
+        msg_id = int(message.get("id", 0) or 0)
+        last_read = int(chat.get("last_read_inbox_message_id", 0) or 0)
+        if msg_id > 0 and last_read >= msg_id:
+            return False
+        if is_muted_for_message(client, chat_id):
+            return False
+    return True
+
 
 class NotificationLimiter:
     """Suppresses notification/sound floods during reconnect catch-up and chat bursts."""
@@ -54,6 +156,8 @@ class NotificationLimiter:
 
         self._global_history: deque[float] = deque()
         self._chat_history: dict[int, deque[float]] = {}
+        self._seen_keys: deque[tuple[int, int]] = deque()
+        self._seen_set: set[tuple[int, int]] = set()
 
     def on_connection_state(self, state: str) -> None:
         """Track TDLib connection state transitions to suppress backlog bursts on reconnect."""
@@ -81,7 +185,13 @@ class NotificationLimiter:
         if connection_state is not None and connection_state != self.connection_state:
             self.on_connection_state(connection_state)
 
-        if message.get("is_outgoing", False):
+        if message.get("is_outgoing", False) or message.get("sending_state"):
+            return False
+
+        # Suppress duplicate delivery of the same message id in the same chat.
+        msg_id = int(message.get("id", 0) or 0)
+        key = (int(chat_id), msg_id) if msg_id > 0 else None
+        if key is not None and key in self._seen_set:
             return False
 
         # Suppress while offline, connecting, or catching up on missed updates.
@@ -91,13 +201,15 @@ class NotificationLimiter:
         now_mono = self._mono()
         now_wall = self._wall()
 
-        # Suppress stale/backlog messages (from before startup, before reconnect, or older than max age).
+        # Suppress stale/backlog or dateless messages (from before startup,
+        # before reconnect, older than max age, or missing a timestamp).
         msg_date = int(message.get("date", 0) or 0)
-        if msg_date > 0:
-            if msg_date < self.min_message_date:
-                return False
-            if now_wall - msg_date > self.max_message_age_s:
-                return False
+        if msg_date <= 0:
+            return False
+        if msg_date < self.min_message_date:
+            return False
+        if now_wall - msg_date > self.max_message_age_s:
+            return False
 
         # Suppress during the short grace window right after reconnecting.
         if now_mono < self.suppress_until:
@@ -131,6 +243,12 @@ class NotificationLimiter:
                     self._chat_history.pop(cid, None)
             chat_hist = deque()
             self._chat_history[chat_id] = chat_hist
+
+        if key is not None:
+            self._seen_keys.append(key)
+            self._seen_set.add(key)
+            while len(self._seen_keys) > 512:
+                self._seen_set.discard(self._seen_keys.popleft())
 
         chat_hist.append(now_mono)
         self._global_history.append(now_mono)

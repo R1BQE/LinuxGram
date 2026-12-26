@@ -78,7 +78,7 @@ from nvgram.core.events import (
     NewMessageReceived,
     PlaybackStateChanged,
 )
-from nvgram.core.notifications import NotificationLimiter
+from nvgram.core.notifications import NotificationLimiter, is_notifiable_message
 from nvgram.media.mpris import MPRISService
 from nvgram.media.native_player import NativePlayerBackend, create_native_player
 
@@ -1034,13 +1034,8 @@ class AudioService:
         if self._preferences and time.time() < self._preferences.quiet_until:
             return
         msg = event.message
-        if msg.get("is_outgoing", False):
+        if not is_notifiable_message(self._client, event.chat_id, msg):
             return
-        # Ignore muted chats
-        if self._client is not None:
-            chat = self._client.chats.get(event.chat_id, {})
-            if int(chat.get("notification_settings", {}).get("mute_for", 0)) > 0:
-                return
         # Suppress reconnect catch-up backlogs and rate-limit per-chat and global bursts
         conn_state = (
             str(getattr(self._client, "connection_state", "") or "")
@@ -1052,6 +1047,10 @@ class AudioService:
         self._last_msg_sound_at = self._notif_limiter.last_allowed_at
 
         pcm = await self._load_sound_pcm("msg_incoming.mp3")
+        if not self.earcons_enabled:
+            return
+        if self._preferences and time.time() < self._preferences.quiet_until:
+            return
         if pcm:
             await asyncio.to_thread(self._play_pcm_sync, pcm, 48000)
         else:
