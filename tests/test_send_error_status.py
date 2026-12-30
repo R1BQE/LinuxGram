@@ -11,8 +11,8 @@ import pytest
 
 wx = pytest.importorskip("wx")
 
-from nvgram.core.events import NewMessageReceived, SpeechAnnounceRequested
-from nvgram.ui.chat_panel import ConversationPanel
+from linuxgram.core.events import NewMessageReceived, SpeechAnnounceRequested
+from linuxgram.ui.chat_panel import ConversationPanel
 
 _APP: wx.App | None = None
 
@@ -183,7 +183,7 @@ def test_a_failed_send_reports_in_the_header_and_opens_no_dialog(monkeypatch) ->
         assert panel._active_action.startswith("Message not sent")
         assert "retry after 12" in panel._active_action
         assert panel._input_ctrl.GetValue() == "hello", "the text comes back to the composer"
-        assert not [m for m in _rows(panel) if m.get("_nvgram_optimistic")]
+        assert not [m for m in _rows(panel) if m.get("_linuxgram_optimistic")]
         assert any("Message not sent" in text for text in bus.spoken())
     finally:
         frame.Destroy()

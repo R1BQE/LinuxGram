@@ -26,7 +26,7 @@ jobs:
       - name: Install Python dependencies
         run: uv sync --no-install-project
 
-      # Toolkit-free modules only. A module that imports wx or nvgram.ui is
+      # Toolkit-free modules only. A module that imports wx or linuxgram.ui is
       # deliberately absent: pyproject installs wxpython only when
       # sys_platform != "linux", so those modules cannot run on a Linux runner and
       # need a job that installs wx itself. test_tdlib_live_smoke.py is absent for
@@ -60,4 +60,4 @@ jobs:
         run: |
           python3 -c "import json; json.load(open('packaging/flatpak/python3-deps.json'))"
           pip3 install pyyaml
-          python3 -c "import yaml; yaml.safe_load(open('packaging/flatpak/in.ashuchoudhury.nvgram.yml'))"
+          python3 -c "import yaml; yaml.safe_load(open('packaging/flatpak/io.github.r1bqe.linuxgram.yml'))"

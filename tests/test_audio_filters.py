@@ -46,8 +46,8 @@ def _stub_absent_audio_dependencies() -> None:
 
 _stub_absent_audio_dependencies()
 
-from nvgram.media import denoise  # noqa: E402 - after the stub, so the import cannot fail
-from nvgram.services.settings_service import SettingsService  # noqa: E402
+from linuxgram.media import denoise  # noqa: E402 - after the stub, so the import cannot fail
+from linuxgram.services.settings_service import SettingsService  # noqa: E402
 
 
 def test_off_and_unavailable_bypass(monkeypatch):
@@ -89,9 +89,9 @@ def test_star_and_audio_preferences_are_persistent_and_account_scoped(tmp_path):
 @pytest.mark.asyncio
 async def test_connection_sound_not_repeated_by_media_updates():
     from unittest.mock import AsyncMock
-    from nvgram.core.event_bus import EventBus
-    from nvgram.core.events import CallStateChanged
-    from nvgram.media.audio_service import AudioService
+    from linuxgram.core.event_bus import EventBus
+    from linuxgram.core.events import CallStateChanged
+    from linuxgram.media.audio_service import AudioService
 
     audio = AudioService(EventBus())
     audio.play_sound = AsyncMock()
@@ -104,8 +104,8 @@ async def test_connection_sound_not_repeated_by_media_updates():
 
 def test_chunked_pcm_read_seek_and_instant_pause_resume():
     from types import SimpleNamespace
-    from nvgram.core.event_bus import EventBus
-    from nvgram.media.audio_service import AudioService
+    from linuxgram.core.event_bus import EventBus
+    from linuxgram.media.audio_service import AudioService
 
     audio = AudioService(EventBus(), earcons_enabled=False)
     # Append multiple chunks (simulating progressive ffmpeg reads)
@@ -158,8 +158,8 @@ def test_chunked_pcm_read_seek_and_instant_pause_resume():
 
 @pytest.mark.asyncio
 async def test_native_player_volume_seek_and_mpris_controls(tmp_path):
-    from nvgram.core.event_bus import EventBus
-    from nvgram.media.audio_service import AudioService
+    from linuxgram.core.event_bus import EventBus
+    from linuxgram.media.audio_service import AudioService
 
     class _FakeNative:
         def __init__(self):
@@ -250,10 +250,10 @@ async def test_native_player_volume_seek_and_mpris_controls(tmp_path):
 
 def test_global_media_bar_controls_and_visibility():
     wx = pytest.importorskip("wx")
-    from nvgram.core.event_bus import EventBus
-    from nvgram.core.events import PlaybackStateChanged
-    from nvgram.media.audio_service import AudioService
-    from nvgram.ui.media_bar import GlobalMediaBar
+    from linuxgram.core.event_bus import EventBus
+    from linuxgram.core.events import PlaybackStateChanged
+    from linuxgram.media.audio_service import AudioService
+    from linuxgram.ui.media_bar import GlobalMediaBar
 
     app = wx.App.Get() or wx.App(False)
     frame = wx.Frame(None)
@@ -302,8 +302,8 @@ def test_global_media_bar_controls_and_visibility():
 def test_global_call_bar_incoming_active_and_group():
     wx = pytest.importorskip("wx")
     from types import SimpleNamespace
-    from nvgram.media.call_service import CallSession, GroupCallSession
-    from nvgram.ui.call_bar import GlobalCallBar
+    from linuxgram.media.call_service import CallSession, GroupCallSession
+    from linuxgram.ui.call_bar import GlobalCallBar
 
     app = wx.App.Get() or wx.App(False)
     frame = wx.Frame(None)
@@ -351,7 +351,7 @@ def test_global_call_bar_incoming_active_and_group():
 
 def test_decode_gives_up_when_ffmpeg_hangs(monkeypatch):
     """A hanging ffmpeg used to block the decode thread for as long as it liked."""
-    from nvgram.media import audio_service
+    from linuxgram.media import audio_service
 
     def _hang(*_args, **_kwargs):
         raise subprocess.TimeoutExpired(cmd="ffmpeg", timeout=1)
@@ -364,7 +364,7 @@ def test_decode_gives_up_when_ffmpeg_hangs(monkeypatch):
 
 def test_encode_falls_back_to_wav_when_ffmpeg_hangs(monkeypatch):
     """A recording must not be lost because the encoder stopped responding."""
-    from nvgram.media import audio_service
+    from linuxgram.media import audio_service
 
     def _hang(*_args, **_kwargs):
         raise subprocess.TimeoutExpired(cmd="ffmpeg", timeout=1)

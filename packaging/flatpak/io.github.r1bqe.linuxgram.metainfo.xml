@@ -1,0 +1,97 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.r1bqe.linuxgram</id>
+  <name>LinuxGram</name>
+  <summary>Accessible, keyboard-first Telegram desktop client</summary>
+  <developer id="io.github.r1bqe">
+    <name>R1BQE</name>
+  </developer>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT</project_license>
+  <description>
+    <p>
+      LinuxGram is a fast, accessible, keyboard-first Telegram desktop client built with
+      TDLib, wxGTK, and ntgcalls. Designed from the ground up for screen readers
+      (Orca and Linda via AT-SPI and D-Bus), it delivers full Telegram messaging and
+      voice calling without visual clutter.
+    </p>
+    <ul>
+      <li>Keyboard-first navigation: folders (Ctrl+1..9), inline live search (Ctrl+K), and Tab navigation to links, mentions, commands, and bot buttons.</li>
+      <li>Full messaging &amp; media: text, voice notes, documents, polls/quizzes, reactions, replies, scheduled messages, and resumable audio playback.</li>
+      <li>Groups, channels &amp; forum topics: moderation tools, pinned messages, channel comments, and invite links.</li>
+      <li>Voice calls &amp; group voice chats: E2EE 1-on-1 calls with verification emojis, group voice chats with raise-hand and participant controls, and SpeexDSP noise reduction.</li>
+      <li>Deep Linux desktop integration: background mode, D-Bus notifications, action earcon sounds, and tg:// protocol links.</li>
+    </ul>
+  </description>
+  <launchable type="desktop-id">io.github.r1bqe.linuxgram.desktop</launchable>
+  <url type="homepage">https://github.com/R1BQE/LinuxGram</url>
+  <url type="bugtracker">https://github.com/R1BQE/LinuxGram/issues</url>
+  <url type="vcs-browser">https://github.com/R1BQE/LinuxGram</url>
+  <categories>
+    <category>Network</category>
+    <category>InstantMessaging</category>
+    <category>Chat</category>
+  </categories>
+  <content_rating type="oars-1.1" />
+  <screenshots>
+    <screenshot type="default">
+      <caption>Main window with accessible chat list and keyboard navigation</caption>
+      <image>https://raw.githubusercontent.com/R1BQE/LinuxGram/master/packaging/screenshots/main-window.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>End-to-end encrypted private audio call with verification emojis</caption>
+      <image>https://raw.githubusercontent.com/R1BQE/LinuxGram/master/packaging/screenshots/audio-call.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Group voice chat with participant states and raise-hand controls</caption>
+      <image>https://raw.githubusercontent.com/R1BQE/LinuxGram/master/packaging/screenshots/group-voice-chat.png</image>
+    </screenshot>
+  </screenshots>
+  <releases>
+    <release version="2.4.0" date="2026-12-30">
+      <description>
+        <p>Fixes all 100 accessibility and behavior audit findings (NV-001 to NV-100), including privacy exception and temporary mute preservation, launcher and wx ABI probing, forum topic and comment thread isolation across drafts/actions/history/search/media/polls/stickers/inline results, recording and keyboard focus guards, concurrent global search with partial-source error reporting, mention span tracking and chunk rebasing, markdown parse error reporting, a failed-send retry queue, and dialog error/Retry states. Also adds chat folder reordering, forum topic link copying, poll voter viewing, personal user notes, outgoing private message read times, and the message calendar service API.</p>
+      </description>
+    </release>
+    <release version="2.3.0" date="2026-12-27">
+      <description>
+        <p>Adds an in-app Flatpak and GitHub Releases auto-updater (with generated .flatpakref for one-click install and automatic updates), adds Automatic Media Download settings under Data and Storage (disabled by default to save storage and synced to TDLib), routes typing in the message list straight to the message editbox instead of jumping to random messages via GTK type-ahead search, and fixes spurious incoming message notification sounds from scope-muted chats, silent sounds, service messages, own/already-read messages, duplicates, and dateless updates.</p>
+      </description>
+    </release>
+    <release version="2.2.0" date="2026-12-25">
+      <description>
+        <p>Aligns LinuxGram with Unigram UI patterns: adds inline @mention, /command, and inline bot autocomplete; reorganizes the chat header with More Options and a live Pinned Messages bar; adds a 4-tab Group/Channel Editor (Info, Invite Links, Permissions with Slow Mode, Actions) gated on admin rights; rebuilds Settings as a keyboard-navigable Category List; removes all read-only text boxes and Go search buttons in favor of debounced live search; fixes UI lag, popup menu arrow navigation on wxGTK3, exact Copy Invite Link / Copy username context menus, and recursive long-message splitting; and includes security and stability hardening.</p>
+      </description>
+    </release>
+    <release version="2.1.2" date="2026-12-25">
+      <description>
+        <p>Automatically splits long text messages exceeding Telegram's 4,096 UTF-16 character limit at paragraph, line, or word boundaries, and maps MESSAGE_TOO_LONG and caption-length errors to clear plain-English explanations instead of a generic failure.</p>
+      </description>
+    </release>
+    <release version="2.1.1" date="2026-12-25">
+      <description>
+        <p>Unifies the Send and Voice Message composer button, consolidates Poll/Sticker/GIF/Schedule under Attach, simplifies the message context menu to Unigram style, omits sender prefixes in Saved Messages, adds spoken and double-tap chime send confirmations with send-fail earcons, and fixes reply-jump and newest-message scroll anchor bugs.</p>
+      </description>
+    </release>
+    <release version="2.1.0" date="2026-12-22">
+      <description>
+        <p>Adds a plugin API and a plugin manager, so LinuxGram can be extended without patching it. Rebuilds the message list on TDLib's own local database: history loads from disk first and only reaches the network when the local answer is short, pages load by distance rather than row count, Home and End reach the real ends of a chat, and Page Up and Page Down move a hundred messages. Fixes a race that left sent messages stuck on Sending, a live message appearing twice, keyboard focus being lost when opening a read-only channel, and a rate limit being reported as a dead list. Adds a switch to turn the GTK accessibility patch off.</p>
+      </description>
+    </release>
+    <release version="2.0.5" date="2026-12-20">
+      <description>
+        <p>Add zero-permission XDG FileTransfer portal clipboard paste (files, images, screenshots, and SVG) with Send caption dialog, fix TDLib 1.8+ nested media InputFile wrappers, add global GTK3 ATK list/list item role lock, fix Tab/Shift+Tab traversal across message links and actions, rebind Ctrl+R voice recording with Telegram-style composer state and optimistic sends, add Call Back button on call messages, fix focus on read-only channels/groups, remove button Alt mnemonics, and fix PCM earcons.</p>
+      </description>
+    </release>
+    <release version="2.0.4" date="2026-12-19">
+      <description>
+        <p>Build Flatpak release against GNOME 51, fix PortAudio library discovery in extra-data Flatpak bundles, and add MIT LICENSE metadata.</p>
+      </description>
+    </release>
+    <release version="2.0.3" date="2026-12-18">
+      <description>
+        <p>Native GStreamer/Linux stereo audio playback, global media player bar, MPRIS2/headphone media controls, and reliable tg:// protocol handling.</p>
+      </description>
+    </release>
+  </releases>
+</component>

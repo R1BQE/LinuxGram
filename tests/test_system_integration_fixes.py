@@ -7,10 +7,10 @@ from pathlib import Path
 
 import wx
 
-from nvgram.core.event_bus import EventBus
-from nvgram.core.events import NewMessageReceived
-from nvgram.media.audio_service import AudioService
-from nvgram.ui.chat_panel import (
+from linuxgram.core.event_bus import EventBus
+from linuxgram.core.events import NewMessageReceived
+from linuxgram.media.audio_service import AudioService
+from linuxgram.ui.chat_panel import (
     ConversationPanel,
     extract_clipboard_raw_paths,
     is_clipboard_svg_markup,
@@ -168,7 +168,7 @@ def test_voice_recording_ui_hides_and_restores_composer_immediately() -> None:
         # Optimistic voice message inserted immediately
         msgs = panel._msg_list._model.messages
         assert len(msgs) == 1
-        assert msgs[0].get("_nvgram_optimistic") is True
+        assert msgs[0].get("_linuxgram_optimistic") is True
         assert msgs[0]["content"]["@type"] == "messageVoiceNote"
     finally:
         for c in coros:
@@ -185,7 +185,7 @@ def test_optimistic_text_message_swaps_in_place_on_new_message() -> None:
 
         msgs = panel._msg_list._model.messages
         assert len(msgs) == 1
-        assert msgs[0].get("_nvgram_optimistic") is True
+        assert msgs[0].get("_linuxgram_optimistic") is True
         assert msgs[0]["content"]["text"]["text"] == "hi there"
 
         real_msg = {
@@ -201,7 +201,7 @@ def test_optimistic_text_message_swaps_in_place_on_new_message() -> None:
 
         assert len(panel._msg_list._model.messages) == 1
         assert panel._msg_list._model.messages[0]["id"] == 999
-        assert not panel._msg_list._model.messages[0].get("_nvgram_optimistic")
+        assert not panel._msg_list._model.messages[0].get("_linuxgram_optimistic")
     finally:
         for c in coros:
             c.close()

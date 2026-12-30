@@ -10,7 +10,7 @@ wx = pytest.importorskip("wx")
 
 import wx.dataview as dv
 
-import nvgram.a11y.gtk_list as gtk_list
+import linuxgram.a11y.gtk_list as gtk_list
 
 _APP: wx.App | None = None
 
@@ -68,7 +68,7 @@ def test_movement_reapplies_the_roles_but_a_burst_costs_one_walk(monkeypatch) ->
 
 
 def test_the_throttle_lets_one_walk_through_per_window() -> None:
-    from nvgram.a11y.gtk_list import _ROLE_REFRESH_S, refresh_due
+    from linuxgram.a11y.gtk_list import _ROLE_REFRESH_S, refresh_due
 
     assert refresh_due(0.0, _ROLE_REFRESH_S / 2) is False, "inside the window"
     assert refresh_due(0.0, _ROLE_REFRESH_S) is True, "the window has passed"

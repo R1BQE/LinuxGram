@@ -4,9 +4,9 @@ import pytest
 
 pytest.importorskip("wx")
 
-from nvgram.services.message_service import MessageService, SEARCH_TYPES
-from nvgram.ui.chat_panel import _VirtualMessageList
-from nvgram.ui.main_frame import _ChatRow
+from linuxgram.services.message_service import MessageService, SEARCH_TYPES
+from linuxgram.ui.chat_panel import _VirtualMessageList
+from linuxgram.ui.main_frame import _ChatRow
 
 
 def test_keyboard_navigation_keeps_single_selection():
@@ -42,7 +42,7 @@ async def test_search_category(category):
 
 
 def test_receipts_only_refresh_changed_outgoing_rows():
-    from nvgram.ui.chat_panel import ConversationPanel
+    from linuxgram.ui.chat_panel import ConversationPanel
 
     panel = Mock()
     panel._chat_id = 1
@@ -63,7 +63,7 @@ def test_receipts_only_refresh_changed_outgoing_rows():
 
 def test_escape_in_chat_list_preserves_pending_reply(monkeypatch):
     import wx
-    from nvgram.ui.main_frame import MainFrame
+    from linuxgram.ui.main_frame import MainFrame
 
     frame = Mock()
     frame._search_ctrl.GetValue.return_value = ""
@@ -78,7 +78,7 @@ def test_escape_in_chat_list_preserves_pending_reply(monkeypatch):
 
 
 def test_clear_search_refreshes_once_and_invalidates_pending_results():
-    from nvgram.ui.main_frame import MainFrame
+    from linuxgram.ui.main_frame import MainFrame
 
     frame = Mock()
     frame._search_seq = 3
@@ -92,7 +92,7 @@ def test_clear_search_refreshes_once_and_invalidates_pending_results():
 
 
 def test_reopening_active_chat_preserves_reply_and_selection():
-    from nvgram.ui.chat_panel import ConversationPanel
+    from linuxgram.ui.chat_panel import ConversationPanel
 
     panel = Mock(_chat_id=7, _message_thread_id=0, _reply_to_id=42)
     panel._join_panel_btn.IsShownOnScreen.return_value = False
@@ -113,7 +113,7 @@ def test_reopening_active_chat_preserves_reply_and_selection():
 @pytest.mark.parametrize("direction,index", [("UP", 4), ("DOWN", 0)])
 def test_search_arrow_navigation(direction, index):
     import wx
-    from nvgram.ui.main_frame import MainFrame
+    from linuxgram.ui.main_frame import MainFrame
 
     frame = Mock()
     frame._chat_list._model.GetCount.return_value = 5
@@ -126,7 +126,7 @@ def test_search_arrow_navigation(direction, index):
 
 
 def test_folder_switch_clears_active_search():
-    from nvgram.ui.main_frame import MainFrame
+    from linuxgram.ui.main_frame import MainFrame
 
     frame = Mock()
     frame._search_ctrl.GetValue.return_value = "notes"
@@ -148,7 +148,7 @@ async def test_search_page_preserves_opaque_offset_and_filter():
 
 
 def test_pagination_retry_and_duplicate_results():
-    from nvgram.ui.main_frame import MainFrame
+    from linuxgram.ui.main_frame import MainFrame
 
     existing = _ChatRow("search_message", 1, "first", message_id=4)
     other = _ChatRow("search_message", 2, "second", message_id=4)
@@ -164,7 +164,7 @@ def test_pagination_retry_and_duplicate_results():
 
 
 def test_stale_page_cannot_replace_new_search():
-    from nvgram.ui.main_frame import MainFrame
+    from linuxgram.ui.main_frame import MainFrame
 
     frame = Mock(_search_seq=4, _search_busy=True)
     MainFrame._apply_search_rows(frame, 3, "notes", [], False, "old", "next")
@@ -174,7 +174,7 @@ def test_stale_page_cannot_replace_new_search():
 
 @pytest.mark.asyncio
 async def test_private_search_page_skips_previews_and_contact_lookup(monkeypatch):
-    from nvgram.ui import main_frame
+    from linuxgram.ui import main_frame
 
     frame = Mock()
     frame._settings_svc.prefs.private_previews = True
@@ -191,7 +191,7 @@ async def test_private_search_page_skips_previews_and_contact_lookup(monkeypatch
 
 
 def test_load_more_blocks_overlapping_requests():
-    from nvgram.ui.main_frame import MainFrame
+    from linuxgram.ui.main_frame import MainFrame
 
     frame = Mock(_search_timer=None, _search_busy=True, _search_offset="next")
     frame._search_ctrl.GetValue.return_value = " notes "
@@ -206,7 +206,7 @@ def test_load_more_blocks_overlapping_requests():
 @pytest.mark.parametrize("count,marked", [(0, False), (0, True), (3, False), (3, True)])
 async def test_chat_read_shortcut(monkeypatch, count, marked):
     import wx
-    from nvgram.ui.main_frame import MainFrame
+    from linuxgram.ui.main_frame import MainFrame
 
     frame = Mock()
     frame._selected_chat_id.return_value = 7
@@ -235,8 +235,8 @@ async def test_chat_read_shortcut(monkeypatch, count, marked):
 
 @pytest.mark.asyncio
 async def test_pin_uses_active_folder_only():
-    from nvgram.services.chat_service import ChatService
-    from nvgram.ui.main_frame import MainFrame
+    from linuxgram.services.chat_service import ChatService
+    from linuxgram.ui.main_frame import MainFrame
 
     frame = Mock(_current_list="chatListFolder", _current_folder_id=8)
     frame._selected_chat_id.return_value = 7
@@ -254,7 +254,7 @@ async def test_pin_uses_active_folder_only():
 
 def test_favorite_targets_highlighted_chat_in_split_view(monkeypatch):
     import wx
-    from nvgram.ui.integrated import Integrated
+    from linuxgram.ui.integrated import Integrated
 
     monkeypatch.setattr(wx, "Window", Mock())
     commands = Mock(cid=4, account="user")

@@ -11,8 +11,8 @@ import pytest
 
 wx = pytest.importorskip("wx")
 
-from nvgram.core.event_bus import EventBus
-from nvgram.ui.chat_panel import ConversationPanel
+from linuxgram.core.event_bus import EventBus
+from linuxgram.ui.chat_panel import ConversationPanel
 
 _APP: wx.App | None = None
 
@@ -279,7 +279,7 @@ def test_a_list_too_short_to_scroll_keeps_asking_for_more() -> None:
 
 
 def test_a_live_message_is_held_back_while_the_user_is_scrolled_back() -> None:
-    from nvgram.core.events import NewMessageReceived
+    from linuxgram.core.events import NewMessageReceived
 
     newer = [_message(i) for i in range(400, 500)]
     frame, panel, msg_svc, pending = _panel([newer], last_message_id=499)
@@ -304,7 +304,7 @@ def test_a_live_message_is_held_back_while_the_user_is_scrolled_back() -> None:
 
 
 def test_a_live_message_is_inserted_when_the_user_is_at_the_newest_end() -> None:
-    from nvgram.core.events import NewMessageReceived
+    from linuxgram.core.events import NewMessageReceived
 
     frame, panel, msg_svc, pending = _panel([], last_message_id=299)
     try:

@@ -7,11 +7,11 @@ from typing import Any
 import pytest
 import wx
 
-from nvgram.core.event_bus import EventBus
-from nvgram.services.message_service import MessageService
-from nvgram.ui.chat_panel import ConversationPanel, extract_message_interactive_items
-from nvgram.ui.forward_dialog import ForwardDialog
-from nvgram.ui.gif_dialog import GifDialog
+from linuxgram.core.event_bus import EventBus
+from linuxgram.services.message_service import MessageService
+from linuxgram.ui.chat_panel import ConversationPanel, extract_message_interactive_items
+from linuxgram.ui.forward_dialog import ForwardDialog
+from linuxgram.ui.gif_dialog import GifDialog
 
 
 class _CaptureGateway:
@@ -73,7 +73,7 @@ def test_smart_mention_and_hashtag_extraction() -> None:
         "content": {
             "@type": "messageText",
             "text": {
-                "text": "Ping @durov about #nvgram",
+                "text": "Ping @durov about #linuxgram",
                 "entities": [
                     {"offset": 5, "length": 6, "type": {"@type": "textEntityTypeMention"}},
                     {"offset": 18, "length": 7, "type": {"@type": "textEntityTypeHashtag"}},
@@ -84,7 +84,7 @@ def test_smart_mention_and_hashtag_extraction() -> None:
     items = extract_message_interactive_items(msg)
     kinds = {it["kind"]: it["value"] for it in items}
     assert kinds["open_mention"] == "durov"
-    assert kinds["search_tag"] == "#nvgram"
+    assert kinds["search_tag"] == "#linuxgram"
 
 
 def test_readonly_slowmode_and_unread_badges_in_chat_panel() -> None:

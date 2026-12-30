@@ -9,13 +9,13 @@ from typing import Any
 import pytest
 import wx
 
-from nvgram.core.event_bus import EventBus
-from nvgram.core.events import FileDownloadProgress
-from nvgram.media.audio_service import AudioService
-from nvgram.services.link_service import LinkService
-from nvgram.services.message_service import MessageService
-from nvgram.ui.chat_panel import ConversationPanel
-from nvgram.ui.forward_dialog import ForwardDialog
+from linuxgram.core.event_bus import EventBus
+from linuxgram.core.events import FileDownloadProgress
+from linuxgram.media.audio_service import AudioService
+from linuxgram.services.link_service import LinkService
+from linuxgram.services.message_service import MessageService
+from linuxgram.ui.chat_panel import ConversationPanel
+from linuxgram.ui.forward_dialog import ForwardDialog
 
 
 def test_unjoined_group_hides_messages_and_shows_join_panel() -> None:
@@ -168,7 +168,7 @@ async def test_progressive_streaming_playback_starts_before_download_completes(
         def close(self) -> None:
             pass
 
-    monkeypatch.setattr("nvgram.media.audio_service.sd.RawOutputStream", lambda **_kw: _DummyStream())
+    monkeypatch.setattr("linuxgram.media.audio_service.sd.RawOutputStream", lambda **_kw: _DummyStream())
 
     bus = EventBus()
     audio = AudioService(bus=bus, earcons_enabled=False)

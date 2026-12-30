@@ -16,9 +16,9 @@ _SEMVER = re.compile(r"^\d+\.\d+\.\d+$")
 
 
 def _init_version() -> str:
-    text = (ROOT / "src" / "nvgram" / "__init__.py").read_text(encoding="utf-8")
+    text = (ROOT / "src" / "linuxgram" / "__init__.py").read_text(encoding="utf-8")
     match = re.search(r'__version__\s*=\s*"([^"]+)"', text)
-    assert match, "no __version__ in src/nvgram/__init__.py"
+    assert match, "no __version__ in src/linuxgram/__init__.py"
     return match.group(1)
 
 
@@ -31,13 +31,13 @@ def _pyproject_version() -> str:
 
 def _lock_version() -> str:
     text = (ROOT / "uv.lock").read_text(encoding="utf-8")
-    match = re.search(r'\[\[package\]\]\s*\nname = "nvgram"\s*\nversion = "([^"]+)"', text)
-    assert match, "uv.lock has no nvgram package entry"
+    match = re.search(r'\[\[package\]\]\s*\nname = "linuxgram"\s*\nversion = "([^"]+)"', text)
+    assert match, "uv.lock has no linuxgram package entry"
     return match.group(1)
 
 
 def _metainfo_newest_version() -> str:
-    text = (ROOT / "packaging" / "flatpak" / "in.ashuchoudhury.nvgram.metainfo.xml").read_text(
+    text = (ROOT / "packaging" / "flatpak" / "io.github.r1bqe.linuxgram.metainfo.xml").read_text(
         encoding="utf-8"
     )
     match = re.search(r'<release\s+version="([^"]+)"', text)
@@ -51,7 +51,7 @@ def test_the_version_is_a_plain_semver() -> None:
 
 def test_the_version_agrees_in_all_four_places() -> None:
     found = {
-        "src/nvgram/__init__.py": _init_version(),
+        "src/linuxgram/__init__.py": _init_version(),
         "pyproject.toml": _pyproject_version(),
         "uv.lock": _lock_version(),
         "metainfo.xml (newest release)": _metainfo_newest_version(),
@@ -60,7 +60,7 @@ def test_the_version_agrees_in_all_four_places() -> None:
 
 
 def test_the_metainfo_newest_release_is_dated() -> None:
-    text = (ROOT / "packaging" / "flatpak" / "in.ashuchoudhury.nvgram.metainfo.xml").read_text(
+    text = (ROOT / "packaging" / "flatpak" / "io.github.r1bqe.linuxgram.metainfo.xml").read_text(
         encoding="utf-8"
     )
     match = re.search(r'<release\s+version="[^"]+"\s+date="(\d{4}-\d{2}-\d{2})"', text)

@@ -11,8 +11,8 @@ import pytest
 
 wx = pytest.importorskip("wx")
 
-from nvgram.core.events import NewMessageReceived, SpeechAnnounceRequested
-from nvgram.ui.chat_panel import ConversationPanel
+from linuxgram.core.events import NewMessageReceived, SpeechAnnounceRequested
+from linuxgram.ui.chat_panel import ConversationPanel
 
 _APP: wx.App | None = None
 
@@ -170,7 +170,7 @@ def _rows(panel) -> list[dict]:
 def test_a_row_that_arrives_live_gets_its_list_role_at_once(monkeypatch) -> None:
     # The role patch is installed at app start; here it is installed explicitly
     # so the RowAppended hook exists, then the refresh is counted.
-    from nvgram.a11y import gtk_list
+    from linuxgram.a11y import gtk_list
 
     gtk_list.install_global_gtk_list_a11y()
     seen: list[object] = []

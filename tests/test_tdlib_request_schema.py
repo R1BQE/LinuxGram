@@ -17,7 +17,7 @@ import pytest
 
 from tests.tdlib_schema_subset import CLASSES, FAMILIES, FUNCTIONS, OPTIONAL_FIELDS
 
-SRC = Path(__file__).resolve().parent.parent / "src" / "nvgram"
+SRC = Path(__file__).resolve().parent.parent / "src" / "linuxgram"
 
 # Objects the UI builds for its own bookkeeping, not for TDLib. The message shapes
 # are the optimistic row chat_panel puts in its list before TDLib answers; they are
@@ -197,7 +197,7 @@ def test_schema_subset_covers_every_function_the_app_calls() -> None:
         }
     )
     assert not missing, (
-        "these @types are used in src/nvgram but missing from tests/tdlib_schema_subset.py: "
+        "these @types are used in src/linuxgram but missing from tests/tdlib_schema_subset.py: "
         f"{missing}. Regenerate the subset from the TDLib schema."
     )
 

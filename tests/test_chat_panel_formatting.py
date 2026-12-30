@@ -5,9 +5,9 @@ from types import SimpleNamespace
 import wx
 import wx.adv
 
-from nvgram.core.event_bus import EventBus
-from nvgram.ui.chat_panel import ConversationPanel, extract_message_interactive_items
-from nvgram.ui.message_formatting import format_chat_last_message, format_message_preview
+from linuxgram.core.event_bus import EventBus
+from linuxgram.ui.chat_panel import ConversationPanel, extract_message_interactive_items
+from linuxgram.ui.message_formatting import format_chat_last_message, format_message_preview
 
 
 def _make_panel(app: wx.App) -> tuple[wx.Frame, ConversationPanel]:
@@ -146,11 +146,11 @@ def test_natural_message_previews_have_no_brackets_and_include_details() -> None
     doc = {
         "content": {
             "@type": "messageDocument",
-            "document": {"file_name": "nvgram-setup.exe"},
+            "document": {"file_name": "linuxgram-setup.exe"},
             "caption": {"text": "New beta build"},
         }
     }
-    assert format_message_preview(doc) == "File: nvgram-setup.exe: New beta build"
+    assert format_message_preview(doc) == "File: linuxgram-setup.exe: New beta build"
 
     doc_no_cap = {
         "content": {

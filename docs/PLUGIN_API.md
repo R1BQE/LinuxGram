@@ -1,29 +1,29 @@
-# Writing an NVGram plugin
+# Writing an LinuxGram plugin
 
-An NVGram plugin is a Python package that runs inside the NVGram process. It gets
+An LinuxGram plugin is a Python package that runs inside the LinuxGram process. It gets
 the same power as NVDA add-ons do in a screen reader: import any module, reach
 any live object, patch any class or method, bundle your own code and your own
 native libraries.
 
-`nvgram.api` is the convenience layer. It exists so that registering an add-on, a
+`linuxgram.api` is the convenience layer. It exists so that registering an add-on, a
 keyboard shortcut or an event hook takes three lines instead of twenty. It is not
-a boundary. A plugin may also `import nvgram.ui.chat_panel` and replace a method
+a boundary. A plugin may also `import linuxgram.ui.chat_panel` and replace a method
 on it, and that is a supported way to build an add-on, not a trick.
 
 The complete worked example is
-[`src/nvgram/plugins/message_counter/`](../src/nvgram/plugins/message_counter/),
+[`src/linuxgram/plugins/message_counter/`](../src/linuxgram/plugins/message_counter/),
 about a hundred lines, and it is the best thing to read after this page.
 
 ## Where plugins live
 
 | Source | Directory | Notes |
 | --- | --- | --- |
-| `user` | `$XDG_DATA_HOME/nvgram/plugins/<plugin_id>/` | Installed by the user, can be disabled, reloaded or removed |
-| `builtin` | `src/nvgram/plugins/<plugin_id>/` | Shipped with NVGram, can be disabled, cannot be removed |
+| `user` | `$XDG_DATA_HOME/linuxgram/plugins/<plugin_id>/` | Installed by the user, can be disabled, reloaded or removed |
+| `builtin` | `src/linuxgram/plugins/<plugin_id>/` | Shipped with LinuxGram, can be disabled, cannot be removed |
 
 Inside the Flatpak, `$XDG_DATA_HOME` is
-`~/.var/app/in.ashuchoudhury.nvgram/data`, so user plugins live in
-`~/.var/app/in.ashuchoudhury.nvgram/data/nvgram/plugins/`.
+`~/.var/app/io.github.r1bqe.linuxgram/data`, so user plugins live in
+`~/.var/app/io.github.r1bqe.linuxgram/data/linuxgram/plugins/`.
 
 A user plugin with the same `id` as a builtin one overrides it completely.
 
@@ -55,7 +55,7 @@ loads and removed when it unloads, so `import myvendoreddep` and
   "homepage": "https://example.com",
   "entry": "plugin:MyPlugin",
   "api_version": 1,
-  "min_nvgram_version": "2.0.5",
+  "min_linuxgram_version": "2.0.5",
   "enabled_by_default": true,
   "permissions": ["network", "notifications"]
 }
@@ -68,7 +68,7 @@ loads and removed when it unloads, so `import myvendoreddep` and
 | `version` | yes | Your plugin's own version |
 | `entry` | yes | `module:Class`, `module:function`, a bare module, or `__init__:Plugin` |
 | `api_version` | no, default `1` | The plugin API version you wrote against. A plugin asking for a newer API than the app implements is refused at discovery with a clear message |
-| `min_nvgram_version` | no | Compared numerically against the running app version, not as a string. Too old an app refuses to load the plugin and says why |
+| `min_linuxgram_version` | no | Compared numerically against the running app version, not as a string. Too old an app refuses to load the plugin and says why |
 | `enabled_by_default` | no, default `true` | Whether it starts enabled on first run |
 | `permissions` | no, default none | Declared capabilities, see below |
 | `description`, `author`, `homepage` | no | Shown to the user |
@@ -86,7 +86,7 @@ distribution does. Unknown names are rejected rather than ignored.
 ## Hello world
 
 ```python
-from nvgram.api import NewMessageReceived, Plugin, hook, shortcut
+from linuxgram.api import NewMessageReceived, Plugin, hook, shortcut
 
 
 class MyPlugin(Plugin):
@@ -107,8 +107,8 @@ class MyPlugin(Plugin):
 
 ## Lifecycle
 
-Subclass `nvgram.api.Plugin` and override what you need. Every hook is optional,
-and every exception is caught and logged rather than taking NVGram down.
+Subclass `linuxgram.api.Plugin` and override what you need. Every hook is optional,
+and every exception is caught and logged rather than taking LinuxGram down.
 
 | Hook | When |
 | --- | --- |
@@ -125,7 +125,7 @@ during `on_load`; `ctx.run_async` raises a clear error there instead of hanging.
 ## Event hooks
 
 ```python
-from nvgram.api import MessageEdited, hook
+from linuxgram.api import MessageEdited, hook
 
 class MyPlugin(Plugin):
     @hook(MessageEdited)
@@ -138,7 +138,7 @@ the plugin is disabled or unloaded, so a disabled plugin receives no events and
 runs no code. For dynamic subscriptions use `ctx.on(EventType, handler)`, which is
 tracked and removed the same way.
 
-Hookable events, all re-exported from `nvgram.api`: `AuthStateChanged`,
+Hookable events, all re-exported from `linuxgram.api`: `AuthStateChanged`,
 `AuthErrorEvent`, `ConnectionStateChanged`, `UserUpdated`, `UserStatusChanged`,
 `ChatUpdated`, `ChatPositionUpdated`, `ChatUnreadMarked`, `ChatDraftUpdated`,
 `ChatFoldersUpdated`, `ChatOnlineCountChanged`, `ChatActionUpdated`,
@@ -194,10 +194,10 @@ Nothing is shared, so two plugins cannot collide by accident:
 
 A plugin that raises during import, `on_load` or `on_enable` is marked `error`,
 kept in the manager's state with a structured record (kind, phase, message,
-traceback, timestamp), and written to its own `plugin.log`. The rest of NVGram and
+traceback, timestamp), and written to its own `plugin.log`. The rest of LinuxGram and
 every other plugin keep working.
 
-`nvgram --safe-mode` or `NVGRAM_NO_PLUGINS=1` skips all plugin loading, so a
+`linuxgram --safe-mode` or `LINUXGRAM_NO_PLUGINS=1` skips all plugin loading, so a
 plugin that breaks the client can always be recovered without editing files.
 
 Disabling is a real stop: the plugin's subscriptions are removed, its modules are
@@ -210,21 +210,21 @@ Plugin Manager window renders that; nothing in it needs a UI to be correct.
 
 ## Packaging and distribution
 
-Plugins install from a `.zip` or `.nvgram-plugin` archive, either flat or with a
+Plugins install from a `.zip` or `.linuxgram-plugin` archive, either flat or with a
 single top-level folder, using Python's own `zipfile` so no external tools are
 needed inside the Flatpak. Archive entries with `..` or absolute paths are
 rejected. `PluginManager.install_archive(path)` does the install; there is no UI
 for it yet.
 
-A registry, an index, a `.nvgram-plugin` file association, dependency resolution
+A registry, an index, a `.linuxgram-plugin` file association, dependency resolution
 and signature checking do not exist yet.
 
 ### Flatpak notes
 
-Plugins run inside the same sandbox as NVGram and inherit its permissions: network,
+Plugins run inside the same sandbox as LinuxGram and inherit its permissions: network,
 PulseAudio, IPC, Wayland/X11, notifications, secrets, a11y and MPRIS. Files
 outside the sandbox need a portal or an explicit
-`flatpak override --user --filesystem=... in.ashuchoudhury.nvgram`.
+`flatpak override --user --filesystem=... io.github.r1bqe.linuxgram`.
 
 Native code must match the runtime, not your host: the Flatpak ships CPython 3.14
 and the GNOME 51 glibc, so a C extension built against your distribution's Python
@@ -233,14 +233,14 @@ the sandbox and `/app` is read-only.
 
 ## Compatibility
 
-`nvgram.api` and `API_VERSION` are the stable contract. While `API_VERSION` is 1,
-everything re-exported from `nvgram.api` keeps working across NVGram releases.
+`linuxgram.api` and `API_VERSION` are the stable contract. While `API_VERSION` is 1,
+everything re-exported from `linuxgram.api` keeps working across LinuxGram releases.
 
-Everything else in NVGram is free to change between releases, because the client
+Everything else in LinuxGram is free to change between releases, because the client
 is under active development. That is information for authors rather than a rule:
-a plugin that imports `nvgram.ui.chat_panel` and patches it is doing something
+a plugin that imports `linuxgram.ui.chat_panel` and patches it is doing something
 supported and expected, and should expect to keep up with that file as it moves.
-When something in `nvgram.api` does have to break, `API_VERSION` goes to 2, a
+When something in `linuxgram.api` does have to break, `API_VERSION` goes to 2, a
 plugin declaring `"api_version": 1` keeps working on the old contract for as long
 as the app can honour it, and a plugin declaring 2 is refused by an older app with
 a message that says exactly that.

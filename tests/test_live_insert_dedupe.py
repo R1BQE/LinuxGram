@@ -11,8 +11,8 @@ import pytest
 
 wx = pytest.importorskip("wx")
 
-from nvgram.core.events import NewMessageReceived, SpeechAnnounceRequested
-from nvgram.ui.chat_panel import ConversationPanel
+from linuxgram.core.events import NewMessageReceived, SpeechAnnounceRequested
+from linuxgram.ui.chat_panel import ConversationPanel
 
 _APP: wx.App | None = None
 

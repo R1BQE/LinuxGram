@@ -11,8 +11,8 @@ import pytest
 
 wx = pytest.importorskip("wx")
 
-from nvgram.core.events import ChatUpdated, MessageSendSucceeded, NewMessageReceived, SpeechAnnounceRequested
-from nvgram.ui.chat_panel import ConversationPanel
+from linuxgram.core.events import ChatUpdated, MessageSendSucceeded, NewMessageReceived, SpeechAnnounceRequested
+from linuxgram.ui.chat_panel import ConversationPanel
 
 _APP: wx.App | None = None
 
@@ -266,7 +266,7 @@ def test_a_writable_chat_still_focuses_the_composer() -> None:
 
 
 def test_the_decision_itself() -> None:
-    from nvgram.ui.chat_panel import open_focus_target
+    from linuxgram.ui.chat_panel import open_focus_target
 
     assert open_focus_target(composer_shown=True, composer_enabled=True, join_prompt_shown=False) == "composer"
     assert open_focus_target(composer_shown=True, composer_enabled=False, join_prompt_shown=False) == "messages"

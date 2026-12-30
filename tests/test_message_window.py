@@ -12,7 +12,7 @@ import pytest
 def _window():
     # Imported inside the tests so the file still collects against code that
     # predates this module, and fails on behaviour rather than at import.
-    from nvgram.ui import message_window
+    from linuxgram.ui import message_window
 
     return message_window
 
@@ -119,7 +119,7 @@ def _panel(last_message_id: int, history: list[dict]):
     noop = SimpleNamespace(playing_message_id=None, can_start_or_join_call=lambda _c: False,
                            mark_all_as_read=lambda *_a, **_k: None)
     pending: list = []
-    panel = __import__("nvgram.ui.chat_panel", fromlist=["ConversationPanel"]).ConversationPanel(
+    panel = __import__("linuxgram.ui.chat_panel", fromlist=["ConversationPanel"]).ConversationPanel(
         frame, bus=bus, client=client, chat_svc=noop, msg_svc=msg_svc, secret_svc=noop,
         call_svc=noop, audio_svc=noop, run_async=pending.append, on_back=lambda: None,
     )

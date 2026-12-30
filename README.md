@@ -1,10 +1,10 @@
-# NVGram Integrated 2.1.0
+# LinuxGram Integrated 2.4.0
 
 Read the [20 new features, fixes and updater guide](RELEASE-2.0.2.md).
 
 See the [Linux roadmap and feature inventory](ROADMAP.md) for implementation status, known gaps and call-quality testing.
 
-NVGram is a keyboard-first Telegram desktop client using Python, TDLib, wxPython and ntgcalls. Linux screen reader announcements go through the Linda/Orca D-Bus service.
+LinuxGram is a keyboard-first Telegram desktop client using Python, TDLib, wxPython and ntgcalls. Linux screen reader announcements go through the Linda/Orca D-Bus service.
 
 ## Features
 
@@ -36,7 +36,7 @@ Use Ctrl+Shift+H to browse Telegram call history, filter missed and declined cal
 
 ### Desktop-wide call controls
 
-In your Linux desktop's custom keyboard shortcuts, assign an absolute command such as `/path/to/NvGram/run-linux --call mute`. Available actions are `answer`, `decline`, `mute`, `unmute`, `hangup`, `focus` and `status`. These commands target a running private call window through the local user socket. Ambiguous targets are rejected. NVGram does not change desktop key bindings automatically.
+In your Linux desktop's custom keyboard shortcuts, assign an absolute command such as `/path/to/LinuxGram/run-linux --call mute`. Available actions are `answer`, `decline`, `mute`, `unmute`, `hangup`, `focus` and `status`. These commands target a running private call window through the local user socket. Ambiguous targets are rejected. LinuxGram does not change desktop key bindings automatically.
 
 ### Navigation and local stars
 
@@ -44,14 +44,14 @@ Press F1 in the main window for searchable shortcut help. Use Ctrl+Shift+B on a 
 
 ## Plugins
 
-NVGram has an in-process Python plugin system in the style of NVDA add-ons: a
-plugin can import any `nvgram` module, patch any object, hook the event bus, add
+LinuxGram has an in-process Python plugin system in the style of NVDA add-ons: a
+plugin can import any `linuxgram` module, patch any object, hook the event bus, add
 keyboard shortcuts and ship its own code and native libraries.
 
 Write one with [docs/PLUGIN_API.md](docs/PLUGIN_API.md). Copy
-[src/nvgram/plugins/message_counter/](src/nvgram/plugins/message_counter/), which
+[src/linuxgram/plugins/message_counter/](src/linuxgram/plugins/message_counter/), which
 is a complete working plugin in about a hundred lines. Start with `--safe-mode`
-(or `NVGRAM_NO_PLUGINS=1`) if a plugin ever breaks startup.
+(or `LINUXGRAM_NO_PLUGINS=1`) if a plugin ever breaks startup.
 
 ## Requirements
 
@@ -67,8 +67,8 @@ is a complete working plugin in about a hundred lines. Start with `--safe-mode`
 
 ```bash
 # Clone the repository
-git clone https://github.com/ashu-choudhury/nvgram.git
-cd nvgram
+git clone https://github.com/R1BQE/LinuxGram.git
+cd LinuxGram
 
 # Linux: install OS wxGTK / audio dependencies (example for Ubuntu/Mint; on Fedora use python3-wxpython4)
 sudo apt install python3-wxgtk4.0 python3-gi libportaudio2 ffmpeg libspeexdsp1
@@ -77,7 +77,7 @@ uv sync
 
 ./run-linux --check
 ./run-linux --test -q
-uv run nvgram
+uv run linuxgram
 ```
 
 ### Offline UI/UX Preview

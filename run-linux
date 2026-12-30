@@ -1,21 +1,21 @@
 #!/bin/sh
-# Launch NVGram on Linux using the active environment (.venv-linux, .venv, or system Python)
+# Launch LinuxGram on Linux using the active environment (.venv-linux, .venv, or system Python)
 # and the OS's available wxPython/wxGTK installation when present.
 set -eu
 cd "$(dirname "$0")"
 
 envdir=""
 python_bin=""
-nvgram_bin=""
+linuxgram_bin=""
 stale_envs=""
 
 for candidate_dir in "$PWD/.venv-linux" "$PWD/.venv"; do
     cand_py="$candidate_dir/bin/python"
     if [ -x "$cand_py" ]; then
-        if "$cand_py" -c 'import nvgram' >/dev/null 2>&1; then
+        if "$cand_py" -c 'import linuxgram' >/dev/null 2>&1; then
             envdir="$candidate_dir"
             python_bin="$cand_py"
-            nvgram_bin="$candidate_dir/bin/nvgram"
+            linuxgram_bin="$candidate_dir/bin/linuxgram"
             break
         fi
         stale_envs="${stale_envs:+$stale_envs, }$(basename "$candidate_dir")"
@@ -25,8 +25,8 @@ done
 if [ -z "$python_bin" ]; then
     if command -v python3 >/dev/null 2>&1; then
         python_bin=$(command -v python3)
-        if command -v nvgram >/dev/null 2>&1; then
-            nvgram_bin=$(command -v nvgram)
+        if command -v linuxgram >/dev/null 2>&1; then
+            linuxgram_bin=$(command -v linuxgram)
         fi
     fi
 fi
@@ -40,7 +40,7 @@ if [ -z "$python_bin" ]; then
     exit 1
 fi
 
-export NVGRAM_LINUX_LAUNCHER="$PWD/run-linux"
+export LINUXGRAM_LINUX_LAUNCHER="$PWD/run-linux"
 if [ -n "$envdir" ]; then
     export PATH="$envdir/bin:$envdir/wx/usr/bin:$PATH"
 fi
@@ -77,25 +77,25 @@ if [ "${1:-}" = "--rollback" ]; then
     if [ -n "$envdir" ]; then
         rm -f "$envdir/updates/current"
     fi
-    echo "Restored the bundled Integrated version. Restart NVGram."
+    echo "Restored the bundled Integrated version. Restart LinuxGram."
     exit 0
 fi
 
-if [ -n "$envdir" ] && [ -d "$envdir/updates/current/nvgram" ] && [ "${1:-}" != "--test" ]; then
+if [ -n "$envdir" ] && [ -d "$envdir/updates/current/linuxgram" ] && [ "${1:-}" != "--test" ]; then
     active=$(readlink -f "$envdir/updates/current")
     export PYTHONPATH="$active${PYTHONPATH:+:$PYTHONPATH}"
 fi
 
 case "${1:-}" in
-    --version) exec "$python_bin" -c 'from nvgram import APP_TITLE; print(APP_TITLE)' ;;
+    --version) exec "$python_bin" -c 'from linuxgram import APP_TITLE; print(APP_TITLE)' ;;
     --test) shift; exec "$python_bin" -m pytest "$@" ;;
     --preview) shift; exec "$python_bin" "$PWD/tools/ui_preview.py" "$@" ;;
     --check) exec "$python_bin" -c '
 import shutil, wx
-from nvgram.app import NVGramApp
-from nvgram.media.denoise import NoiseFilter
-from nvgram.a11y.speech import SpeechService
-from nvgram.core.event_bus import EventBus
+from linuxgram.app import LinuxGramApp
+from linuxgram.media.denoise import NoiseFilter
+from linuxgram.a11y.speech import SpeechService
+from linuxgram.core.event_bus import EventBus
 reader = SpeechService(EventBus())
 print("wxGTK", wx.version())
 print("SpeexDSP", "ready" if NoiseFilter(2).level else "unavailable")
@@ -104,9 +104,9 @@ print("Linda/Orca service", "online" if reader._orca_proxy and reader._orca_prox
 reader.close()
 ' ;;
     *)
-        if [ -n "$nvgram_bin" ] && [ -x "$nvgram_bin" ]; then
-            exec "$nvgram_bin" "$@"
+        if [ -n "$linuxgram_bin" ] && [ -x "$linuxgram_bin" ]; then
+            exec "$linuxgram_bin" "$@"
         fi
-        exec "$python_bin" -m nvgram "$@"
+        exec "$python_bin" -m linuxgram "$@"
         ;;
 esac

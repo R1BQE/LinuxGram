@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=LinuxGram
+Comment=Accessible, keyboard-first Telegram desktop client
+Exec=linuxgram %u
+Icon=io.github.r1bqe.linuxgram
+Terminal=false
+Categories=Network;InstantMessaging;Chat;
+MimeType=x-scheme-handler/tg;
+StartupNotify=true
+StartupWMClass=io.github.r1bqe.linuxgram
+X-GNOME-UsesNotifications=true

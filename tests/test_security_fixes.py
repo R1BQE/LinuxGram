@@ -1,4 +1,4 @@
-"""Regression tests for security and critical bug fixes across NvGram."""
+"""Regression tests for security and critical bug fixes across LinuxGram."""
 
 from __future__ import annotations
 
@@ -12,17 +12,17 @@ from unittest.mock import patch
 
 import pytest
 
-from nvgram.core.credentials import CredentialStore
-from nvgram.core.plugin_manager import PluginManager
-from nvgram.core.protocol import _quote_desktop_exec
-from nvgram.services import updater
-from nvgram.services.link_service import is_telegram_url
+from linuxgram.core.credentials import CredentialStore
+from linuxgram.core.plugin_manager import PluginManager
+from linuxgram.core.protocol import _quote_desktop_exec
+from linuxgram.services import updater
+from linuxgram.services.link_service import is_telegram_url
 
 
 def test_is_telegram_url_rejects_control_chars() -> None:
-    assert is_telegram_url("https://t.me/nvgram") is True
-    assert is_telegram_url("tg://resolve?domain=nvgram") is True
-    assert is_telegram_url("https://t.me/nvgram\r\nInjected: 1") is False
+    assert is_telegram_url("https://t.me/linuxgram") is True
+    assert is_telegram_url("tg://resolve?domain=linuxgram") is True
+    assert is_telegram_url("https://t.me/linuxgram\r\nInjected: 1") is False
     assert is_telegram_url("tg://resolve?domain=a\x00b") is False
     assert is_telegram_url("https://t.me/a\x7fb") is False
 
@@ -35,10 +35,10 @@ def test_updater_fetch_rejects_non_https_before_connecting() -> None:
 
 
 def test_updater_stage_rejects_symlink_and_backslash_traversal(tmp_path: Path) -> None:
-    # Build a malicious wheel containing a symlink entry inside nvgram/
+    # Build a malicious wheel containing a symlink entry inside linuxgram/
     wheel_path = tmp_path / "evil.whl"
     with zipfile.ZipFile(wheel_path, "w") as zf:
-        info = zipfile.ZipInfo("nvgram/evil_link")
+        info = zipfile.ZipInfo("linuxgram/evil_link")
         info.create_system = 3
         info.external_attr = (stat.S_IFLNK | 0o777) << 16
         zf.writestr(info, "/etc/passwd")
@@ -51,7 +51,7 @@ def test_updater_stage_rejects_symlink_and_backslash_traversal(tmp_path: Path) -
     # Build a wheel with backslash traversal
     wheel_path2 = tmp_path / "evil2.whl"
     with zipfile.ZipFile(wheel_path2, "w") as zf:
-        zf.writestr("nvgram\\..\\..\\pwn.py", "print(1)")
+        zf.writestr("linuxgram\\..\\..\\pwn.py", "print(1)")
     data2 = wheel_path2.read_bytes()
     rel2 = updater.Release("999.0.0", hashlib.sha256(data2).hexdigest(), "")
     with patch.object(updater, "fetch", return_value=data2):
@@ -66,7 +66,7 @@ def test_plugin_manager_rejects_symlink_and_zip_bomb(tmp_path: Path) -> None:
         data_root=tmp_path / "data",
         state_path=tmp_path / "state.json",
     )
-    bad_zip = tmp_path / "sym.nvgram-plugin"
+    bad_zip = tmp_path / "sym.linuxgram-plugin"
     with zipfile.ZipFile(bad_zip, "w") as zf:
         info = zipfile.ZipInfo("escape")
         info.create_system = 3
@@ -79,7 +79,7 @@ def test_plugin_manager_rejects_symlink_and_zip_bomb(tmp_path: Path) -> None:
 def test_credential_store_enforces_owner_only_dirs(tmp_path: Path) -> None:
     if os.name == "nt":
         pytest.skip("POSIX permissions only")
-    data_dir = tmp_path / "nvgram_data"
+    data_dir = tmp_path / "linuxgram_data"
     store = CredentialStore(data_dir=data_dir)
     store.ensure_directories()
     for path in (store.data_dir, store.database_dir, store.files_dir):
@@ -89,7 +89,7 @@ def test_credential_store_enforces_owner_only_dirs(tmp_path: Path) -> None:
 
 def test_quote_desktop_exec_escapes_shell_meta() -> None:
     if sys.platform == "win32":
-        assert _quote_desktop_exec(r'C:\Program Files\NVGram\nvgram.exe') == r'"C:\Program Files\NVGram\nvgram.exe"'
+        assert _quote_desktop_exec(r'C:\Program Files\LinuxGram\linuxgram.exe') == r'"C:\Program Files\LinuxGram\linuxgram.exe"'
     else:
-        quoted = _quote_desktop_exec('/tmp/a"b$c`d%e/nvgram')
-        assert quoted == r'"/tmp/a\"b\$c\`d%%e/nvgram"'
+        quoted = _quote_desktop_exec('/tmp/a"b$c`d%e/linuxgram')
+        assert quoted == r'"/tmp/a\"b\$c\`d%%e/linuxgram"'

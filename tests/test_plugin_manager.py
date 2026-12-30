@@ -1,4 +1,4 @@
-"""Headless unit tests for NVGram's unrestricted NVDA-style PluginManager."""
+"""Headless unit tests for LinuxGram's unrestricted NVDA-style PluginManager."""
 
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ from typing import Any
 
 import pytest
 
-from nvgram.core.plugin_manager import PluginManager, PluginManifest, detect_platform_tag
+from linuxgram.core.plugin_manager import PluginManager, PluginManifest, detect_platform_tag
 
 
 def _write_plugin(
@@ -241,7 +241,7 @@ def test_install_archive_flat_nested_and_rejects_traversal(tmp_path: Path) -> No
     pm = _make_manager(tmp_path)
 
     # Nested top-level folder archive
-    nested_zip = tmp_path / "nested.nvgram-plugin"
+    nested_zip = tmp_path / "nested.linuxgram-plugin"
     with zipfile.ZipFile(nested_zip, "w") as zf:
         zf.writestr(
             "demo_pkg/plugin.json",

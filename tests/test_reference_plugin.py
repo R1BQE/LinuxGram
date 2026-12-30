@@ -1,4 +1,4 @@
-"""Tests for the shipped reference plugin, src/nvgram/plugins/message_counter/.
+"""Tests for the shipped reference plugin, src/linuxgram/plugins/message_counter/.
 
 Kept separate from the API tests so each commit can be green on its own: the API
 and the manager can land before the reference plugin exists.
@@ -11,16 +11,16 @@ import json
 from pathlib import Path
 from typing import Any
 
-from nvgram.api import API_VERSION, NewMessageReceived
-from nvgram.core.event_bus import EventBus
-from nvgram.core.plugin_manager import PluginManager
+from linuxgram.api import API_VERSION, NewMessageReceived
+from linuxgram.core.event_bus import EventBus
+from linuxgram.core.plugin_manager import PluginManager
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
-BUILTIN_DIR = REPO_ROOT / "src" / "nvgram" / "plugins"
+BUILTIN_DIR = REPO_ROOT / "src" / "linuxgram" / "plugins"
 
 
 class _FakeApp:
-    """Minimal stand-in for NVGramApp: an event bus and nothing else."""
+    """Minimal stand-in for LinuxGramApp: an event bus and nothing else."""
 
     def __init__(self) -> None:
         self.bus = EventBus()
@@ -66,6 +66,6 @@ def test_reference_plugin_loads_through_the_manager(tmp_path: Path) -> None:
 
 def test_reference_plugin_uses_only_the_public_api() -> None:
     source = (BUILTIN_DIR / "message_counter" / "plugin.py").read_text(encoding="utf-8")
-    assert "from nvgram.api import" in source
-    for forbidden in ("nvgram.core", "nvgram.ui", "nvgram.services", "nvgram.media"):
+    assert "from linuxgram.api import" in source
+    for forbidden in ("linuxgram.core", "linuxgram.ui", "linuxgram.services", "linuxgram.media"):
         assert forbidden not in source, f"reference plugin reaches into {forbidden}"

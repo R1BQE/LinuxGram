@@ -7,11 +7,11 @@ from pathlib import Path
 
 import pytest
 
-from nvgram.core.credentials import CredentialStore
-from nvgram.core.event_bus import EventBus
-from nvgram.core.events import AuthStage, AuthStateChanged
-from nvgram.core.tdlib_gateway import TDLibGateway
-from nvgram.services.auth_service import AuthService
+from linuxgram.core.credentials import CredentialStore
+from linuxgram.core.event_bus import EventBus
+from linuxgram.core.events import AuthStage, AuthStateChanged
+from linuxgram.core.tdlib_gateway import TDLibGateway
+from linuxgram.services.auth_service import AuthService
 
 
 @pytest.mark.asyncio
@@ -20,7 +20,7 @@ async def test_live_tdlib_emits_need_credentials(tmp_path: Path, monkeypatch) ->
 
     bus = EventBus()
     gateway = TDLibGateway(bus=bus, receive_timeout=0.2)
-    creds = CredentialStore(data_dir=tmp_path / "nvgram")
+    creds = CredentialStore(data_dir=tmp_path / "linuxgram")
     auth = AuthService(gateway=gateway, bus=bus, credentials=creds)
 
     ready_event = asyncio.Event()

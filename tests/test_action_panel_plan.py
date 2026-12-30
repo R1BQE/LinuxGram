@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from nvgram.ui.action_panel_plan import (
+from linuxgram.ui.action_panel_plan import (
     FOCUS_FALLBACK,
     FOCUS_KEEP,
     FOCUS_NONE,

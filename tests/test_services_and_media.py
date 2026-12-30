@@ -9,17 +9,17 @@ from typing import Any
 
 import pytest
 
-from nvgram.a11y.speech import SpeechService
-from nvgram.core.event_bus import EventBus
-from nvgram.core.events import SpeechAnnounceRequested
-from nvgram.core.tdlib_gateway import TDLibGateway
-from nvgram.media.audio_service import AudioService
-from nvgram.media.call_service import CallService
-from nvgram.services.chat_service import ChatService
-from nvgram.services.client_service import ClientService
-from nvgram.services.message_service import MessageService
-from nvgram.services.secret_chat_service import SecretChatService
-from nvgram.services.settings_service import SettingsService
+from linuxgram.a11y.speech import SpeechService
+from linuxgram.core.event_bus import EventBus
+from linuxgram.core.events import SpeechAnnounceRequested
+from linuxgram.core.tdlib_gateway import TDLibGateway
+from linuxgram.media.audio_service import AudioService
+from linuxgram.media.call_service import CallService
+from linuxgram.services.chat_service import ChatService
+from linuxgram.services.client_service import ClientService
+from linuxgram.services.message_service import MessageService
+from linuxgram.services.secret_chat_service import SecretChatService
+from linuxgram.services.settings_service import SettingsService
 
 
 class _ServiceFakeTransport:
@@ -125,7 +125,7 @@ async def test_chat_message_secret_settings_and_multicall(tmp_path: Path) -> Non
     gateway = TDLibGateway(bus=bus, transport=transport, receive_timeout=0.05)
 
     client = ClientService(bus=bus)
-    client.chats[10] = {"id": 10, "title": "NVGram Dev Group"}
+    client.chats[10] = {"id": 10, "title": "LinuxGram Dev Group"}
     chats = ChatService(gateway=gateway, bus=bus, client=client)
     msgs = MessageService(gateway=gateway)
     secrets = SecretChatService(gateway=gateway)
@@ -170,7 +170,7 @@ async def test_chat_message_secret_settings_and_multicall(tmp_path: Path) -> Non
         topics = await chats.get_forum_topics(10)
         assert topics[0]["info"]["name"] == "General"
         common = await chats.get_common_groups(user_id=42)
-        assert common[0]["title"] == "NVGram Dev Group"
+        assert common[0]["title"] == "LinuxGram Dev Group"
         support = await chats.get_support_user()
         assert support["id"] == 777000
 
@@ -308,7 +308,7 @@ async def test_core_telegram_services_and_audio_controls(tmp_path: Path) -> None
         assert audio.cycle_playback_speed() == 1.5
 
         # Startup-sync old message & muted chat must not trigger sound cooldown
-        from nvgram.core.events import NewMessageReceived
+        from linuxgram.core.events import NewMessageReceived
 
         audio2 = AudioService(bus=bus, earcons_enabled=True, client=client)
         await audio2._on_new_message(
@@ -326,7 +326,7 @@ async def test_core_telegram_services_and_audio_controls(tmp_path: Path) -> None
         audio2.close()
 
         # Unigram-style message entity & inline button extraction (including UTF-16 emoji offsets)
-        from nvgram.ui.chat_panel import extract_message_interactive_items
+        from linuxgram.ui.chat_panel import extract_message_interactive_items
 
         sample_msg = {
             "id": 999,

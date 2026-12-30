@@ -22,15 +22,15 @@ from pathlib import Path
 
 import pytest
 
-from nvgram import APP_TITLE
-from nvgram.core import identity
-from nvgram.core.identity import PROCESS_NAME, PROCESS_NAME_MAX
+from linuxgram import APP_TITLE
+from linuxgram.core import identity
+from linuxgram.core.identity import PROCESS_NAME, PROCESS_NAME_MAX
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 FLATPAK_DIR = REPO_ROOT / "packaging" / "flatpak"
-DESKTOP_FILE = FLATPAK_DIR / "in.ashuchoudhury.nvgram.desktop"
-METAINFO_FILE = FLATPAK_DIR / "in.ashuchoudhury.nvgram.metainfo.xml"
-MANIFEST_FILE = FLATPAK_DIR / "in.ashuchoudhury.nvgram.yml"
+DESKTOP_FILE = FLATPAK_DIR / "io.github.r1bqe.linuxgram.desktop"
+METAINFO_FILE = FLATPAK_DIR / "io.github.r1bqe.linuxgram.metainfo.xml"
+MANIFEST_FILE = FLATPAK_DIR / "io.github.r1bqe.linuxgram.yml"
 
 
 def _desktop_entry() -> dict[str, str]:
@@ -69,7 +69,7 @@ def test_no_command_line_rewriting_creeps_back() -> None:
     """Writing into the interpreter's argv block crashed the app once."""
     for name in ("set_command_line", "rewrite_argv", "_argv_bounds", "_rewrite_raw_argv"):
         assert not hasattr(identity, name), f"{name} writes to memory the interpreter owns"
-    source = (REPO_ROOT / "src" / "nvgram" / "core" / "identity.py").read_text(encoding="utf-8")
+    source = (REPO_ROOT / "src" / "linuxgram" / "core" / "identity.py").read_text(encoding="utf-8")
     for forbidden in ("/proc/self/stat", "Py_GetArgcArgv", "memmove"):
         assert forbidden not in source, f"{forbidden} has no place in the identity module"
 
@@ -84,7 +84,7 @@ def test_no_toolkit_import_creeps_back() -> None:
     for name in ("set_desktop_identity", "set_prgname", "set_program_class"):
         assert not hasattr(identity, name), f"{name} would import a toolkit too early"
 
-    tree = ast.parse((REPO_ROOT / "src" / "nvgram" / "core" / "identity.py").read_text(encoding="utf-8"))
+    tree = ast.parse((REPO_ROOT / "src" / "linuxgram" / "core" / "identity.py").read_text(encoding="utf-8"))
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):
             for alias in node.names:
@@ -104,7 +104,7 @@ def test_no_toolkit_import_creeps_back() -> None:
 def test_importing_the_identity_module_pulls_in_no_toolkit() -> None:
     script = f"""
 import importlib.util, json, sys
-spec = importlib.util.spec_from_file_location("identity_under_test", {str(REPO_ROOT / "src" / "nvgram" / "core" / "identity.py")!r})
+spec = importlib.util.spec_from_file_location("identity_under_test", {str(REPO_ROOT / "src" / "linuxgram" / "core" / "identity.py")!r})
 module = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(module)
 print(json.dumps(sorted(m for m in sys.modules if m == "gi" or m.startswith("gi."))))
@@ -145,7 +145,7 @@ def test_unsupported_platform_is_a_quiet_no_op(monkeypatch: pytest.MonkeyPatch) 
 def test_a_real_process_is_renamed_and_keeps_its_arguments() -> None:
     script = f"""
 import importlib.util, json, sys
-spec = importlib.util.spec_from_file_location("identity_under_test", {str(REPO_ROOT / "src" / "nvgram" / "core" / "identity.py")!r})
+spec = importlib.util.spec_from_file_location("identity_under_test", {str(REPO_ROOT / "src" / "linuxgram" / "core" / "identity.py")!r})
 module = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(module)
 result = module.apply_identity()

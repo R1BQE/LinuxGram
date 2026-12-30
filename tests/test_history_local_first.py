@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 
-from nvgram.services.message_service import MessageService
+from linuxgram.services.message_service import MessageService
 
 
 class _Gateway:

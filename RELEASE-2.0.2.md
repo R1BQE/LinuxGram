@@ -1,4 +1,4 @@
-# NVGram Integrated 2.0.2 for Linux
+# LinuxGram Integrated 2.0.2 for Linux
 
 Integrated combines the previous calling, messaging and Linda accessibility work with the following 20 additions. The updater is separate from this count.
 
@@ -46,12 +46,12 @@ Favorites, reminder references and quick replies are stored per account in local
 
 ## Linux updater
 
-Help → Check for updates queries GitHub Releases over HTTPS. Automatic startup checks are optional and off by default. Checks contact GitHub after sign-in. The user must confirm installation. The updater accepts only newer stable releases tagged `integrated-vX.Y.Z` with a matching `nvgram-X.Y.Z-py3-none-any.whl` and GitHub SHA-256 digest. It stages only the application package under `.venv-linux/updates`. Close all windows and restart with `./run-linux`. To revert to the bundled code, run `./run-linux --rollback` and restart. Settings and Telegram data are untouched by rollback.
+Help → Check for updates queries GitHub Releases over HTTPS. Automatic startup checks are optional and off by default. Checks contact GitHub after sign-in. The user must confirm installation. The updater accepts only newer stable releases tagged `integrated-vX.Y.Z` with a matching `linuxgram-X.Y.Z-py3-none-any.whl` and GitHub SHA-256 digest. It stages only the application package under `.venv-linux/updates`. Close all windows and restart with `./run-linux`. To revert to the bundled code, run `./run-linux --rollback` and restart. Settings and Telegram data are untouched by rollback.
 
 This is a code-only update path. Dependency or launcher changes require a fresh Linux bundle. The checksum relies on GitHub's release metadata and is not an independent publisher signature. Other installation methods offer the release page instead of altering system packages.
 
 ### Release checklist for maintainers
 
-1. Match the versions in pyproject.toml, uv.lock and nvgram.__version__. Run `./run-linux --test -q` on a graphical desktop or isolated X display.
+1. Match the versions in pyproject.toml, uv.lock and linuxgram.__version__. Run `./run-linux --test -q` on a graphical desktop or isolated X display.
 2. Run `./tools/build-integrated` from a clean master checkout. Test the extracted Linux bundle with the README setup steps and check `./run-linux --version`.
-3. When authorized to publish, create a stable release in ashu-choudhury/NvGram with the matching Integrated tag. Attach the Linux archive, wheel and checksums. Verify that the wheel has a SHA-256 digest before announcing availability.
+3. When authorized to publish, create a stable release in ashu-choudhury/LinuxGram with the matching Integrated tag. Attach the Linux archive, wheel and checksums. Verify that the wheel has a SHA-256 digest before announcing availability.

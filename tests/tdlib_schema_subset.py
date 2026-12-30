@@ -1,4 +1,4 @@
-"""TDLib 1.8.71 signatures used by NvGram, generated from td_api.tl.
+"""TDLib 1.8.71 signatures used by LinuxGram, generated from td_api.tl.
 
 Only the functions and classes this app calls are kept, so the request-shape
 test in test_tdlib_request_schema.py can check every request without shipping

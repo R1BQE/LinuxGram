@@ -563,7 +563,7 @@ wheels = [
 ]
 
 [[package]]
-name = "nvgram"
+name = "linuxgram"
 version = "2.4.0"
 source = { editable = "." }
 dependencies = [

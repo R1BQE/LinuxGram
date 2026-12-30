@@ -7,9 +7,9 @@ import json
 
 import pytest
 
-from nvgram.core.event_bus import EventBus
-from nvgram.core.events import RateLimited
-from nvgram.core.tdlib_gateway import (
+from linuxgram.core.event_bus import EventBus
+from linuxgram.core.events import RateLimited
+from linuxgram.core.tdlib_gateway import (
     FLOOD_WAIT_MAX_SECONDS,
     TDLibError,
     TDLibGateway,

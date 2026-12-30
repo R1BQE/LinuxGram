@@ -16,7 +16,7 @@ from typing import Any
 
 import pytest
 
-from nvgram.api import (
+from linuxgram.api import (
     API_VERSION,
     NewMessageReceived,
     Permission,
@@ -34,11 +34,11 @@ from nvgram.api import (
     satisfies_minimum,
     shortcut,
 )
-from nvgram.core.event_bus import EventBus
-from nvgram.core.plugin_manager import PluginManager
+from linuxgram.core.event_bus import EventBus
+from linuxgram.core.plugin_manager import PluginManager
 
 class _FakeApp:
-    """Minimal stand-in for NVGramApp: an event bus and nothing else."""
+    """Minimal stand-in for LinuxGramApp: an event bus and nothing else."""
 
     def __init__(self) -> None:
         self.bus = EventBus()
@@ -95,7 +95,7 @@ def test_api_version_is_exported() -> None:
 
 def test_manifest_defaults_to_current_api_version(tmp_path: Path) -> None:
     pdir = _write_plugin(tmp_path / "user", "plain", "class Plugin: pass\n")
-    manifest = __import__("nvgram.api", fromlist=["PluginManifest"]).PluginManifest.from_file(
+    manifest = __import__("linuxgram.api", fromlist=["PluginManifest"]).PluginManifest.from_file(
         pdir / "plugin.json"
     )
     assert manifest.api_version == API_VERSION
@@ -106,7 +106,7 @@ def test_manifest_rejects_newer_api_version(tmp_path: Path) -> None:
     pdir = _write_plugin(
         tmp_path / "user", "future", "class Plugin: pass\n", extra_manifest={"api_version": 2}
     )
-    from nvgram.api import PluginManifest
+    from linuxgram.api import PluginManifest
 
     with pytest.raises(PluginVersionError, match="plugin API version 2"):
         PluginManifest.from_file(pdir / "plugin.json")
@@ -117,7 +117,7 @@ def test_manifest_rejects_newer_api_version(tmp_path: Path) -> None:
 
 
 def test_manifest_rejects_non_integer_api_version(tmp_path: Path) -> None:
-    from nvgram.api import PluginManifest
+    from linuxgram.api import PluginManifest
 
     pdir = _write_plugin(
         tmp_path / "user", "textual", "class Plugin: pass\n", extra_manifest={"api_version": "1"}
@@ -152,12 +152,12 @@ def test_version_comparison_is_numeric_not_string() -> None:
         parse_version("banana")
 
 
-def test_min_nvgram_version_refuses_to_load(tmp_path: Path) -> None:
+def test_min_linuxgram_version_refuses_to_load(tmp_path: Path) -> None:
     _write_plugin(
         tmp_path / "user",
         "needs_future",
         "class Plugin:\n    def on_load(self, ctx):\n        ctx.data_dir.joinpath('ran').write_text('yes')\n",
-        extra_manifest={"min_nvgram_version": "3.0.0"},
+        extra_manifest={"min_linuxgram_version": "3.0.0"},
     )
     pm = _make_manager(tmp_path, app_version="2.0.5")
     pm.load_all()
@@ -165,21 +165,21 @@ def test_min_nvgram_version_refuses_to_load(tmp_path: Path) -> None:
         rec = pm.get_plugin("needs_future")
         assert rec is not None
         assert rec.status == "error"
-        assert "requires NVGram 3.0.0" in rec.last_error
+        assert "requires LinuxGram 3.0.0" in rec.last_error
         assert not (tmp_path / "data" / "needs_future" / "ran").exists()
         assert rec.failures[-1].kind == "incompatible"
         log_text = (tmp_path / "data" / "needs_future" / "plugin.log").read_text()
-        assert "requires NVGram 3.0.0" in log_text
+        assert "requires LinuxGram 3.0.0" in log_text
     finally:
         pm.unload_all()
 
 
-def test_min_nvgram_version_satisfied_loads(tmp_path: Path) -> None:
+def test_min_linuxgram_version_satisfied_loads(tmp_path: Path) -> None:
     _write_plugin(
         tmp_path / "user",
         "current_enough",
         "class Plugin:\n    def on_load(self, ctx):\n        ctx.data_dir.joinpath('ran').write_text('yes')\n",
-        extra_manifest={"min_nvgram_version": "2.0.0"},
+        extra_manifest={"min_linuxgram_version": "2.0.0"},
     )
     pm = _make_manager(tmp_path, app_version="2.0.5")
     pm.load_all()
@@ -275,7 +275,7 @@ def test_shortcut_collision_falls_back_and_reports() -> None:
 def test_dispatch_shortcut_runs_the_handler(tmp_path: Path) -> None:
     marker = tmp_path / "fired.txt"
     code = f"""
-from nvgram.api import Plugin, shortcut
+from linuxgram.api import Plugin, shortcut
 
 class Plugin(Plugin):
     @shortcut("Ctrl+Alt+F", id="fire")
@@ -298,7 +298,7 @@ class Plugin(Plugin):
 
 
 _HOOK_PLUGIN = """
-from nvgram.api import NewMessageReceived, Plugin as Base, hook
+from linuxgram.api import NewMessageReceived, Plugin as Base, hook
 
 class Plugin(Base):
     @hook(NewMessageReceived)
@@ -339,7 +339,7 @@ def test_hook_receives_events_and_disable_detaches_everything(tmp_path: Path) ->
         assert rec.enabled is False
         assert rec.instance is None
         assert rec.ctx is None
-        assert "nvgram_ext_counter" not in sys.modules
+        assert "linuxgram_ext_counter" not in sys.modules
         assert lib_path not in sys.path
 
         asyncio.run(app.bus.publish(NewMessageReceived(chat_id=1, message={})))
@@ -353,13 +353,13 @@ def test_hook_receives_events_and_disable_detaches_everything(tmp_path: Path) ->
         assert hits.read_text() == "xx"
     finally:
         pm.unload_all()
-    assert "nvgram_ext_counter" not in sys.modules
+    assert "linuxgram_ext_counter" not in sys.modules
     assert lib_path not in sys.path
 
 
 def test_hook_and_shortcut_metadata_helpers(tmp_path: Path) -> None:
     code = """
-from nvgram.api import NewMessageReceived, Plugin, hook, shortcut
+from linuxgram.api import NewMessageReceived, Plugin, hook, shortcut
 
 class Plugin(Plugin):
     @hook(NewMessageReceived)
@@ -384,7 +384,7 @@ class Plugin(Plugin):
 
 def test_settings_are_per_plugin_and_persist(tmp_path: Path) -> None:
     code = """
-from nvgram.api import Plugin
+from linuxgram.api import Plugin
 
 class Plugin(Plugin):
     def on_load(self, ctx):
@@ -404,7 +404,7 @@ class Plugin(Plugin):
     finally:
         pm.unload_all()
 
-    from nvgram.api import PluginSettings
+    from linuxgram.api import PluginSettings
 
     reopened = PluginSettings(tmp_path / "data" / "stored" / "settings.json", "stored")
     assert reopened.get("greeting") == "hello"
@@ -417,7 +417,7 @@ class Plugin(Plugin):
 
 def test_context_namespacing_helpers(tmp_path: Path) -> None:
     code = """
-from nvgram.api import Plugin
+from linuxgram.api import Plugin
 
 class Plugin(Plugin):
     def on_load(self, ctx):
@@ -486,7 +486,7 @@ def test_failure_is_structured_and_written_to_the_plugin_log(tmp_path: Path) -> 
 
 def test_report_exposes_permissions_and_shortcuts(tmp_path: Path) -> None:
     code = """
-from nvgram.api import Plugin, shortcut
+from linuxgram.api import Plugin, shortcut
 
 class Plugin(Plugin):
     @shortcut("Ctrl+Alt+R", id="run", description="Run it")

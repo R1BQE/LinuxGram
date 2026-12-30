@@ -11,29 +11,29 @@ from zipfile import ZipFile
 import pytest
 import wx
 
-from nvgram import APP_TITLE, __version__
-from nvgram.core.event_bus import EventBus
-from nvgram.core.events import ChatDraftUpdated, TDLibUpdateEvent
-from nvgram.services import updater
-from nvgram.services.client_service import ClientService
-from nvgram.services.integrated import draft_stats, draft_text, next_unread, search_rows
-from nvgram.services.message_service import MessageService
-from nvgram.services.settings_service import SettingsService
-from nvgram.ui.integrated import Picker
-from nvgram.ui.main_frame import MainFrame
-from nvgram.ui.message_formatting import format_message_body
+from linuxgram import APP_TITLE, __version__
+from linuxgram.core.event_bus import EventBus
+from linuxgram.core.events import ChatDraftUpdated, TDLibUpdateEvent
+from linuxgram.services import updater
+from linuxgram.services.client_service import ClientService
+from linuxgram.services.integrated import draft_stats, draft_text, next_unread, search_rows
+from linuxgram.services.message_service import MessageService
+from linuxgram.services.settings_service import SettingsService
+from linuxgram.ui.integrated import Picker
+from linuxgram.ui.main_frame import MainFrame
+from linuxgram.ui.message_formatting import format_message_body
 
 
 def test_version_and_metadata_match():
     project = tomllib.loads(Path("pyproject.toml").read_text())["project"]
     assert project["version"] == __version__
-    assert APP_TITLE == "NVGram"
+    assert APP_TITLE == "LinuxGram"
 
 
 def release(version="2.0.3", **kwargs):
     return {
         "tag_name": "integrated-v" + version,
-        "assets": [{"name": f"nvgram-{version}-py3-none-any.whl", "digest": "sha256:" + "a" * 64}],
+        "assets": [{"name": f"linuxgram-{version}-py3-none-any.whl", "digest": "sha256:" + "a" * 64}],
         **kwargs,
     }
 
@@ -55,8 +55,8 @@ def test_update_channel_order():
 def package(extra=None):
     raw = BytesIO()
     with ZipFile(raw, "w") as z:
-        z.writestr("nvgram/__init__.py", '__version__ = "2.0.3"')
-        z.writestr("nvgram/app.py", "ready = True")
+        z.writestr("linuxgram/__init__.py", '__version__ = "2.0.3"')
+        z.writestr("linuxgram/app.py", "ready = True")
         if extra:
             z.writestr(extra, "extra")
     return raw.getvalue()
@@ -70,7 +70,7 @@ def test_update_staging_and_rejection(tmp_path, monkeypatch):
     item = updater.Release("2.0.3", hashlib.sha256(data).hexdigest(), "")
     updater.stage(item, root)
     active = (root / "current").resolve()
-    assert (active / "nvgram/app.py").is_file()
+    assert (active / "linuxgram/app.py").is_file()
     data = package("../outside")
     with pytest.raises(ValueError, match="checksum"):
         updater.stage(item, root)
@@ -232,7 +232,7 @@ def test_quick_reply_and_switching_drafts(main_window, monkeypatch):
 
 
 def test_calendar_and_preview(main_window):
-    from nvgram.ui.schedule_dialog import ScheduleSendDialog
+    from linuxgram.ui.schedule_dialog import ScheduleSendDialog
     with ScheduleSendDialog(main_window) as dlg:
         dlg._presets.SetSelection(5)
         dlg.date.SetValue(wx.DateTime.Now() + wx.DateSpan(days=1))

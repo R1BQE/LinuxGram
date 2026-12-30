@@ -13,9 +13,9 @@ import pytest
 
 wx = pytest.importorskip("wx")
 
-from nvgram.core.event_bus import EventBus
-from nvgram.core.events import FileDownloadProgress
-from nvgram.ui.chat_panel import ConversationPanel
+from linuxgram.core.event_bus import EventBus
+from linuxgram.core.events import FileDownloadProgress
+from linuxgram.ui.chat_panel import ConversationPanel
 
 _APP: wx.App | None = None
 

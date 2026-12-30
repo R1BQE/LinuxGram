@@ -7,7 +7,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from nvgram.ui.scroll_anchor import anchor_entry, anchor_row, is_stale
+from linuxgram.ui.scroll_anchor import anchor_entry, anchor_row, is_stale
 
 
 def _msgs(ids: list[int]) -> list[dict]:
@@ -37,8 +37,8 @@ def test_the_anchor_is_found_by_message_id_not_by_index() -> None:
 
 wx = pytest.importorskip("wx")
 
-from nvgram.core.event_bus import EventBus  # noqa: E402
-from nvgram.ui.chat_panel import ConversationPanel  # noqa: E402
+from linuxgram.core.event_bus import EventBus  # noqa: E402
+from linuxgram.ui.chat_panel import ConversationPanel  # noqa: E402
 
 _APP: wx.App | None = None
 

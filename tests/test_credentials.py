@@ -4,13 +4,13 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from nvgram.core.credentials import ApiCredentials, CredentialStore
+from linuxgram.core.credentials import ApiCredentials, CredentialStore
 
 
 def test_credential_store_encrypted_roundtrip_and_no_plaintext(
     tmp_path: Path, monkeypatch
 ) -> None:
-    store = CredentialStore(data_dir=tmp_path / "nvgram")
+    store = CredentialStore(data_dir=tmp_path / "linuxgram")
     monkeypatch.setattr(store, "_get_native_vault", lambda: None)
 
     assert store.is_first_launch() is True
@@ -23,8 +23,8 @@ def test_credential_store_encrypted_roundtrip_and_no_plaintext(
     assert store.get_credentials() == ApiCredentials(api_id=123456, api_hash="super_secret_hash")
 
     # Ensure no plaintext file exists and encrypted blob does not contain secret in clear
-    assert not (tmp_path / "nvgram" / "credentials.json").exists()
-    enc_bytes = (tmp_path / "nvgram" / "credentials.enc").read_bytes()
+    assert not (tmp_path / "linuxgram" / "credentials.json").exists()
+    enc_bytes = (tmp_path / "linuxgram" / "credentials.enc").read_bytes()
     assert b"super_secret_hash" not in enc_bytes
 
     store.clear_credentials()
@@ -33,14 +33,14 @@ def test_credential_store_encrypted_roundtrip_and_no_plaintext(
 
 
 def test_credential_store_env_fallback(tmp_path: Path, monkeypatch) -> None:
-    store = CredentialStore(data_dir=tmp_path / "nvgram")
+    store = CredentialStore(data_dir=tmp_path / "linuxgram")
     monkeypatch.setattr(store, "_get_native_vault", lambda: None)
-    monkeypatch.delenv("NVGRAM_API_ID", raising=False)
-    monkeypatch.delenv("NVGRAM_API_HASH", raising=False)
+    monkeypatch.delenv("LINUXGRAM_API_ID", raising=False)
+    monkeypatch.delenv("LINUXGRAM_API_HASH", raising=False)
     assert store.get_credentials() is None
 
-    monkeypatch.setenv("NVGRAM_API_ID", "555111")
-    monkeypatch.setenv("NVGRAM_API_HASH", "env_hash_abc")
+    monkeypatch.setenv("LINUXGRAM_API_ID", "555111")
+    monkeypatch.setenv("LINUXGRAM_API_HASH", "env_hash_abc")
     assert store.get_credentials() == ApiCredentials(api_id=555111, api_hash="env_hash_abc")
 
     # User-saved credentials take precedence over env vars
@@ -52,9 +52,9 @@ def test_legacy_plaintext_is_kept_when_the_migration_cannot_save(
     tmp_path: Path, monkeypatch
 ) -> None:
     """The plaintext file is the only copy left if saving fails, so it must survive."""
-    store = CredentialStore(data_dir=tmp_path / "nvgram")
+    store = CredentialStore(data_dir=tmp_path / "linuxgram")
     monkeypatch.setattr(store, "_get_native_vault", lambda: None)
-    legacy = tmp_path / "nvgram" / "credentials.json"
+    legacy = tmp_path / "linuxgram" / "credentials.json"
     legacy.parent.mkdir(parents=True)
     legacy.write_text('{"api_id": 424242, "api_hash": "legacy_hash"}', encoding="utf-8")
 
@@ -70,15 +70,15 @@ def test_legacy_plaintext_is_kept_when_the_migration_cannot_save(
 def test_legacy_plaintext_is_removed_after_a_successful_migration(
     tmp_path: Path, monkeypatch
 ) -> None:
-    store = CredentialStore(data_dir=tmp_path / "nvgram")
+    store = CredentialStore(data_dir=tmp_path / "linuxgram")
     monkeypatch.setattr(store, "_get_native_vault", lambda: None)
-    legacy = tmp_path / "nvgram" / "credentials.json"
+    legacy = tmp_path / "linuxgram" / "credentials.json"
     legacy.parent.mkdir(parents=True)
     legacy.write_text('{"api_id": 777, "api_hash": "old_hash"}', encoding="utf-8")
 
     assert store.get_credentials() == ApiCredentials(api_id=777, api_hash="old_hash")
     assert not legacy.exists(), "the plaintext file should be gone once it is migrated"
-    assert (tmp_path / "nvgram" / "credentials.enc").exists()
+    assert (tmp_path / "linuxgram" / "credentials.enc").exists()
     assert store.get_credentials() == ApiCredentials(api_id=777, api_hash="old_hash")
 
 
@@ -86,7 +86,7 @@ def test_encrypted_save_is_atomic(tmp_path: Path, monkeypatch) -> None:
     """A save that fails partway must leave the previous credentials intact."""
     import os as _os
 
-    store = CredentialStore(data_dir=tmp_path / "nvgram")
+    store = CredentialStore(data_dir=tmp_path / "linuxgram")
     monkeypatch.setattr(store, "_get_native_vault", lambda: None)
     store.save_credentials(ApiCredentials(api_id=1, api_hash="first"))
     before = store._enc_path.read_bytes()
@@ -105,7 +105,7 @@ def test_encrypted_save_is_atomic(tmp_path: Path, monkeypatch) -> None:
 
     assert store._enc_path.read_bytes() == before, "a failed save damaged the stored credentials"
     assert store.get_credentials() == ApiCredentials(api_id=1, api_hash="first")
-    assert not list((tmp_path / "nvgram").glob("*.tmp")), "a temporary file was left behind"
+    assert not list((tmp_path / "linuxgram").glob("*.tmp")), "a temporary file was left behind"
 
 
 def test_a_failing_vault_does_not_abort_the_credential_lookup(
@@ -123,7 +123,7 @@ def test_a_failing_vault_does_not_abort_the_credential_lookup(
         def clear(self) -> None:
             raise RuntimeError("collection is locked")
 
-    store = CredentialStore(data_dir=tmp_path / "nvgram")
+    store = CredentialStore(data_dir=tmp_path / "linuxgram")
     monkeypatch.setattr(store, "_get_native_vault", lambda: _BrokenVault())
     store.save_credentials(ApiCredentials(api_id=31337, api_hash="fallback_hash"))
 

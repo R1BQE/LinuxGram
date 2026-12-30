@@ -7,8 +7,8 @@ from unittest.mock import patch
 
 import pytest
 
-from nvgram.media import call_mixer, system_audio
-from nvgram.media.system_audio import (
+from linuxgram.media import call_mixer, system_audio
+from linuxgram.media.system_audio import (
     SYS_FRAME_BYTES,
     SystemAudioCapture,
     _AppStream,
@@ -51,12 +51,12 @@ def test_mix_mono_into_stereo_empty_desktop_returns_dual_mono():
     assert call_mixer.mix_mono_into_stereo(mic, b"") == call_mixer.mono_to_stereo(mic)
 
 
-def test_should_exclude_only_nvgram():
-    # NVGram excluded by PID or name/binary/node.
+def test_should_exclude_only_linuxgram():
+    # LinuxGram excluded by PID or name/binary/node.
     assert should_exclude_sink_input({"application.process.id": "1234"}, own_pid=1234)
-    assert should_exclude_sink_input({"application.name": "NVGram"}, own_pid=1234)
-    assert should_exclude_sink_input({"node.name": "nvgram-audio"}, own_pid=1234)
-    assert should_exclude_sink_input({"application.process.binary": "nvgram"}, own_pid=1234)
+    assert should_exclude_sink_input({"application.name": "LinuxGram"}, own_pid=1234)
+    assert should_exclude_sink_input({"node.name": "linuxgram-audio"}, own_pid=1234)
+    assert should_exclude_sink_input({"application.process.binary": "linuxgram"}, own_pid=1234)
 
     # Everything else MUST be included — including screen readers and PID-less apps like QEMU.
     assert not should_exclude_sink_input(
@@ -132,8 +132,8 @@ def test_capture_unavailable_when_libpulse_missing():
 
 @pytest.mark.asyncio
 async def test_call_service_system_audio_mix_happens_after_tx_filter():
-    from nvgram.core.event_bus import EventBus
-    from nvgram.media.call_service import CallService
+    from linuxgram.core.event_bus import EventBus
+    from linuxgram.media.call_service import CallService
 
     bus = EventBus()
 

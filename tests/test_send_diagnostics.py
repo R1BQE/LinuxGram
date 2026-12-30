@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import asyncio
 
-from nvgram.core import send_diagnostics
-from nvgram.core.tdlib_gateway import TDLibError, TDLibGateway
+from linuxgram.core import send_diagnostics
+from linuxgram.core.tdlib_gateway import TDLibError, TDLibGateway
 
 
 def _payload(text: str = "hello there") -> dict:
@@ -20,7 +20,7 @@ def _payload(text: str = "hello there") -> dict:
 
 
 def _log(tmp_path) -> str:
-    path = tmp_path / "nvgram" / "send-diagnostics.log"
+    path = tmp_path / "linuxgram" / "send-diagnostics.log"
     return path.read_text() if path.exists() else ""
 
 
@@ -88,7 +88,7 @@ def test_a_read_is_not_logged(monkeypatch, tmp_path) -> None:
 
 def test_diagnostics_can_be_turned_off(monkeypatch, tmp_path) -> None:
     monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path))
-    monkeypatch.setenv("NVGRAM_SEND_DIAGNOSTICS", "0")
+    monkeypatch.setenv("LINUXGRAM_SEND_DIAGNOSTICS", "0")
     handle = send_diagnostics.attempt(_payload(), False)
     assert handle is None
     assert _log(tmp_path) == ""

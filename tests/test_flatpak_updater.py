@@ -7,7 +7,7 @@ from unittest.mock import Mock
 
 import pytest
 
-from nvgram.services import updater
+from linuxgram.services import updater
 
 
 def _release_payload(tag: str = "v2.3.0", **extra):
@@ -15,16 +15,16 @@ def _release_payload(tag: str = "v2.3.0", **extra):
         "tag_name": tag,
         "draft": False,
         "prerelease": False,
-        "html_url": f"https://github.com/ashu-choudhury/NvGram/releases/tag/{tag}",
+        "html_url": f"https://github.com/ashu-choudhury/LinuxGram/releases/tag/{tag}",
         "body": "## Changes\n- **Faster** startup\n- Fixed `sound` bug",
         "assets": [
             {
-                "name": "nvgram-x86_64.flatpak",
-                "browser_download_url": "https://github.com/ashu-choudhury/NvGram/releases/download/v2.3.0/nvgram-x86_64.flatpak",
+                "name": "linuxgram-x86_64.flatpak",
+                "browser_download_url": "https://github.com/ashu-choudhury/LinuxGram/releases/download/v2.3.0/linuxgram-x86_64.flatpak",
             },
             {
-                "name": "nvgram-aarch64.flatpak",
-                "browser_download_url": "http://insecure.example/nvgram-aarch64.flatpak",
+                "name": "linuxgram-aarch64.flatpak",
+                "browser_download_url": "http://insecure.example/linuxgram-aarch64.flatpak",
             },
         ],
         **extra,
@@ -35,7 +35,7 @@ def test_select_app_release_picks_newer_stable_and_filters_https() -> None:
     rel = updater.select_app_release(_release_payload("v2.3.0"), current="2.2.0", arch="x86_64")
     assert rel is not None
     assert rel.version == "2.3.0"
-    assert rel.flatpak_bundle_url and rel.flatpak_bundle_url.endswith("nvgram-x86_64.flatpak")
+    assert rel.flatpak_bundle_url and rel.flatpak_bundle_url.endswith("linuxgram-x86_64.flatpak")
 
     # Non-HTTPS asset URL is ignored.
     rel_arm = updater.select_app_release(_release_payload("v2.3.0"), current="2.2.0", arch="aarch64")
@@ -83,12 +83,12 @@ def test_download_flatpak_bundle_writes_to_cache(
         version="2.3.0",
         notes="",
         html_url="https://example.org",
-        flatpak_bundle_url="https://github.com/ashu-choudhury/NvGram/releases/download/v2.3.0/nvgram-x86_64.flatpak",
+        flatpak_bundle_url="https://github.com/ashu-choudhury/LinuxGram/releases/download/v2.3.0/linuxgram-x86_64.flatpak",
     )
     dest = updater.download_flatpak_bundle(rel)
     assert dest.is_file()
     assert dest.read_bytes() == b"bundle-bytes"
-    assert dest.parent == tmp_path / "nvgram" / "updates"
+    assert dest.parent == tmp_path / "linuxgram" / "updates"
 
     with pytest.raises(ValueError, match="HTTPS"):
         updater.download_flatpak_bundle(

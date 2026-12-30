@@ -9,15 +9,15 @@ import pytest
 
 wx = pytest.importorskip("wx")
 
-from nvgram.core.event_bus import EventBus
-from nvgram.core.events import FileDownloadProgress
-from nvgram.ui.chat_panel import ConversationPanel
-from nvgram.ui.group_manage_dialog import GroupManageDialog
-from nvgram.ui.main_frame import MainFrame
-from nvgram.ui.poll_dialog import CreatePollDialog, ViewPollDialog
-from nvgram.ui.profile_dialog import ProfileDialog, _MediaTabPanel
-from nvgram.ui.settings_dialog import SettingsDialog
-from nvgram.ui.topics_panel import TopicsDialog
+from linuxgram.core.event_bus import EventBus
+from linuxgram.core.events import FileDownloadProgress
+from linuxgram.ui.chat_panel import ConversationPanel
+from linuxgram.ui.group_manage_dialog import GroupManageDialog
+from linuxgram.ui.main_frame import MainFrame
+from linuxgram.ui.poll_dialog import CreatePollDialog, ViewPollDialog
+from linuxgram.ui.profile_dialog import ProfileDialog, _MediaTabPanel
+from linuxgram.ui.settings_dialog import SettingsDialog
+from linuxgram.ui.topics_panel import TopicsDialog
 
 
 def test_play_adjacent_media_uses_select_row_and_handles_video_note() -> None:
@@ -137,7 +137,7 @@ def test_settings_blocked_and_proxy_indices_stay_in_sync() -> None:
         assert dlg._blocked_list.GetCount() == 2
         import asyncio
 
-        with patch("nvgram.ui.settings_dialog.wx.CallAfter", side_effect=lambda fn, *a: fn(*a)):
+        with patch("linuxgram.ui.settings_dialog.wx.CallAfter", side_effect=lambda fn, *a: fn(*a)):
             dlg._blocked_list.SetSelection(0)
             pending.clear()
             dlg._on_unblock_selected(None)  # type: ignore[arg-type]
@@ -161,7 +161,7 @@ def test_settings_blocked_and_proxy_indices_stay_in_sync() -> None:
             {"id": 2, "server": "b", "port": 1081, "is_enabled": False},
         ])
         assert "10.0 MB" in dlg._storage_lbl.GetLabel()
-        with patch("nvgram.ui.settings_dialog.wx.CallAfter", side_effect=lambda fn, *a: fn(*a)):
+        with patch("linuxgram.ui.settings_dialog.wx.CallAfter", side_effect=lambda fn, *a: fn(*a)):
             dlg._proxy_list.SetSelection(0)
             pending.clear()
             dlg._on_remove_proxy(None)  # type: ignore[arg-type]
@@ -284,7 +284,7 @@ async def test_main_frame_search_call_users_handles_dicts() -> None:
         _search_seq=1,
         apply_remote_results=lambda found, seq: captured.extend(found),
     )
-    with patch("nvgram.ui.main_frame.wx.CallAfter", side_effect=lambda fn, *a: fn(*a)):
+    with patch("linuxgram.ui.main_frame.wx.CallAfter", side_effect=lambda fn, *a: fn(*a)):
         MainFrame._search_call_users(frame, fake_dlg, "ab")  # type: ignore[arg-type]
         await pending[0]
     assert (10, "Alice B") in captured
@@ -462,11 +462,11 @@ async def test_group_manage_diff_only_save_and_member_gating() -> None:
     try:
         assert dlg._title.IsEnabled() is False
         assert dlg._can_invite_users is False
-        with patch("nvgram.ui.group_manage_dialog.wx.CallAfter", side_effect=lambda fn, *a: fn(*a)):
+        with patch("linuxgram.ui.group_manage_dialog.wx.CallAfter", side_effect=lambda fn, *a: fn(*a)):
             await dlg._save_async("Old Title", "", "", 0, 0, True, False)
         set_title.assert_not_awaited()
         set_desc.assert_not_awaited()
-        with patch("nvgram.ui.group_manage_dialog.wx.CallAfter", side_effect=lambda fn, *a: fn(*a)):
+        with patch("linuxgram.ui.group_manage_dialog.wx.CallAfter", side_effect=lambda fn, *a: fn(*a)):
             await dlg._save_async("New Title", "", "", 0, 0, True, False)
         set_title.assert_awaited_once_with(-1002, "New Title")
         set_desc.assert_not_awaited()
@@ -517,7 +517,7 @@ def test_settings_extra_prefs_and_block_current_session_terminate() -> None:
 
         dlg._apply_sessions([{"id": 1, "device_model": "Laptop", "is_current": True}])
         dlg._sess_list.SetSelection(0)
-        with patch("nvgram.ui.settings_dialog.wx.MessageBox") as mock_box:
+        with patch("linuxgram.ui.settings_dialog.wx.MessageBox") as mock_box:
             dlg._on_term_selected(None)  # type: ignore[arg-type]
             mock_box.assert_called_once()
     finally:
@@ -697,7 +697,7 @@ def test_no_readonly_textctrls_and_profile_copy_moved_to_info_tab() -> None:
 
 
 def test_invite_link_and_username_context_menus_and_header_no_layout_thrash() -> None:
-    from nvgram.ui.menu_utils import extract_invite_link
+    from linuxgram.ui.menu_utils import extract_invite_link
 
     assert extract_invite_link("Join https://t.me/+AbC_123 now") == "https://t.me/+AbC_123"
     assert extract_invite_link("t.me/joinchat/XYZ-9") == "t.me/joinchat/XYZ-9"
@@ -771,7 +771,7 @@ def test_invite_link_and_username_context_menus_and_header_no_layout_thrash() ->
             captured_menus.append([i.GetItemLabel() for i in menu.GetMenuItems()])
             menu.Destroy()
 
-        with patch("nvgram.ui.profile_dialog.popup_menu_at", side_effect=_capture_popup):
+        with patch("linuxgram.ui.profile_dialog.popup_menu_at", side_effect=_capture_popup):
             keys = [k for k, _v in prof._info_rows]
             prof._info_list.Select(prof._info_list.model.GetItem(keys.index("Invite Link")))
             prof._on_info_context_menu(None)

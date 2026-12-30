@@ -1,4 +1,4 @@
-"""Regression tests for fixes made from docs/audit/NvGram-Audit.md."""
+"""Regression tests for fixes made from docs/audit/LinuxGram-Audit.md."""
 
 from __future__ import annotations
 
@@ -9,12 +9,12 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-from nvgram.core.event_bus import EventBus
-from nvgram.core.events import ChatDraftUpdated, TDLibUpdateEvent
-from nvgram.services.chat_service import ChatService, extract_forum_topic_id
-from nvgram.services.client_service import ClientService
-from nvgram.services.message_service import MessageService
-from nvgram.services.settings_service import (
+from linuxgram.core.event_bus import EventBus
+from linuxgram.core.events import ChatDraftUpdated, TDLibUpdateEvent
+from linuxgram.services.chat_service import ChatService, extract_forum_topic_id
+from linuxgram.services.client_service import ClientService
+from linuxgram.services.message_service import MessageService
+from linuxgram.services.settings_service import (
     compute_scope_notification_update,
     extract_base_privacy_rule,
     replace_base_privacy_rule,
@@ -175,7 +175,7 @@ async def test_client_service_draft_event_carries_topic_id() -> None:
 
 def test_login_api_id_and_phone_normalization() -> None:
     ns = _load_pure_funcs(
-        "src/nvgram/ui/login_frame.py",
+        "src/linuxgram/ui/login_frame.py",
         ("_API_ID_RE", "_PHONE_PUNCT_RE", "_PHONE_DIGITS_RE", "parse_api_id", "normalize_phone_number"),
     )
     parse_api_id = ns["parse_api_id"]
@@ -197,7 +197,7 @@ def test_login_api_id_and_phone_normalization() -> None:
 
 def test_build_mention_entities_tracks_exact_span_and_rejects_word_edit() -> None:
     ns = _load_pure_funcs(
-        "src/nvgram/ui/chat_panel.py",
+        "src/linuxgram/ui/chat_panel.py",
         ("_utf16_len", "build_mention_entities"),
     )
     build = ns["build_mention_entities"]
@@ -215,7 +215,7 @@ def test_build_mention_entities_tracks_exact_span_and_rejects_word_edit() -> Non
 
 def test_adjust_and_partition_mention_spans() -> None:
     ns = _load_pure_funcs(
-        "src/nvgram/ui/chat_panel.py",
+        "src/linuxgram/ui/chat_panel.py",
         ("_utf16_len", "adjust_mention_spans", "partition_mentions_for_chunk", "build_mention_entities"),
     )
     adjust = ns["adjust_mention_spans"]
@@ -304,7 +304,7 @@ async def test_client_service_draft_event_reads_topic_id_object() -> None:
 def test_pick_call_bar_target_supports_private_and_group_calls() -> None:
     from types import SimpleNamespace
 
-    ns = _load_pure_funcs("src/nvgram/ui/call_bar.py", ("pick_call_bar_target",))
+    ns = _load_pure_funcs("src/linuxgram/ui/call_bar.py", ("pick_call_bar_target",))
     pick = ns["pick_call_bar_target"]
 
     assert pick(SimpleNamespace(calls={}, group_calls={})) == ("none", None)
@@ -404,7 +404,7 @@ async def test_message_service_parity_methods() -> None:
 
 
 def test_format_message_read_date_variants() -> None:
-    from nvgram.services.message_service import format_message_read_date
+    from linuxgram.services.message_service import format_message_read_date
 
     assert format_message_read_date({"@type": "messageReadDateUnread"}) == "Not read yet"
     assert "too old" in format_message_read_date({"@type": "messageReadDateTooOld"})

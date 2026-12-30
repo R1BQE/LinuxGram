@@ -1,7 +1,7 @@
 """Tests for the screen reader announcement path.
 
 The defect these guard: the Orca/Linda proxy was built once in __init__, so if the
-session bus was not up yet, or the reader started after NVGram, every announcement
+session bus was not up yet, or the reader started after LinuxGram, every announcement
 for the rest of the session was dropped with no second attempt.
 """
 
@@ -12,8 +12,8 @@ import sys
 import types
 from typing import Any
 
-from nvgram.a11y.speech import SpeechService
-from nvgram.core.event_bus import EventBus
+from linuxgram.a11y.speech import SpeechService
+from linuxgram.core.event_bus import EventBus
 
 
 class _FakeProxy:

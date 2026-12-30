@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Offline UI/UX preview launcher for NVGram windows and call interfaces."""
+"""Offline UI/UX preview launcher for LinuxGram windows and call interfaces."""
 
 from __future__ import annotations
 
@@ -15,27 +15,27 @@ if sys.platform == "linux":
     from importlib.util import find_spec
 
     if find_spec("wx") is None:
-        from nvgram import _attach_system_wx
+        from linuxgram import _attach_system_wx
 
         _attach_system_wx()
 
 import wx
 
-from nvgram.a11y.speech import SpeechService
-from nvgram.core.event_bus import EventBus
-from nvgram.core.events import (
+from linuxgram.a11y.speech import SpeechService
+from linuxgram.core.event_bus import EventBus
+from linuxgram.core.events import (
     AuthStage,
     CallStateChanged,
     GroupCallParticipantsUpdated,
 )
-from nvgram.media.call_service import CallSession, GroupCallSession
-from nvgram.services.settings_service import AppPreferences
-from nvgram.ui.call_dialog import AddPeopleToCallDialog, CallDialog
-from nvgram.ui.call_tools import CallAudioDialog
-from nvgram.ui.group_call_dialog import GroupCallDialog
-from nvgram.ui.login_frame import LoginFrame
-from nvgram.ui.main_frame import MainFrame
-from nvgram.ui.shortcut_help import ShortcutHelp
+from linuxgram.media.call_service import CallSession, GroupCallSession
+from linuxgram.services.settings_service import AppPreferences
+from linuxgram.ui.call_dialog import AddPeopleToCallDialog, CallDialog
+from linuxgram.ui.call_tools import CallAudioDialog
+from linuxgram.ui.group_call_dialog import GroupCallDialog
+from linuxgram.ui.login_frame import LoginFrame
+from linuxgram.ui.main_frame import MainFrame
+from linuxgram.ui.shortcut_help import ShortcutHelp
 
 
 class _PreviewClient:
@@ -97,7 +97,7 @@ class _PreviewClient:
             },
             1002: {
                 "id": 1002,
-                "title": "NVGram Design Team",
+                "title": "LinuxGram Design Team",
                 "type": {"@type": "chatTypeSupergroup", "supergroup_id": 10},
                 "unread_count": 2,
                 "last_message": {
@@ -108,7 +108,7 @@ class _PreviewClient:
             },
             1003: {
                 "id": 1003,
-                "title": "NVGram Announcements",
+                "title": "LinuxGram Announcements",
                 "type": {"@type": "chatTypeSupergroup", "supergroup_id": 20},
                 "unread_count": 0,
                 "permissions": {"can_send_basic_messages": False},
@@ -229,7 +229,7 @@ class _PreviewCalls:
     async def get_group_call_invite_link(self, group_call_id: int) -> str:
         if group_call_id not in self.group_calls:
             raise ValueError("Voice chat has ended")
-        return f"https://t.me/nvgram_design?videochat=preview-{group_call_id}"
+        return f"https://t.me/linuxgram_design?videochat=preview-{group_call_id}"
 
     async def migrate_call_to_group(
         self, call_id: int, invite_user_ids: int | list[int], title: str = "Group Call"
@@ -355,7 +355,7 @@ class _PreviewMsgSvc:
                     "content": {
                         "@type": "messageText",
                         "text": {
-                            "text": "Jump to https://t.me/nvgram/301 or https://t.me/design",
+                            "text": "Jump to https://t.me/linuxgram/301 or https://t.me/design",
                             "entities": [
                                 {"offset": 8, "length": 22, "type": {"@type": "textEntityTypeUrl"}},
                                 {"offset": 34, "length": 19, "type": {"@type": "textEntityTypeUrl"}},
@@ -498,7 +498,7 @@ class PreviewApp:
         raise ValueError(f"Unknown preview view: {view}")
 
     def show_launcher(self) -> None:
-        frame = wx.Frame(None, title="NVGram UI Preview Launcher", size=(420, 360))
+        frame = wx.Frame(None, title="LinuxGram UI Preview Launcher", size=(420, 360))
         panel = wx.Panel(frame)
         root = wx.BoxSizer(wx.VERTICAL)
         root.Add(wx.StaticText(panel, label="Choose a UI screen to preview (offline):"), 0, wx.ALL, 10)
@@ -545,7 +545,7 @@ class PreviewApp:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="NVGram offline UI/UX preview launcher")
+    parser = argparse.ArgumentParser(description="LinuxGram offline UI/UX preview launcher")
     parser.add_argument(
         "--view",
         choices=["call", "add-people", "group-call", "call-audio", "main", "login", "shortcuts"],

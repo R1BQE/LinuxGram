@@ -1,4 +1,4 @@
-# NVGram Linux roadmap
+# LinuxGram Linux roadmap
 
 December 2026 • English UI • Keyboard, Linda and Orca
 

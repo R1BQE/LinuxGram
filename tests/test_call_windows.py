@@ -7,10 +7,10 @@ from unittest.mock import Mock
 import pytest
 import wx
 
-from nvgram.core.event_bus import EventBus
-from nvgram.core.events import CallStateChanged, SpeechAnnounceRequested
-from nvgram.media.call_service import CallSession
-from nvgram.ui.call_dialog import CallDialog
+from linuxgram.core.event_bus import EventBus
+from linuxgram.core.events import CallStateChanged, SpeechAnnounceRequested
+from linuxgram.media.call_service import CallSession
+from linuxgram.ui.call_dialog import CallDialog
 
 
 @pytest.fixture
@@ -85,12 +85,12 @@ def test_remote_close_does_not_discard_again(windows):
 
 def test_main_window_call_history_stars_and_help(tmp_path):
     from concurrent.futures import Future
-    from nvgram.services.client_service import ClientService
-    from nvgram.services.settings_service import SettingsService
-    from nvgram.ui.main_frame import MainFrame
-    from nvgram.ui.call_tools import CallHistory, CallAudioDialog
-    from nvgram.ui.starred import StarredDialog
-    from nvgram.ui.shortcut_help import ShortcutHelp
+    from linuxgram.services.client_service import ClientService
+    from linuxgram.services.settings_service import SettingsService
+    from linuxgram.ui.main_frame import MainFrame
+    from linuxgram.ui.call_tools import CallHistory, CallAudioDialog
+    from linuxgram.ui.starred import StarredDialog
+    from linuxgram.ui.shortcut_help import ShortcutHelp
 
     app = wx.App.Get() or wx.App(False)
     bus = EventBus()

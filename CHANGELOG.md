@@ -1,6 +1,6 @@
 # Changelog
 
-All notable changes to NvGram are recorded here. The format follows
+All notable changes to LinuxGram are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
 uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
@@ -18,7 +18,7 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
-- Addressed all **100** audit findings (`NV-001`–`NV-100`) recorded in `docs/audit/NvGram-Audit.md`, including:
+- Addressed all **100** audit findings (`NV-001`–`NV-100`) recorded in `docs/audit/LinuxGram-Audit.md`, including:
   - **Privacy & notifications (`NV-001`, `NV-002`, `NV-005`, `NV-021`):** Disabled unloaded privacy/notification fields until fetched, applied only explicit diffs, preserved full ordered privacy exception lists, and preserved temporary `mute_for` deadlines.
   - **Launcher & wx discovery (`NV-006`–`NV-008`):** Validated candidate virtual environments before launch and probed `wx` in a subprocess before trusting bundled or system `wx` paths.
   - **Topics, threads & messaging (`NV-003`, `NV-004`, `NV-010`–`NV-014`, `NV-036`, `NV-037`, `NV-072`, `NV-086`):** Passed `topic_id`/`topic_kind` (`forum` vs `thread`) across drafts, actions, history, search (with topic vs entire group choice), voice notes, polls, stickers, GIFs, and inline results.
@@ -29,8 +29,8 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
-- In-app Flatpak and GitHub Releases auto-updater: re-enabled **Help → Check for updates…** and **Check GitHub for updates at startup** inside Flatpak, checking `releases/latest` for newer stable `vX.Y.Z` tags, running `flatpak-spawn --host flatpak update -y in.ashuchoudhury.nvgram` automatically, and falling back to downloading and installing the matching `x86_64`/`aarch64` `.flatpak` bundle into the app cache (or showing the exact terminal command if host spawning is unavailable).
-- Added `--talk-name=org.freedesktop.Flatpak` to the Flatpak manifest and published `in.ashuchoudhury.nvgram.flatpakref` from the GitHub Pages release workflow for one-click installation and automatic updates.
+- In-app Flatpak and GitHub Releases auto-updater: re-enabled **Help → Check for updates…** and **Check GitHub for updates at startup** inside Flatpak, checking `releases/latest` for newer stable `vX.Y.Z` tags, running `flatpak-spawn --host flatpak update -y io.github.r1bqe.linuxgram` automatically, and falling back to downloading and installing the matching `x86_64`/`aarch64` `.flatpak` bundle into the app cache (or showing the exact terminal command if host spawning is unavailable).
+- Added `--talk-name=org.freedesktop.Flatpak` to the Flatpak manifest and published `io.github.r1bqe.linuxgram.flatpakref` from the GitHub Pages release workflow for one-click installation and automatic updates.
 - Added **Automatic Media Download** settings under **Settings → Data and Storage** (master toggle, per-type toggles for Photos, Videos, Files, Voice notes, and Audio, and a max file size limit in MB). Disabled by default so local storage is never filled unexpectedly, and synced to TDLib via `setAutoDownloadSettings`.
 
 ### Changed
@@ -53,7 +53,7 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `Edit` button in the `ProfileDialog` header (gated on owner/admin rights) opening a redesigned 4-tab `GroupManageDialog` (`Info`, `Invite Links`, `Permissions`, `Actions`) with diff-only saving, pre-filled description, public username, auto-delete timer, history visibility, forum topics toggle, primary and custom invite link management (with revoked links toggle, context menu, and Enter copy), all 14 `chatPermissions` toggles plus `Slow Mode`, and `Add Member from Contacts`.
 - `More Options` header menu in `ProfileDialog` (`Start Secret Chat`, `Block / Unblock User`, `Clear Chat History`, `Leave Group / Channel`), `Show in Chat` jump button inside media/link tabs, and `Pin / Unpin` button in `TopicsDialog`.
 - Exact context menu entries: Application key / `Shift+F10` shows only `Copy Invite Link` on invite links and only `Copy` on usernames in `ProfileDialog`, adds `Copy Invite Link` / `Revoke Invite Link` in `GroupManageDialog`, and adds `Copy Invite Link` directly in chat messages containing Telegram invite links.
-- Shared `popup_menu_at()` helper (`src/nvgram/ui/menu_utils.py`) anchoring popup menus and opening keyboard-triggered context menus via `wx.CallAfter()` so Up/Down arrow navigation works reliably on wxGTK3 + Orca.
+- Shared `popup_menu_at()` helper (`src/linuxgram/ui/menu_utils.py`) anchoring popup menus and opening keyboard-triggered context menus via `wx.CallAfter()` so Up/Down arrow navigation works reliably on wxGTK3 + Orca.
 - `Require Ctrl+Enter to send messages`, `Hide message previews`, `Keep running in background`, and `Check for updates at startup` preferences, accessible single-window `Add SOCKS5 Proxy` dialog, resolved blocked user names, `Refresh` on Active Sessions, current-session terminate guard, and direct `Contact Telegram Support` chat launch in `SettingsDialog`.
 
 ### Changed
@@ -109,7 +109,7 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Added `ClientService.my_user_id` so Saved Messages detection works across the app.
 - Announced `"Message sent"` on confirmed sends, subscribed `AudioService` to `MessageSendFailed` with a `send_fail` earcon, made the `send` earcon a clearer double-tap chime, and padded earcon PCM with trailing silence so PipeWire/PulseAudio doesn't clip short chimes.
 - Fixed the recording button staying on `"Stop and Send Recording"` immediately after stopping a recording, and guarded the jump announcement timer against destroyed panels.
-- Updated `scripts/build-flatpak` to inject `.env` API keys into `finish-args` instead of looking for the removed `nvgram-env` module.
+- Updated `scripts/build-flatpak` to inject `.env` API keys into `finish-args` instead of looking for the removed `linuxgram-env` module.
 
 ## [2.1.0] - 2026-12-22
 
@@ -117,7 +117,7 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - Plugin API and a plugin manager, with a reference message-counter plugin and the API documented.
 - Stereo system audio sharing in calls, with a Share system audio checkbox.
-- Switch to turn the GTK list accessibility patch off (`NVGRAM_NO_GTK_LIST_A11Y`).
+- Switch to turn the GTK list accessibility patch off (`LINUXGRAM_NO_GTK_LIST_A11Y`).
 - History read from TDLib's local database first, with one network attempt when the local answer is short.
 - History prefetched by distance in pixels, and pages of a hundred messages.
 - Page Up and Page Down move a hundred messages; Home and End reach the real ends of a chat.
@@ -136,7 +136,7 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - A TDLib request leaked its pending future when the caller was cancelled.
 - The credential store could lose the only copy of the credentials, and a failing vault aborted startup.
 - An unreadable preferences file was overwritten by the next save.
-- The screen reader proxy was not rebuilt when the reader started after NvGram.
+- The screen reader proxy was not rebuilt when the reader started after LinuxGram.
 - Duplicate `set_chat_member_status` in `ChatService`.
 - ffmpeg decode and encode calls had no deadline and could park a worker thread.
 - The TDLib schema subset was missing the input media types.
@@ -149,6 +149,6 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Keyboard focus went nowhere when opening a read-only channel or a chat he is banned from.
 - Held-back messages no longer put anything on screen or into speech.
 
-[2.1.2]: https://github.com/ashu-choudhury/NvGram/releases/tag/v2.1.2
-[2.1.1]: https://github.com/ashu-choudhury/NvGram/releases/tag/v2.1.1
-[2.1.0]: https://github.com/ashu-choudhury/NvGram/releases/tag/v2.1.0
+[2.1.2]: https://github.com/R1BQE/LinuxGram/releases/tag/v2.1.2
+[2.1.1]: https://github.com/R1BQE/LinuxGram/releases/tag/v2.1.1
+[2.1.0]: https://github.com/R1BQE/LinuxGram/releases/tag/v2.1.0

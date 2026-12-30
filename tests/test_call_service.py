@@ -21,11 +21,11 @@ from typing import Any
 import pytest
 import pytest_asyncio
 
-import nvgram.media.call_service as call_service_mod
-from nvgram.core.event_bus import EventBus
-from nvgram.core.events import CallStateChanged, SpeechAnnounceRequested, TDLibUpdateEvent
-from nvgram.core.tdlib_gateway import TDLibGateway
-from nvgram.media.call_service import CallService
+import linuxgram.media.call_service as call_service_mod
+from linuxgram.core.event_bus import EventBus
+from linuxgram.core.events import CallStateChanged, SpeechAnnounceRequested, TDLibUpdateEvent
+from linuxgram.core.tdlib_gateway import TDLibGateway
+from linuxgram.media.call_service import CallService
 
 MY_USER_ID = 999
 PEER_USER_ID = 42
@@ -542,7 +542,7 @@ async def test_set_muted_from_the_ui_thread_reaches_ntgcalls(harness: _Harness) 
 
 def test_conference_mixer_mix_minus_and_chime() -> None:
     from array import array
-    from nvgram.media.call_mixer import JOIN_CHIME_FRAMES, ConferenceMixer, mix_pcm16
+    from linuxgram.media.call_mixer import JOIN_CHIME_FRAMES, ConferenceMixer, mix_pcm16
 
     def frame(value: int) -> bytes:
         return array("h", [value] * 480).tobytes()
@@ -760,7 +760,7 @@ async def test_call_history_cursor_and_missed_filter(harness):
 @pytest.mark.asyncio
 @pytest.mark.parametrize("operation", ["createCall", "acceptCall"])
 async def test_failed_handoff_restores_muted_call(harness, operation):
-    from nvgram.core.tdlib_gateway import TDLibError
+    from linuxgram.core.tdlib_gateway import TDLibError
 
     svc = harness.svc
     first = await svc.start_call(PEER_USER_ID)
@@ -781,7 +781,7 @@ async def test_a_failing_submitted_call_action_is_logged(caplog):
     """A fire-and-forget call action that raises used to disappear without a trace."""
     from types import SimpleNamespace
 
-    from nvgram.media.call_service import CallService
+    from linuxgram.media.call_service import CallService
 
     service = CallService.__new__(CallService)  # bypass the audio and WebRTC setup
     service._bus = SimpleNamespace(loop=None)
@@ -789,7 +789,7 @@ async def test_a_failing_submitted_call_action_is_logged(caplog):
     async def _boom() -> None:
         raise RuntimeError("call action failed")
 
-    with caplog.at_level("WARNING", logger="nvgram.media.call_service"):
+    with caplog.at_level("WARNING", logger="linuxgram.media.call_service"):
         service._submit(_boom())
         await asyncio.sleep(0.05)
 
@@ -800,7 +800,7 @@ async def test_a_failing_submitted_call_action_is_logged(caplog):
 async def test_a_successful_submitted_call_action_logs_nothing(caplog):
     from types import SimpleNamespace
 
-    from nvgram.media.call_service import CallService
+    from linuxgram.media.call_service import CallService
 
     service = CallService.__new__(CallService)
     service._bus = SimpleNamespace(loop=None)
@@ -808,7 +808,7 @@ async def test_a_successful_submitted_call_action_logs_nothing(caplog):
     async def _fine() -> None:
         return None
 
-    with caplog.at_level("WARNING", logger="nvgram.media.call_service"):
+    with caplog.at_level("WARNING", logger="linuxgram.media.call_service"):
         service._submit(_fine())
         await asyncio.sleep(0.05)
 

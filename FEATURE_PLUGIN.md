@@ -1,19 +1,19 @@
-# NVGram Plugin System — Design and Status
+# LinuxGram Plugin System — Design and Status
 
 Authoring guide: **[docs/PLUGIN_API.md](docs/PLUGIN_API.md)**. Reference plugin:
-**[src/nvgram/plugins/message_counter/](src/nvgram/plugins/message_counter/)**.
+**[src/linuxgram/plugins/message_counter/](src/linuxgram/plugins/message_counter/)**.
 
 ## Vision
 
 An **unrestricted, NVDA-style Python plugin ecosystem** where plugins are
 first-class citizens with full in-process power.
 
-Official Telegram gives users cloud-hosted bots with heavy limitations. NVGram
+Official Telegram gives users cloud-hosted bots with heavy limitations. LinuxGram
 takes the opposite approach: like **NVDA add-ons**, a Python plugin runs directly
-inside the NVGram process with no artificial API walls. A plugin can:
+inside the LinuxGram process with no artificial API walls. A plugin can:
 
-- Import and inspect any `nvgram.*` module directly.
-- Hook NVGram's `EventBus` and any domain event.
+- Import and inspect any `linuxgram.*` module directly.
+- Hook LinuxGram's `EventBus` and any domain event.
 - Monkey-patch, wrap, or completely replace classes, methods, handlers and UI
   widgets. In a Python application this is the real power of add-ons, and it is
   supported and expected here.
@@ -21,23 +21,23 @@ inside the NVGram process with no artificial API walls. A plugin can:
 - Add slash commands, dialogs, background tasks, audio pipelines, network
   transports and storage engines.
 
-The goal is simple: **NVGram core stays clean and reliable, while plugins can turn
+The goal is simple: **LinuxGram core stays clean and reliable, while plugins can turn
 it into anything.**
 
-`nvgram.api` is the convenience layer that makes the common cases short: register
+`linuxgram.api` is the convenience layer that makes the common cases short: register
 an add-on, a shortcut or a hook in a few lines. It does not limit what a plugin
 may reach for.
 
 ## What exists today
 
-**API version 1.** `src/nvgram/api/` is the public import surface:
+**API version 1.** `src/linuxgram/api/` is the public import surface:
 `Plugin`, `PluginContext`, `shortcut`, `hook`, every event class, the manifest,
 permissions, and the version helpers. `API_VERSION` changes only when that
 contract breaks.
 
-**The loader.** `src/nvgram/core/plugin_manager.py`:
+**The loader.** `src/linuxgram/core/plugin_manager.py`:
 - Manifest validation: id format, required fields, `api_version`, permissions.
-- `min_nvgram_version` compared numerically against the running app version; a
+- `min_linuxgram_version` compared numerically against the running app version; a
   plugin written for a newer app is refused with a clear message instead of
   half-loading.
 - Two sources, `builtin` and `user`, with user override by id.
@@ -46,16 +46,16 @@ contract breaks.
   unload.
 - Lifecycle hooks, crash isolation per plugin, and a per-plugin log file at
   `<data dir>/plugin.log` in addition to the app log.
-- Safe mode through `--safe-mode` or `NVGRAM_NO_PLUGINS=1`.
+- Safe mode through `--safe-mode` or `LINUXGRAM_NO_PLUGINS=1`.
 - Enabled state persisted atomically to `plugins.json`, separate from
   `preferences.json`.
-- Archive install from `.zip` / `.nvgram-plugin` with path traversal rejected,
+- Archive install from `.zip` / `.linuxgram-plugin` with path traversal rejected,
   pure Python, no external tools.
 - Reload from disk, remove for user plugins, refuse to remove builtins.
 - `report()` returns a JSON snapshot of every plugin, its state, permissions,
   shortcuts, hooks and failures, so a UI can render it later without any of this
   being redone.
-- Wired into `NVGramApp`: load during startup before TDLib connects, notify when
+- Wired into `LinuxGramApp`: load during startup before TDLib connects, notify when
   `MainFrame` is ready, unload on shutdown.
 
 **Event hooks.** `@hook(EventType)` on a method, or `ctx.on(EventType, handler)`
@@ -79,7 +79,7 @@ validated, stored and exposed in `report()`. Unknown names are rejected. Nothing
 enforces them yet, and nothing can while plugins are in-process Python; they exist
 so an install screen can state what a plugin claims to need.
 
-**Reference plugin.** `src/nvgram/plugins/message_counter/` counts messages per
+**Reference plugin.** `src/linuxgram/plugins/message_counter/` counts messages per
 chat, persists totals, and speaks them on a shortcut. It uses only the public API,
 exercises every lifecycle hook, one event hook and two shortcuts, and is the
 template to copy.
@@ -93,7 +93,7 @@ plugin loading through the manager.
 
 - No plugin UI of any kind. Install, enable, disable, reload and remove are API
   calls with no screen; today a user drops a folder into the XDG directory.
-- No registry, index, `.nvgram-plugin` file association or update channel.
+- No registry, index, `.linuxgram-plugin` file association or update channel.
 - No dependency resolution and no signature or hash checking on install.
 - No shortcut rebinding UI, and no wiring of the resolved table into the window's
   key handling yet: `dispatch_shortcut()` is the single call that connects them.
@@ -117,7 +117,7 @@ plugins/<plugin_id>/
 ```
 
 Inside Flatpak, user plugins live in
-`~/.var/app/in.ashuchoudhury.nvgram/data/nvgram/plugins/`.
+`~/.var/app/io.github.r1bqe.linuxgram/data/linuxgram/plugins/`.
 
 ## Runtime design
 
@@ -129,10 +129,10 @@ Inside Flatpak, user plugins live in
 Failures are isolated and visible: a plugin that raises during import or a
 lifecycle hook is marked `error` with a structured record (kind, phase, message,
 traceback, time), written to its own log file, and reported through
-`PluginManager.report()`. Other plugins and NVGram itself keep running.
+`PluginManager.report()`. Other plugins and LinuxGram itself keep running.
 
 Safe mode is the escape hatch for an open system: `--safe-mode` or
-`NVGRAM_NO_PLUGINS=1` skips loading everything, so a broken plugin can always be
+`LINUXGRAM_NO_PLUGINS=1` skips loading everything, so a broken plugin can always be
 recovered without editing files by hand.
 
 ## Flagship plugin ideas
@@ -145,7 +145,7 @@ plugins instead of bloating core:
   limits with direct encrypted transfers.
 - **Anti-Delete & Edit History Vault**: archive received messages, edits and
   media in SQLite.
-- **NVGram-to-NVGram Double Encryption**: an extra client-side layer inside
+- **LinuxGram-to-LinuxGram Double Encryption**: an extra client-side layer inside
   regular chats and groups.
 - **Custom Slash Commands & Automation Rules**: `/backup`, `/p2p`, `/translate`,
   keyword actions.
@@ -156,7 +156,7 @@ plugins instead of bloating core:
 
 ## Roadmap
 
-1. **Phase 0 — Remove PyInstaller. Done.** NVGram runs on the Flatpak runtime's
+1. **Phase 0 — Remove PyInstaller. Done.** LinuxGram runs on the Flatpak runtime's
    own Python, with the full standard library available to plugins.
 2. **Phase 1 — Core loader and public API. Done.** Everything in "What exists
    today" above.
@@ -166,5 +166,5 @@ plugins instead of bloating core:
 4. **Phase 3 — Native bundling and showcase plugins.** Document and template the
    `native/<os>-<arch>` conventions for both Flatpak arches, and build two or
    three real plugins to prove the architecture end to end.
-5. **Phase 4 — Distribution.** Standardised `.nvgram-plugin` package format,
+5. **Phase 4 — Distribution.** Standardised `.linuxgram-plugin` package format,
    version checks, an optional community index, and signing.

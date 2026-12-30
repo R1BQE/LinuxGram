@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from nvgram.core import user_message
-from nvgram.core.tdlib_gateway import TDLibError
+from linuxgram.core import user_message
+from linuxgram.core.tdlib_gateway import TDLibError
 
 
 def test_a_too_big_chat_is_explained_in_plain_words() -> None:

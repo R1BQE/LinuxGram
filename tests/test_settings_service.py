@@ -10,7 +10,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from nvgram.services.settings_service import AppPreferences, SettingsService
+from linuxgram.services.settings_service import AppPreferences, SettingsService
 
 
 def _service(tmp_path: Path) -> SettingsService:

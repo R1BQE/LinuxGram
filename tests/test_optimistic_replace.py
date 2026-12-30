@@ -11,8 +11,8 @@ import pytest
 
 wx = pytest.importorskip("wx")
 
-from nvgram.core.events import NewMessageReceived, SpeechAnnounceRequested
-from nvgram.ui.chat_panel import ConversationPanel
+from linuxgram.core.events import NewMessageReceived, SpeechAnnounceRequested
+from linuxgram.ui.chat_panel import ConversationPanel
 
 _APP: wx.App | None = None
 
@@ -181,7 +181,7 @@ def test_a_markdown_send_does_not_leave_a_pending_twin() -> None:
         ids = [m["id"] for m in _rows(panel)]
         assert 9001 in ids, "the sent message is in the list"
         assert ids.count(9001) == 1
-        assert not [m for m in _rows(panel) if m.get("_nvgram_optimistic")], (
+        assert not [m for m in _rows(panel) if m.get("_linuxgram_optimistic")], (
             "the optimistic row is gone, not left behind as a pending twin"
         )
     finally:

@@ -9,19 +9,19 @@ import pytest
 
 wx = pytest.importorskip("wx")
 
-from nvgram.core.event_bus import EventBus
-from nvgram.core.events import SpeechAnnounceRequested
-from nvgram.services.chat_service import ChatService
-from nvgram.ui.chat_panel import (
+from linuxgram.core.event_bus import EventBus
+from linuxgram.core.events import SpeechAnnounceRequested
+from linuxgram.services.chat_service import ChatService
+from linuxgram.ui.chat_panel import (
     ConversationPanel,
     build_mention_entities,
     extract_command_token,
     extract_mention_token,
     merge_text_entities,
 )
-from nvgram.ui.group_manage_dialog import GroupManageDialog, PinnedMessagesDialog
-from nvgram.ui.profile_dialog import ProfileDialog
-from nvgram.ui.settings_dialog import SettingsDialog
+from linuxgram.ui.group_manage_dialog import GroupManageDialog, PinnedMessagesDialog
+from linuxgram.ui.profile_dialog import ProfileDialog
+from linuxgram.ui.settings_dialog import SettingsDialog
 
 
 def test_extract_mention_token() -> None:

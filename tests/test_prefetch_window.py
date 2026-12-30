@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from nvgram.ui.prefetch_window import (
+from linuxgram.ui.prefetch_window import (
     BASE_PREFETCH_PX,
     MIN_BUFFER_ROWS,
     edge_distances,

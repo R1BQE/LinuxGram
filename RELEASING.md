@@ -1,23 +1,23 @@
-# Releasing & Updating NVGram
+# Releasing & Updating LinuxGram
 
-This guide documents how to cut a new release of NVGram and how Flatpak, GitHub Releases, GitHub Pages, and FlatPark are automatically updated.
+This guide documents how to cut a new release of LinuxGram and how Flatpak, GitHub Releases, GitHub Pages, and FlatPark are automatically updated.
 
 ## 1. Version files to update
 
 Bump the version number (e.g., `2.1.1`) in all five places enforced by `tests/test_version_consistency.py`:
 
 1. `pyproject.toml` — `version = "X.Y.Z"`
-2. `src/nvgram/__init__.py` — `__version__ = "X.Y.Z"`
-3. `uv.lock` — the `nvgram` package entry version (e.g., via `uv lock`)
-4. `packaging/flatpak/in.ashuchoudhury.nvgram.metainfo.xml` — add a new `<release version="X.Y.Z" date="YYYY-MM-DD">` entry at the top of `<releases>`
+2. `src/linuxgram/__init__.py` — `__version__ = "X.Y.Z"`
+3. `uv.lock` — the `linuxgram` package entry version (e.g., via `uv lock`)
+4. `packaging/flatpak/io.github.r1bqe.linuxgram.metainfo.xml` — add a new `<release version="X.Y.Z" date="YYYY-MM-DD">` entry at the top of `<releases>`
 5. `CHANGELOG.md` — add a `## [X.Y.Z] - YYYY-MM-DD` section (the release workflow uses it as the GitHub Release body)
 
-*(Only when changing Python dependencies or the GNOME SDK runtime version, also regenerate `packaging/flatpak/python3-deps.json` and update `runtime-version` in `packaging/flatpak/in.ashuchoudhury.nvgram.yml`.)*
+*(Only when changing Python dependencies or the GNOME SDK runtime version, also regenerate `packaging/flatpak/python3-deps.json` and update `runtime-version` in `packaging/flatpak/io.github.r1bqe.linuxgram.yml`.)*
 
 ## 2. Commit, tag, and push
 
 ```bash
-git add pyproject.toml src/nvgram/__init__.py uv.lock CHANGELOG.md packaging/flatpak/in.ashuchoudhury.nvgram.metainfo.xml
+git add pyproject.toml src/linuxgram/__init__.py uv.lock CHANGELOG.md packaging/flatpak/io.github.r1bqe.linuxgram.metainfo.xml
 git commit -m "Release vX.Y.Z"
 git tag vX.Y.Z
 git push origin master --tags
@@ -33,7 +33,7 @@ Pushing any `v*` tag triggers [`.github/workflows/flatpak-release.yml`](.github/
 2. **`publish-pages`**
    - Merges both architecture OSTree repos, signs them with `FLATPAK_GPG_PRIVATE_KEY` / `FLATPAK_GPG_PASSPHRASE`, and publishes the updated Flatpak repository to GitHub Pages.
 3. **`notify-flatpark`**
-   - Runs `flatpark/publish-action@v1` for `in.ashuchoudhury.nvgram` to trigger an automatic FlatPark update.
+   - Runs `flatpark/publish-action@v1` for `io.github.r1bqe.linuxgram` to trigger an automatic FlatPark update.
 
 ## 4. Required repository secrets
 
@@ -48,7 +48,7 @@ To test local changes without pushing or triggering CI:
 
 ```bash
 ./install-flatpak
-flatpak run --branch=master in.ashuchoudhury.nvgram
+flatpak run --branch=master io.github.r1bqe.linuxgram
 ```
 
 This installs onto the `master` Flatpak branch and leaves the official `stable` release untouched.

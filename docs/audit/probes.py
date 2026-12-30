@@ -1,11 +1,11 @@
-"""Offline audit probes. Run from the NvGram project root. No wx, network or credentials."""
+"""Offline audit probes. Run from the LinuxGram project root. No wx, network or credentials."""
 from __future__ import annotations
 import ast
 import asyncio
 from pathlib import Path
 from unittest.mock import Mock, AsyncMock
 
-root = Path("src/nvgram")
+root = Path("src/linuxgram")
 
 def extract(file, names):
     tree = ast.parse((root / file).read_text())

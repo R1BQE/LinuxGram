@@ -1,11 +1,11 @@
 [project]
-name = "nvgram"
+name = "linuxgram"
 version = "2.4.0"
 description = "Universal, futuristic, accessibility-first Telegram desktop client powered by TDLib, wxPython, and ntgcalls."
 readme = "README.md"
 license = "MIT"
 authors = [
-    { name = "ashu-choudhury", email = "me@ashuchoudhury.in" }
+    { name = "R1BQE" }
 ]
 requires-python = ">=3.11"
 dependencies = [
@@ -28,7 +28,7 @@ wx = [
 ]
 
 [project.scripts]
-nvgram = "nvgram:main"
+linuxgram = "linuxgram:main"
 
 [build-system]
 requires = ["uv_build>=0.13.10,<0.14.0"]

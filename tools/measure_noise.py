@@ -7,7 +7,7 @@ import time
 import wave
 from array import array
 
-from nvgram.media.denoise import LEVELS, RATE, SAMPLES, NoiseFilter
+from linuxgram.media.denoise import LEVELS, RATE, SAMPLES, NoiseFilter
 
 
 def power(values):

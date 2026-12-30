@@ -10,9 +10,9 @@ from typing import Any
 from unittest.mock import Mock
 import pytest
 
-from nvgram.core.credentials import ApiCredentials, CredentialStore
-from nvgram.core.event_bus import EventBus
-from nvgram.core.events import (
+from linuxgram.core.credentials import ApiCredentials, CredentialStore
+from linuxgram.core.event_bus import EventBus
+from linuxgram.core.events import (
     AuthErrorEvent,
     AuthStage,
     AuthStateChanged,
@@ -23,9 +23,9 @@ from nvgram.core.events import (
     MessageSendFailed,
     MessageSendSucceeded,
 )
-from nvgram.core.tdlib_gateway import TDLibGateway
-from nvgram.services.auth_service import AuthService
-from nvgram.services.client_service import ClientService
+from linuxgram.core.tdlib_gateway import TDLibGateway
+from linuxgram.services.auth_service import AuthService
+from linuxgram.services.client_service import ClientService
 
 
 class FakeTdTransport:
@@ -87,7 +87,7 @@ async def test_auth_flow_and_client_updates(tmp_path: Path, monkeypatch) -> None
     transport = FakeTdTransport()
     transport.bind_loop(asyncio.get_running_loop())
     gateway = TDLibGateway(bus=bus, transport=transport, receive_timeout=0.05)
-    creds = CredentialStore(data_dir=tmp_path / "nvgram")
+    creds = CredentialStore(data_dir=tmp_path / "linuxgram")
     client = ClientService(bus=bus)
     auth = AuthService(gateway=gateway, bus=bus, credentials=creds)
 
@@ -267,7 +267,7 @@ async def test_stop_finishes_without_leaving_tasks_behind() -> None:
 
 
 def test_split_telegram_message_respects_utf16_limit_and_boundaries() -> None:
-    from nvgram.services.message_service import split_telegram_message
+    from linuxgram.services.message_service import split_telegram_message
 
     assert split_telegram_message("") == []
     assert split_telegram_message("hello") == ["hello"]

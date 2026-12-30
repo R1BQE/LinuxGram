@@ -6,8 +6,8 @@ import gc
 
 import pytest
 
-from nvgram.core.event_bus import EventBus
-from nvgram.core.events import DomainEvent, SpeechAnnounceRequested
+from linuxgram.core.event_bus import EventBus
+from linuxgram.core.events import DomainEvent, SpeechAnnounceRequested
 
 
 class _DummyUIView:
@@ -32,8 +32,8 @@ async def test_event_bus_async_and_sync_delivery() -> None:
     bus.subscribe(SpeechAnnounceRequested, async_handler, weak=False)
     bus.subscribe(DomainEvent, sync_handler, weak=False)
 
-    await bus.publish(SpeechAnnounceRequested(text="Hello NVGram"))
-    assert "async:Hello NVGram" in seen
+    await bus.publish(SpeechAnnounceRequested(text="Hello LinuxGram"))
+    assert "async:Hello LinuxGram" in seen
     assert "base:SpeechAnnounceRequested" in seen
 
 

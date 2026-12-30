@@ -7,10 +7,10 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-from nvgram.core.event_bus import EventBus
-from nvgram.core.events import ConnectionStateChanged, NewMessageReceived
-from nvgram.core.notifications import NotificationLimiter
-from nvgram.media.audio_service import AudioService
+from linuxgram.core.event_bus import EventBus
+from linuxgram.core.events import ConnectionStateChanged, NewMessageReceived
+from linuxgram.core.notifications import NotificationLimiter
+from linuxgram.media.audio_service import AudioService
 
 
 class _FakeClock:
@@ -180,7 +180,7 @@ async def test_audio_service_suppresses_sound_during_sync_and_reconnect() -> Non
 
 
 def test_desktop_notifier_replaces_existing_notification_per_chat() -> None:
-    from nvgram.ui.main_frame import _DesktopNotifier
+    from linuxgram.ui.main_frame import _DesktopNotifier
 
     calls: list[tuple[Any, ...]] = []
     next_id = 10
@@ -231,7 +231,7 @@ def test_desktop_notifier_replaces_existing_notification_per_chat() -> None:
 def test_is_notifiable_message_filters_silent_own_read_and_scope_muted() -> None:
     from types import SimpleNamespace
 
-    from nvgram.core.notifications import is_notifiable_message
+    from linuxgram.core.notifications import is_notifiable_message
 
     client = SimpleNamespace(
         my_user_id=7,
@@ -300,8 +300,8 @@ def test_limiter_rejects_duplicates_and_missing_date() -> None:
 
 @pytest.mark.asyncio
 async def test_client_service_tracks_scope_notification_settings() -> None:
-    from nvgram.core.events import TDLibUpdateEvent
-    from nvgram.services.client_service import ClientService
+    from linuxgram.core.events import TDLibUpdateEvent
+    from linuxgram.services.client_service import ClientService
 
     bus = EventBus()
     client = ClientService(bus)

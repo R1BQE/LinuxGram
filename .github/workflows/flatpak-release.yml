@@ -32,7 +32,7 @@ jobs:
             .flatpak-builder/cache
             .flatpak-builder/downloads
             .flatpak-builder/ccache
-          key: flatpak-${{ matrix.arch }}-${{ hashFiles('packaging/flatpak/in.ashuchoudhury.nvgram.yml', 'packaging/flatpak/python3-deps.json') }}
+          key: flatpak-${{ matrix.arch }}-${{ hashFiles('packaging/flatpak/io.github.r1bqe.linuxgram.yml', 'packaging/flatpak/python3-deps.json') }}
           restore-keys: |
             flatpak-${{ matrix.arch }}-
 
@@ -51,36 +51,36 @@ jobs:
             --disable-rofiles-fuse \
             --repo=flatpak-repo \
             build-dir \
-            packaging/flatpak/in.ashuchoudhury.nvgram.yml
+            packaging/flatpak/io.github.r1bqe.linuxgram.yml
 
       - name: Export .flatpak bundle & Linux tarball (${{ matrix.arch }})
         run: |
           flatpak build-bundle \
             flatpak-repo \
-            "nvgram-${{ matrix.arch }}.flatpak" \
-            in.ashuchoudhury.nvgram \
+            "linuxgram-${{ matrix.arch }}.flatpak" \
+            io.github.r1bqe.linuxgram \
             master
 
-          mkdir -p staging/nvgram
-          cp -a build-dir/files/bin build-dir/files/lib build-dir/files/share staging/nvgram/
-          cat > staging/nvgram/nvgram <<'EOF'
+          mkdir -p staging/linuxgram
+          cp -a build-dir/files/bin build-dir/files/lib build-dir/files/share staging/linuxgram/
+          cat > staging/linuxgram/linuxgram <<'EOF'
           #!/bin/sh
           APP_DIR="$(cd "$(dirname "$0")" && pwd)"
           SITE_PACKAGES="$(find "${APP_DIR}/lib" -maxdepth 2 -type d -name site-packages | head -n 1)"
           export PYTHONPATH="${SITE_PACKAGES}${PYTHONPATH:+:$PYTHONPATH}"
           export LD_LIBRARY_PATH="${APP_DIR}/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
-          exec python3 -m nvgram "$@"
+          exec python3 -m linuxgram "$@"
           EOF
-          chmod +x staging/nvgram/nvgram
-          tar -C staging -czf "nvgram-linux-${{ matrix.arch }}.tar.gz" nvgram
+          chmod +x staging/linuxgram/linuxgram
+          tar -C staging -czf "linuxgram-linux-${{ matrix.arch }}.tar.gz" linuxgram
 
       - name: Upload Flatpak bundle & tarball artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: nvgram-${{ matrix.arch }}-dist
+          name: linuxgram-${{ matrix.arch }}-dist
           path: |
-            nvgram-${{ matrix.arch }}.flatpak
-            nvgram-linux-${{ matrix.arch }}.tar.gz
+            linuxgram-${{ matrix.arch }}.flatpak
+            linuxgram-linux-${{ matrix.arch }}.tar.gz
 
       - name: Upload OSTree repo artifact (${{ matrix.arch }})
         uses: actions/upload-artifact@v4
@@ -111,8 +111,8 @@ jobs:
         with:
           body_path: ${{ runner.temp }}/release-notes.md
           files: |
-            nvgram-${{ matrix.arch }}.flatpak
-            nvgram-linux-${{ matrix.arch }}.tar.gz
+            linuxgram-${{ matrix.arch }}.flatpak
+            linuxgram-linux-${{ matrix.arch }}.tar.gz
 
   publish-pages:
     needs: build-flatpak
@@ -170,7 +170,7 @@ jobs:
           flatpak build-update-repo \
             ${GPG_ARGS} \
             --generate-static-deltas \
-            --title="NVGram Flatpak Repository" \
+            --title="LinuxGram Flatpak Repository" \
             site/repo
 
           GPG_B64=$(gpg --export "${KEY_ID}" | base64 -w0)
@@ -180,36 +180,36 @@ jobs:
           base_url = "${BASE_URL}"
           repo_full = "${{ github.repository }}"
           gpg_b64 = "${GPG_B64}"
-          pathlib.Path("site/nvgram.flatpakrepo").write_text(textwrap.dedent(f"""\
+          pathlib.Path("site/linuxgram.flatpakrepo").write_text(textwrap.dedent(f"""\
               [Flatpak Repo]
-              Title=NVGram
+              Title=LinuxGram
               Url={base_url}/repo
               Homepage=https://github.com/{repo_full}
               Comment=Accessible, keyboard-first Telegram desktop client
               GPGKey={gpg_b64}
           """))
-          pathlib.Path("site/in.ashuchoudhury.nvgram.flatpakref").write_text(textwrap.dedent(f"""\
+          pathlib.Path("site/io.github.r1bqe.linuxgram.flatpakref").write_text(textwrap.dedent(f"""\
               [Flatpak Ref]
-              Title=NVGram
-              Name=in.ashuchoudhury.nvgram
+              Title=LinuxGram
+              Name=io.github.r1bqe.linuxgram
               Branch=master
               Url={base_url}/repo
               RuntimeRepo=https://dl.flathub.org/repo/flathub.flatpakrepo
-              SuggestRemoteName=nvgram
+              SuggestRemoteName=linuxgram
               IsRuntime=false
               GPGKey={gpg_b64}
           """))
           pathlib.Path("site/index.html").write_text(textwrap.dedent(f"""\
               <!doctype html>
               <html lang="en">
-              <head><meta charset="utf-8"><title>NVGram Flatpak Repository</title></head>
+              <head><meta charset="utf-8"><title>LinuxGram Flatpak Repository</title></head>
               <body>
-                <h1>NVGram Flatpak Repository</h1>
-                <p><a href="in.ashuchoudhury.nvgram.flatpakref">Install NVGram (flatpakref)</a></p>
-                <p><a href="nvgram.flatpakrepo">Download nvgram.flatpakrepo</a> (open in Bazaar / GNOME Software / Discover)</p>
-                <pre>flatpak install --from {base_url}/in.ashuchoudhury.nvgram.flatpakref</pre>
-                <pre>flatpak remote-add --if-not-exists nvgram {base_url}/nvgram.flatpakrepo
-              flatpak install -y nvgram in.ashuchoudhury.nvgram</pre>
+                <h1>LinuxGram Flatpak Repository</h1>
+                <p><a href="io.github.r1bqe.linuxgram.flatpakref">Install LinuxGram (flatpakref)</a></p>
+                <p><a href="linuxgram.flatpakrepo">Download linuxgram.flatpakrepo</a> (open in Bazaar / GNOME Software / Discover)</p>
+                <pre>flatpak install --from {base_url}/io.github.r1bqe.linuxgram.flatpakref</pre>
+                <pre>flatpak remote-add --if-not-exists linuxgram {base_url}/linuxgram.flatpakrepo
+              flatpak install -y linuxgram io.github.r1bqe.linuxgram</pre>
               </body>
               </html>
           """))
@@ -232,4 +232,4 @@ jobs:
     steps:
       - uses: flatpark/publish-action@v1
         with:
-          app-id: in.ashuchoudhury.nvgram
+          app-id: io.github.r1bqe.linuxgram
