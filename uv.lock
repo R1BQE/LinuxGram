@@ -569,6 +569,7 @@ source = { editable = "." }
 dependencies = [
     { name = "accessible-output3" },
     { name = "keyring" },
+    { name = "cryptography" },
     { name = "msgspec" },
     { name = "ntgcalls" },
     { name = "phonenumbers" },
@@ -595,6 +596,7 @@ dev = [
 requires-dist = [
     { name = "accessible-output3", specifier = ">=0.1.2" },
     { name = "keyring", specifier = ">=25.7.0" },
+    { name = "cryptography", specifier = ">=45.0.0" },
     { name = "msgspec", specifier = ">=0.23.0" },
     { name = "ntgcalls", specifier = ">=3.0.7" },
     { name = "phonenumbers", specifier = ">=9.0.0" },
