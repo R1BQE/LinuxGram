@@ -1,2 +1,2 @@
-mode=none
-sequence=0
+mode=all
+sequence=1
