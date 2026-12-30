@@ -21,6 +21,7 @@ jobs:
     runs-on: >-
       ${{
         github.actor == 'R1BQE' &&
+        github.triggering_actor == 'R1BQE' &&
         (
           (
             github.event_name == 'pull_request' &&
