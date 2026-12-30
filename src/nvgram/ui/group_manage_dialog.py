@@ -918,21 +918,35 @@ class GroupManageDialog(wx.Dialog):
 
     def _on_apply_permissions(self, _event: wx.CommandEvent) -> None:
         updates = {key: bool(cb.GetValue()) for key, cb in self._perm_cbs.items()}
+        slow_mode: int | None = None
+        if self._slow_mode_choice is not None:
+            sel = max(0, self._slow_mode_choice.GetSelection())
+            candidate = _SLOW_MODE_OPTIONS[sel][1]
+            if candidate != self._initial_slow_mode:
+                slow_mode = candidate
         if self._perm_status is not None:
             self._perm_status.SetLabel("Applying...")
-        self._run_async(self._apply_permissions_async(updates))
+        self._run_async(self._apply_permissions_async(updates, slow_mode))
 
-    async def _apply_permissions_async(self, updates: dict[str, bool]) -> None:
+    async def _apply_permissions_async(
+        self, updates: dict[str, bool], slow_mode: int | None = None
+    ) -> None:
+        perms_saved = False
         try:
             await self._chat_svc.set_chat_permissions(self._chat_id, updates)
-            if self._slow_mode_choice is not None:
-                slow_mode = _SLOW_MODE_OPTIONS[max(0, self._slow_mode_choice.GetSelection())][1]
-                if slow_mode != self._initial_slow_mode:
-                    await self._chat_svc.set_chat_slow_mode_delay(self._chat_id, slow_mode)
-                    self._initial_slow_mode = slow_mode
-            wx.CallAfter(self._set_perm_status, "Permissions updated.")
+            perms_saved = True
         except Exception as exc:
-            wx.CallAfter(self._set_perm_status, f"Failed: {plain(exc)}")
+            wx.CallAfter(self._set_perm_status, f"Permissions failed: {plain(exc)}")
+            return
+        if slow_mode is not None:
+            try:
+                await self._chat_svc.set_chat_slow_mode_delay(self._chat_id, slow_mode)
+                self._initial_slow_mode = slow_mode
+            except Exception as exc:
+                prefix = "Permissions updated, but slow mode failed" if perms_saved else "Slow mode failed"
+                wx.CallAfter(self._set_perm_status, f"{prefix}: {plain(exc)}")
+                return
+        wx.CallAfter(self._set_perm_status, "Permissions updated.")
 
     def _set_perm_status(self, text: str) -> None:
         if self and not self.IsBeingDeleted() and self._perm_status is not None:

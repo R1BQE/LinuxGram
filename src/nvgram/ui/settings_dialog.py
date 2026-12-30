@@ -8,7 +8,12 @@ from typing import Any
 import wx
 
 from nvgram.services.chat_service import ChatService
-from nvgram.services.settings_service import SettingsService
+from nvgram.services.settings_service import (
+    SettingsService,
+    compute_scope_notification_update,
+    extract_base_privacy_rule,
+    replace_base_privacy_rule,
+)
 
 _PRIVACY_SETTINGS = [
     ("Last Seen & Online", "userPrivacySettingShowStatus"),
@@ -85,6 +90,13 @@ class SettingsDialog(wx.Dialog):
         self._proxies: list[dict[str, Any]] = []
         self._blocked: list[dict[str, Any]] = []
         self._initial_username: str = ""
+        self._priv_rules: dict[str, list[dict[str, Any]]] = {}
+        self._priv_base_sel: dict[str, int] = {}
+        self._priv_loaded: set[str] = set()
+        self._scope_raw: dict[str, dict[str, Any]] = {}
+        self._scope_loaded: set[str] = set()
+        self._prof_dirty: set[str] = set()
+        self._applying_profile_remote = False
         self._categories: list[tuple[str, wx.Panel, wx.Window]] = []
         self._active_category_idx: int = 0
 
@@ -193,7 +205,8 @@ class SettingsDialog(wx.Dialog):
             priv_grid.Add(wx.StaticText(priv_panel, label=f"{label}:"), 0, wx.ALIGN_CENTER_VERTICAL)
             ch = wx.Choice(priv_panel, choices=rule_labels)
             ch.SetName(label)
-            ch.SetSelection(0)
+            ch.SetSelection(wx.NOT_FOUND)
+            ch.Enable(False)
             if first_priv_choice is None:
                 first_priv_choice = ch
             self._priv_choices[key] = ch
@@ -230,9 +243,11 @@ class SettingsDialog(wx.Dialog):
             box = wx.StaticBoxSizer(wx.HORIZONTAL, notif_panel, label)
             m_cb = wx.CheckBox(notif_panel, label="Mute")
             m_cb.SetName(f"Mute {label}")
+            m_cb.Enable(False)
             p_cb = wx.CheckBox(notif_panel, label="Show Preview")
             p_cb.SetName(f"Show preview for {label}")
             p_cb.SetValue(True)
+            p_cb.Enable(False)
             if first_notif_cb is None:
                 first_notif_cb = m_cb
             self._scope_mute_cbs[scope] = m_cb
@@ -399,6 +414,18 @@ class SettingsDialog(wx.Dialog):
         self._category_list.Bind(wx.EVT_LISTBOX_DCLICK, lambda _e: self._open_selected_category())
         self._category_list.Bind(wx.EVT_KEY_DOWN, self._on_category_key)
         save_btn.Bind(wx.EVT_BUTTON, self._on_save)
+        for field_key, ctrl in (
+            ("first_name", self._fn_ctrl),
+            ("last_name", self._ln_ctrl),
+            ("username", self._uname_ctrl),
+            ("bio", self._bio_ctrl),
+        ):
+            ctrl.Bind(
+                wx.EVT_TEXT,
+                lambda _e, k=field_key: self._prof_dirty.add(k)
+                if not self._applying_profile_remote
+                else None,
+            )
         save_prof_btn.Bind(wx.EVT_BUTTON, self._on_save_profile)
         apply_priv_btn.Bind(wx.EVT_BUTTON, self._on_apply_privacy)
         change_2fa_btn.Bind(wx.EVT_BUTTON, self._on_change_2fa)
@@ -462,64 +489,110 @@ class SettingsDialog(wx.Dialog):
             me = await self._settings.get_me()
             full = await self._chat_svc.get_user_full_info(int(me["id"]))
             wx.CallAfter(self._apply_profile, me, full)
-        except Exception:
-            pass
+        except Exception as exc:
+            wx.CallAfter(self._set_prof_status, f"Could not load profile: {exc}")
         try:
             sessions = await self._settings.get_active_sessions()
             wx.CallAfter(self._apply_sessions, sessions)
-        except Exception:
-            pass
+        except Exception as exc:
+            wx.CallAfter(self._set_sess_status, f"Could not load active sessions: {exc}")
         try:
-            blocked = await self._settings.get_blocked_users()
+            if hasattr(self._settings, "get_all_blocked_senders"):
+                blocked = await self._settings.get_all_blocked_senders()
+            else:
+                blocked = await self._settings.get_blocked_users()
             wx.CallAfter(self._apply_blocked, blocked)
-        except Exception:
-            pass
+        except Exception as exc:
+            wx.CallAfter(self._set_priv_status, f"Could not load blocked senders: {exc}")
+        storage_err = ""
+        proxy_err = ""
         try:
             stats = await self._settings.get_storage_statistics()
+            wx.CallAfter(self._apply_storage_stats, stats)
+        except Exception as exc:
+            storage_err = f"Could not load cache size: {exc}"
+        try:
             proxies = await self._settings.get_proxies()
-            wx.CallAfter(self._apply_storage_proxies, stats, proxies)
-        except Exception:
-            pass
-        for _lbl, key in _PRIVACY_SETTINGS:
+            wx.CallAfter(self._apply_proxies, proxies)
+        except Exception as exc:
+            proxy_err = f"Could not load proxies: {exc}"
+        if storage_err or proxy_err:
+            msg = " ".join(p for p in (storage_err, proxy_err) if p)
+            wx.CallAfter(self._set_sys_status, msg)
+        priv_errors: list[str] = []
+        for lbl, key in _PRIVACY_SETTINGS:
             try:
                 res = await self._settings.get_privacy_rules(key)
                 wx.CallAfter(self._apply_privacy_rule, key, res)
-            except Exception:
-                pass
-        for _lbl, scope in _SCOPES:
+            except Exception as exc:
+                priv_errors.append(f"{lbl}: {exc}")
+        if priv_errors:
+            wx.CallAfter(
+                self._set_priv_status,
+                f"Could not load privacy settings: {'; '.join(priv_errors)}",
+            )
+        notif_errors: list[str] = []
+        for lbl, scope in _SCOPES:
             try:
                 res = await self._settings.get_scope_notifications(scope)
                 wx.CallAfter(self._apply_scope_notif, scope, res)
-            except Exception:
-                pass
+            except Exception as exc:
+                notif_errors.append(f"{lbl}: {exc}")
+        if notif_errors:
+            wx.CallAfter(
+                self._set_notif_status,
+                f"Could not load notifications: {'; '.join(notif_errors)}",
+            )
 
     def _apply_profile(self, me: dict[str, Any], full: dict[str, Any]) -> None:
         if not self or self.IsBeingDeleted():
             return
-        self._fn_ctrl.SetValue(str(me.get("first_name", "") or ""))
-        self._ln_ctrl.SetValue(str(me.get("last_name", "") or ""))
-        uname = str(((me.get("usernames") or {}).get("editable_username", "") or ""))
-        self._initial_username = uname
-        self._uname_ctrl.SetValue(uname)
-        self._bio_ctrl.SetValue(str(((full.get("bio") or {}).get("text", "") or "")))
+        self._applying_profile_remote = True
+        try:
+            if "first_name" not in self._prof_dirty:
+                self._fn_ctrl.SetValue(str(me.get("first_name", "") or ""))
+            if "last_name" not in self._prof_dirty:
+                self._ln_ctrl.SetValue(str(me.get("last_name", "") or ""))
+            uname = str(((me.get("usernames") or {}).get("editable_username", "") or ""))
+            self._initial_username = uname
+            if "username" not in self._prof_dirty:
+                self._uname_ctrl.SetValue(uname)
+            if "bio" not in self._prof_dirty:
+                self._bio_ctrl.SetValue(str(((full.get("bio") or {}).get("text", "") or "")))
+        finally:
+            self._applying_profile_remote = False
 
     def _on_save_profile(self, _e: wx.CommandEvent) -> None:
         fn = self._fn_ctrl.GetValue().strip()
         ln = self._ln_ctrl.GetValue().strip()
         bio = self._bio_ctrl.GetValue().strip()
         uname = self._uname_ctrl.GetValue().strip().lstrip("@")
-        if fn:
-            self._run_async(self._save_profile_async(fn, ln, bio, uname))
+        if not fn:
+            self._set_prof_status("First name is required.")
+            self._fn_ctrl.SetFocus()
+            return
+        self._set_prof_status("Updating profile...")
+        self._run_async(self._save_profile_async(fn, ln, bio, uname))
 
     async def _save_profile_async(self, fn: str, ln: str, bio: str, uname: str) -> None:
+        profile_saved = False
         try:
             await self._settings.update_profile(fn, ln, bio)
-            if uname != self._initial_username:
+            profile_saved = True
+            self._prof_dirty.difference_update({"first_name", "last_name", "bio"})
+        except Exception as exc:
+            wx.CallAfter(self._set_prof_status, f"Profile update failed: {exc}")
+            return
+        if uname != self._initial_username:
+            try:
                 await self._settings.set_username(uname)
                 self._initial_username = uname
-            wx.CallAfter(self._set_prof_status, "Profile updated.")
-        except Exception as exc:
-            wx.CallAfter(self._set_prof_status, f"Update failed: {exc}")
+                self._prof_dirty.discard("username")
+            except Exception as exc:
+                prefix = "Profile saved, but username update failed" if profile_saved else "Username update failed"
+                wx.CallAfter(self._set_prof_status, f"{prefix}: {exc}")
+                return
+        wx.CallAfter(self._set_prof_status, "Profile updated.")
 
     def _set_prof_status(self, text: str) -> None:
         if self and not self.IsBeingDeleted():
@@ -528,37 +601,64 @@ class SettingsDialog(wx.Dialog):
     def _apply_privacy_rule(self, key: str, res: dict[str, Any]) -> None:
         if not self or self.IsBeingDeleted():
             return
-        rules = res.get("rules", [])
-        if not rules or key not in self._priv_choices:
+        rules = [dict(r) for r in (res.get("rules") or [])]
+        if key not in self._priv_choices:
             return
-        rtype = rules[0].get("@type", "")
+        self._priv_rules[key] = rules
+        self._priv_loaded.add(key)
+        ch = self._priv_choices[key]
+        ch.Enable(True)
+        rtype = extract_base_privacy_rule(rules)
+        selected = wx.NOT_FOUND
         for idx, (_lbl, rname) in enumerate(_PRIVACY_RULES):
             if rname == rtype:
-                self._priv_choices[key].SetSelection(idx)
+                selected = idx
                 break
+        ch.SetSelection(selected)
+        self._priv_base_sel[key] = selected
 
     def _set_priv_status(self, text: str) -> None:
         if self and not self.IsBeingDeleted():
             self._priv_status.SetLabel(text)
 
     def _on_apply_privacy(self, _e: wx.CommandEvent) -> None:
-        updates: list[tuple[str, str]] = []
-        for _lbl, key in _PRIVACY_SETTINGS:
+        updates: list[tuple[str, str, int, str, list[dict[str, Any]]]] = []
+        for lbl, key in _PRIVACY_SETTINGS:
+            if key not in self._priv_loaded:
+                continue
             sel = self._priv_choices[key].GetSelection()
-            if 0 <= sel < len(_PRIVACY_RULES):
-                updates.append((key, _PRIVACY_RULES[sel][1]))
-        if updates:
-            self._set_priv_status("Applying privacy rules...")
-            self._run_async(self._apply_privacy_async(updates))
+            if not (0 <= sel < len(_PRIVACY_RULES)):
+                continue
+            if sel == self._priv_base_sel.get(key, wx.NOT_FOUND):
+                continue
+            new_rules = replace_base_privacy_rule(
+                self._priv_rules.get(key, []), _PRIVACY_RULES[sel][1]
+            )
+            updates.append((lbl, key, sel, _PRIVACY_RULES[sel][1], new_rules))
+        if not updates:
+            self._set_priv_status("No privacy changes to apply.")
+            return
+        self._set_priv_status("Applying privacy rules...")
+        self._run_async(self._apply_privacy_async(updates))
 
-    async def _apply_privacy_async(self, updates: list[tuple[str, str]]) -> None:
+    async def _apply_privacy_async(
+        self, updates: list[tuple[str, str, int, str, list[dict[str, Any]]]]
+    ) -> None:
+        succeeded = 0
         errors: list[str] = []
-        for key, rtype in updates:
+        for lbl, key, sel, _rtype, new_rules in updates:
             try:
-                await self._settings.set_privacy_rules(key, [{"@type": rtype}])
+                await self._settings.set_privacy_rules(key, new_rules)
+                self._priv_rules[key] = new_rules
+                self._priv_base_sel[key] = sel
+                succeeded += 1
             except Exception as exc:
-                errors.append(str(exc))
-        msg = f"Privacy update failed: {'; '.join(errors)}" if errors else "Privacy rules updated."
+                errors.append(f"{lbl}: {exc}")
+        if errors:
+            prefix = f"Updated {succeeded}, failed: " if succeeded else "Privacy update failed: "
+            msg = prefix + "; ".join(errors)
+        else:
+            msg = "Privacy rules updated."
         wx.CallAfter(self._set_priv_status, msg)
 
     def _on_change_2fa(self, _e: wx.CommandEvent) -> None:
@@ -570,6 +670,12 @@ class SettingsDialog(wx.Dialog):
             if d2.ShowModal() != wx.ID_OK or not d2.GetValue():
                 return
             new_pw = d2.GetValue()
+        with wx.PasswordEntryDialog(self, "Confirm new 2FA password:", "2FA") as d3:
+            if d3.ShowModal() != wx.ID_OK:
+                return
+            if d3.GetValue() != new_pw:
+                self._set_priv_status("Passwords do not match. 2FA password was not changed.")
+                return
         self._set_priv_status("Updating 2FA password...")
         self._run_async(self._change_2fa_async(old_pw, new_pw))
 
@@ -596,10 +702,18 @@ class SettingsDialog(wx.Dialog):
     async def _terminate_others_and_refresh(self) -> None:
         try:
             await self._settings.terminate_other_sessions()
-            await self._refresh_sessions()
-            wx.CallAfter(self._set_sess_status, "Other sessions terminated.")
         except Exception as exc:
             wx.CallAfter(self._set_sess_status, f"Terminate failed: {exc}")
+            return
+        try:
+            sessions = await self._settings.get_active_sessions()
+            wx.CallAfter(self._apply_sessions, sessions)
+            wx.CallAfter(self._set_sess_status, "Other sessions terminated.")
+        except Exception as exc:
+            wx.CallAfter(
+                self._set_sess_status,
+                f"Other sessions terminated, but could not refresh the list: {exc}",
+            )
 
     def _set_sess_status(self, text: str) -> None:
         if self and not self.IsBeingDeleted():
@@ -615,59 +729,95 @@ class SettingsDialog(wx.Dialog):
         try:
             sessions = await self._settings.get_active_sessions()
             wx.CallAfter(self._apply_sessions, sessions)
-        except Exception:
-            pass
+        except Exception as exc:
+            wx.CallAfter(self._set_sess_status, f"Could not refresh sessions: {exc}")
 
     def _apply_blocked(self, blocked: list[dict[str, Any]]) -> None:
         if not self or self.IsBeingDeleted():
             return
-        user_entries = [
-            b for b in blocked if (b.get("sender_id") or {}).get("@type") == "messageSenderUser"
+        entries = [
+            b
+            for b in blocked
+            if (b.get("sender_id") or {}).get("@type")
+            in ("messageSenderUser", "messageSenderChat")
         ]
-        self._blocked = user_entries
+        self._blocked = entries
         self._blocked_list.Clear()
-        users = getattr(getattr(self._chat_svc, "_client", None), "users", {}) or {}
-        for b in user_entries:
-            uid = int((b.get("sender_id") or {}).get("user_id", 0) or 0)
-            u = users.get(uid) or {}
-            name = " ".join(
-                p for p in (str(u.get("first_name", "")), str(u.get("last_name", ""))) if p
-            ).strip()
-            self._blocked_list.Append(f"{name} (ID {uid})" if name else f"User {uid}")
+        client = getattr(self._chat_svc, "_client", None)
+        users = getattr(client, "users", {}) or {}
+        chats = getattr(client, "chats", {}) or {}
+        for b in entries:
+            sender = b.get("sender_id") or {}
+            stype = sender.get("@type")
+            if stype == "messageSenderUser":
+                uid = int(sender.get("user_id", 0) or 0)
+                u = users.get(uid) or {}
+                name = " ".join(
+                    p for p in (str(u.get("first_name", "")), str(u.get("last_name", ""))) if p
+                ).strip()
+                self._blocked_list.Append(f"{name} (ID {uid})" if name else f"User {uid}")
+            else:
+                cid = int(sender.get("chat_id", 0) or 0)
+                title = str((chats.get(cid) or {}).get("title") or "")
+                self._blocked_list.Append(f"{title} (Chat {cid})" if title else f"Chat {cid}")
 
     def _on_unblock_selected(self, _e: wx.CommandEvent) -> None:
         idx = self._blocked_list.GetSelection()
         if 0 <= idx < len(self._blocked):
-            uid = int((self._blocked[idx].get("sender_id") or {}).get("user_id", 0))
-            if uid:
-                self._run_async(self._unblock_async(uid, idx))
+            sender = self._blocked[idx].get("sender_id") or {}
+            if sender.get("@type") == "messageSenderUser":
+                uid = int(sender.get("user_id", 0) or 0)
+                if uid:
+                    self._run_async(self._unblock_async(uid, "user"))
+            elif sender.get("@type") == "messageSenderChat":
+                cid = int(sender.get("chat_id", 0) or 0)
+                if cid:
+                    self._run_async(self._unblock_async(cid, "chat"))
 
-    async def _unblock_async(self, uid: int, idx: int) -> None:
+    async def _unblock_async(self, target_id: int, kind: str = "user") -> None:
         try:
-            await self._chat_svc.block_user(uid, block=False)
-            wx.CallAfter(self._remove_blocked_row, uid, idx)
+            if kind == "chat" and hasattr(self._chat_svc, "block_chat"):
+                await self._chat_svc.block_chat(target_id, block=False)
+            else:
+                await self._chat_svc.block_user(target_id, block=False)
+            wx.CallAfter(self._remove_blocked_row, target_id, kind)
         except Exception as exc:
             wx.CallAfter(self._set_priv_status, f"Unblock failed: {exc}")
 
-    def _remove_blocked_row(self, uid: int, idx: int) -> None:
+    def _remove_blocked_row(self, target_id: int, kind: str = "user") -> None:
         if not self or self.IsBeingDeleted():
             return
+        want_type = "messageSenderChat" if kind == "chat" else "messageSenderUser"
+        want_key = "chat_id" if kind == "chat" else "user_id"
         for i, entry in enumerate(self._blocked):
-            if int((entry.get("sender_id") or {}).get("user_id", 0)) == uid:
+            sender = entry.get("sender_id") or {}
+            if sender.get("@type") == want_type and int(sender.get(want_key, 0) or 0) == target_id:
                 self._blocked.pop(i)
                 self._blocked_list.Delete(i)
-                self._set_priv_status("User unblocked.")
+                self._set_priv_status("Sender unblocked.")
                 return
-        if 0 <= idx < len(self._blocked):
-            self._blocked.pop(idx)
-            self._blocked_list.Delete(idx)
-            self._set_priv_status("User unblocked.")
+        self._set_priv_status("Sender unblocked. Refreshing list...")
+        self._run_async(self._refresh_blocked())
+
+    async def _refresh_blocked(self) -> None:
+        try:
+            if hasattr(self._settings, "get_all_blocked_senders"):
+                blocked = await self._settings.get_all_blocked_senders()
+            else:
+                blocked = await self._settings.get_blocked_users()
+            wx.CallAfter(self._apply_blocked, blocked)
+        except Exception as exc:
+            wx.CallAfter(self._set_priv_status, f"Could not refresh blocked list: {exc}")
 
     def _apply_scope_notif(self, scope: str, res: dict[str, Any]) -> None:
         if not self or self.IsBeingDeleted():
             return
         if scope in self._scope_mute_cbs:
-            self._scope_mute_cbs[scope].SetValue(int(res.get("mute_for", 0)) > 0)
+            self._scope_raw[scope] = dict(res or {})
+            self._scope_loaded.add(scope)
+            self._scope_mute_cbs[scope].Enable(True)
+            self._scope_prev_cbs[scope].Enable(True)
+            self._scope_mute_cbs[scope].SetValue(int(res.get("mute_for", 0) or 0) > 0)
             self._scope_prev_cbs[scope].SetValue(bool(res.get("show_preview", True)))
 
     def _set_notif_status(self, text: str) -> None:
@@ -675,29 +825,45 @@ class SettingsDialog(wx.Dialog):
             self._notif_status.SetLabel(text)
 
     def _on_apply_notifications(self, _e: wx.CommandEvent) -> None:
-        updates = [
-            (
-                scope,
-                2147483647 if self._scope_mute_cbs[scope].GetValue() else 0,
+        updates: list[tuple[str, str, int, bool]] = []
+        for lbl, scope in _SCOPES:
+            if scope not in self._scope_loaded:
+                continue
+            delta = compute_scope_notification_update(
+                self._scope_raw.get(scope, {}),
+                self._scope_mute_cbs[scope].GetValue(),
                 self._scope_prev_cbs[scope].GetValue(),
             )
-            for _lbl, scope in _SCOPES
-        ]
+            if delta is not None:
+                mute_for, show_prev = delta
+                updates.append((lbl, scope, mute_for, show_prev))
+        if not updates:
+            self._set_notif_status("No notification changes to apply.")
+            return
         self._set_notif_status("Applying notifications...")
         self._run_async(self._apply_notifications_async(updates))
 
-    async def _apply_notifications_async(self, updates: list[tuple[str, int, bool]]) -> None:
+    async def _apply_notifications_async(
+        self, updates: list[tuple[str, str, int, bool]]
+    ) -> None:
+        succeeded = 0
         errors: list[str] = []
-        for scope, mute_for, show_prev in updates:
+        for lbl, scope, mute_for, show_prev in updates:
             try:
                 await self._settings.set_scope_notifications(scope, mute_for, show_prev)
+                self._scope_raw[scope] = {
+                    **self._scope_raw.get(scope, {}),
+                    "mute_for": mute_for,
+                    "show_preview": show_prev,
+                }
+                succeeded += 1
             except Exception as exc:
-                errors.append(str(exc))
-        msg = (
-            f"Notification update failed: {'; '.join(errors)}"
-            if errors
-            else "Notification settings updated."
-        )
+                errors.append(f"{lbl}: {exc}")
+        if errors:
+            prefix = f"Updated {succeeded}, failed: " if succeeded else "Notification update failed: "
+            msg = prefix + "; ".join(errors)
+        else:
+            msg = "Notification settings updated."
         wx.CallAfter(self._set_notif_status, msg)
 
     def _apply_sessions(self, sessions: list[dict[str, Any]]) -> None:
@@ -755,12 +921,15 @@ class SettingsDialog(wx.Dialog):
             status = "Enabled" if p.get("is_enabled") else "Disabled"
             self._proxy_list.Append(f"{p.get('server')}:{p.get('port')} [{status}]")
 
-    def _apply_storage_proxies(self, stats: dict[str, Any], proxies: list[dict[str, Any]]) -> None:
+    def _apply_storage_stats(self, stats: dict[str, Any]) -> None:
         if not self or self.IsBeingDeleted():
             return
         if stats:
             total_mb = int(stats.get("size", 0)) / (1024 * 1024)
             self._storage_lbl.SetLabel(f"Total cached media: {total_mb:.1f} MB")
+
+    def _apply_storage_proxies(self, stats: dict[str, Any], proxies: list[dict[str, Any]]) -> None:
+        self._apply_storage_stats(stats)
         self._apply_proxies(proxies)
 
     def _on_add_proxy(self, _e: wx.CommandEvent) -> None:

@@ -7,6 +7,7 @@ from typing import Any
 
 import wx
 
+from nvgram.core.user_message import plain
 from nvgram.services.message_service import MessageService
 
 
@@ -46,12 +47,18 @@ class StickerDialog(wx.Dialog):
         self._list.SetName("Stickers")
         root.Add(self._list, 1, wx.LEFT | wx.RIGHT | wx.EXPAND, 8)
 
+        self._status = wx.StaticText(self, label="Loading stickers...")
+        root.Add(self._status, 0, wx.LEFT | wx.RIGHT | wx.TOP | wx.EXPAND, 8)
+
         brow = wx.BoxSizer(wx.HORIZONTAL)
-        send_btn = wx.Button(self, label="Send Sticker")
-        send_btn.SetDefault()
+        self._send_btn = wx.Button(self, label="Send Sticker")
+        self._send_btn.SetDefault()
+        self._retry_btn = wx.Button(self, label="&Retry")
+        self._retry_btn.Hide()
         close_btn = wx.Button(self, wx.ID_CLOSE, "&Close")
         self.SetEscapeId(wx.ID_CLOSE)
-        brow.Add(send_btn, 0, wx.RIGHT, 8)
+        brow.Add(self._send_btn, 0, wx.RIGHT, 8)
+        brow.Add(self._retry_btn, 0, wx.RIGHT, 8)
         brow.AddStretchSpacer()
         brow.Add(close_btn, 0)
         root.Add(brow, 0, wx.ALL | wx.EXPAND, 8)
@@ -62,10 +69,12 @@ class StickerDialog(wx.Dialog):
         self._query.Bind(wx.EVT_KEY_DOWN, self._on_query_key)
         self._list.Bind(wx.EVT_LISTBOX_DCLICK, lambda _e: self._send_selected())
         self._list.Bind(wx.EVT_KEY_DOWN, self._on_list_key)
-        send_btn.Bind(wx.EVT_BUTTON, lambda _e: self._send_selected())
+        self._send_btn.Bind(wx.EVT_BUTTON, lambda _e: self._send_selected())
+        self._retry_btn.Bind(wx.EVT_BUTTON, self._on_search)
         close_btn.Bind(wx.EVT_BUTTON, lambda _e: self.Close())
         self.Bind(wx.EVT_CLOSE, self._on_close)
 
+        self._results_ready = False
         self._run_async(self._search("👍", self._search_gen))
         self._query.SetFocus()
 
@@ -82,13 +91,23 @@ class StickerDialog(wx.Dialog):
     def _on_search_text(self, _event: wx.CommandEvent) -> None:
         if self._search_timer.IsRunning():
             self._search_timer.Stop()
+        # Invalidate any in-flight or prior results immediately so stale items
+        # cannot be sent during the debounce interval.
+        self._search_gen += 1
+        self._results_ready = False
+        self._stickers = []
+        self._list.Clear()
+        self._send_btn.Enable(False)
+        self._retry_btn.Hide()
+        self._status.SetLabel("Searching stickers...")
+        self.Layout()
         self._search_timer.StartOnce(250)
 
     def _on_search_timer(self, _event: wx.TimerEvent) -> None:
         self._on_search(None)
 
     def _on_query_key(self, event: wx.KeyEvent) -> None:
-        if event.GetKeyCode() == wx.WXK_DOWN and self._stickers:
+        if event.GetKeyCode() == wx.WXK_DOWN and self._results_ready and self._stickers:
             self._list.SetFocus()
             self._list.SetSelection(0)
             return
@@ -105,6 +124,11 @@ class StickerDialog(wx.Dialog):
             self._search_timer.Stop()
         q = self._query.GetValue().strip() or "👍"
         self._search_gen += 1
+        self._results_ready = False
+        self._send_btn.Enable(False)
+        self._retry_btn.Hide()
+        self._status.SetLabel("Searching stickers...")
+        self.Layout()
         self._run_async(self._search(q, self._search_gen))
 
     async def _search(self, query: str, gen: int) -> None:
@@ -113,8 +137,21 @@ class StickerDialog(wx.Dialog):
             if gen != self._search_gen:
                 return
             wx.CallAfter(self._apply, stickers, gen)
-        except Exception:
-            pass
+        except Exception as exc:
+            if gen != self._search_gen:
+                return
+            wx.CallAfter(self._apply_error, plain(exc), gen)
+
+    def _apply_error(self, message: str, gen: int) -> None:
+        if not self or self.IsBeingDeleted() or gen != self._search_gen:
+            return
+        self._stickers = []
+        self._results_ready = False
+        self._list.Clear()
+        self._send_btn.Enable(False)
+        self._retry_btn.Show()
+        self._status.SetLabel(f"Could not search stickers: {message}")
+        self.Layout()
 
     def _apply(self, stickers: list[dict[str, Any]], gen: int | None = None) -> None:
         if not self or self.IsBeingDeleted():
@@ -122,14 +159,24 @@ class StickerDialog(wx.Dialog):
         if gen is not None and gen != self._search_gen:
             return
         self._stickers = stickers
+        self._results_ready = bool(stickers)
+        self._retry_btn.Hide()
         self._list.Clear()
         for idx, s in enumerate(stickers):
             emoji = s.get("emoji", "")
             self._list.Append(f"Sticker {idx + 1} {emoji}".strip())
         if stickers:
             self._list.SetSelection(0)
+            self._send_btn.Enable(True)
+            self._status.SetLabel(f"{len(stickers)} sticker(s) found.")
+        else:
+            self._send_btn.Enable(False)
+            self._status.SetLabel("No stickers found.")
+        self.Layout()
 
     def _send_selected(self) -> None:
+        if not self._results_ready:
+            return
         idx = self._list.GetSelection()
         if 0 <= idx < len(self._stickers):
             fid = int(self._stickers[idx].get("sticker", {}).get("id", 0))

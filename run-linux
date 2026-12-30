@@ -7,21 +7,35 @@ cd "$(dirname "$0")"
 envdir=""
 python_bin=""
 nvgram_bin=""
+stale_envs=""
 
-if [ -x "$PWD/.venv-linux/bin/python" ]; then
-    envdir="$PWD/.venv-linux"
-    python_bin="$envdir/bin/python"
-    nvgram_bin="$envdir/bin/nvgram"
-elif [ -x "$PWD/.venv/bin/python" ]; then
-    envdir="$PWD/.venv"
-    python_bin="$envdir/bin/python"
-    nvgram_bin="$envdir/bin/nvgram"
-elif command -v python3 >/dev/null 2>&1; then
-    python_bin=$(command -v python3)
-    if command -v nvgram >/dev/null 2>&1; then
-        nvgram_bin=$(command -v nvgram)
+for candidate_dir in "$PWD/.venv-linux" "$PWD/.venv"; do
+    cand_py="$candidate_dir/bin/python"
+    if [ -x "$cand_py" ]; then
+        if "$cand_py" -c 'import nvgram' >/dev/null 2>&1; then
+            envdir="$candidate_dir"
+            python_bin="$cand_py"
+            nvgram_bin="$candidate_dir/bin/nvgram"
+            break
+        fi
+        stale_envs="${stale_envs:+$stale_envs, }$(basename "$candidate_dir")"
     fi
-else
+done
+
+if [ -z "$python_bin" ]; then
+    if command -v python3 >/dev/null 2>&1; then
+        python_bin=$(command -v python3)
+        if command -v nvgram >/dev/null 2>&1; then
+            nvgram_bin=$(command -v nvgram)
+        fi
+    fi
+fi
+
+if [ -n "$stale_envs" ]; then
+    echo "Warning: ignoring stale virtual environment(s): $stale_envs (rebuild with: uv sync --reinstall)." >&2
+fi
+
+if [ -z "$python_bin" ]; then
     echo "Python 3 is not installed." >&2
     exit 1
 fi
@@ -32,9 +46,13 @@ if [ -n "$envdir" ]; then
 fi
 
 if [ -n "$envdir" ] && [ -d "$envdir/wx/usr/lib" ]; then
-    arch=$("$python_bin" -c 'import sysconfig; print(sysconfig.get_config_var("MULTIARCH"))')
-    export LD_LIBRARY_PATH="$envdir/wx/usr/lib/$arch${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
-    export PYTHONPATH="$envdir/wx/usr/lib/python3/dist-packages${PYTHONPATH:+:$PYTHONPATH}"
+    arch=$("$python_bin" -c 'import sysconfig; print(sysconfig.get_config_var("MULTIARCH"))' 2>/dev/null || true)
+    cand_ld="$envdir/wx/usr/lib/$arch${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+    cand_pp="$envdir/wx/usr/lib/python3/dist-packages${PYTHONPATH:+:$PYTHONPATH}"
+    if [ -n "$arch" ] && LD_LIBRARY_PATH="$cand_ld" PYTHONPATH="$cand_pp" "$python_bin" -c 'import wx' >/dev/null 2>&1; then
+        export LD_LIBRARY_PATH="$cand_ld"
+        export PYTHONPATH="$cand_pp"
+    fi
 fi
 
 # If wx is not yet importable in the selected Python, attach the OS's wx site-packages

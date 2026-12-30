@@ -1,0 +1,11 @@
+Ann met Ann [{'@type': 'textEntity', 'offset': 0, 'length': 3, 'type': {'@type': 'textEntityTypeMentionName', 'user_id': 123}}]
+Annual [{'@type': 'textEntity', 'offset': 0, 'length': 3, 'type': {'@type': 'textEntityTypeMentionName', 'user_id': 123}}]
+send_poll() got an unexpected keyword argument 'message_thread_id'
+send_sticker() got an unexpected keyword argument 'message_thread_id'
+Exception-first phone rule changed initial Everybody selection: False
+Apply without edits submitted rules: 6
+Phone write: call('userPrivacySettingShowPhoneNumber', [{'@type': 'userPrivacySettingRuleAllowAll'}])
+60 second mute after Apply: 2147483647
+Phone normalization: +91(123)4567890
+Str.isdigit accepts superscript two: True
+int rejects superscript two

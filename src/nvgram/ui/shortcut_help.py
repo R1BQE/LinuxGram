@@ -3,7 +3,8 @@
 import wx
 
 SHORTCUTS = (
-    "Ctrl+K or Ctrl+F — Search chats and messages",
+    "Ctrl+K — Search chats and messages (in message composer, Ctrl+K inserts a link)",
+    "Ctrl+F — Search chats and messages from anywhere, including the composer",
     "Ctrl+Page Down — Load more message results in search",
     "Down or Up in search — Move to the first or last result",
     "Ctrl+N — Open contacts",
@@ -25,7 +26,7 @@ SHORTCUTS = (
     "Ctrl+C — Copy the selected message",
     "Ctrl+Shift+B — Star or unstar the selected message on this device",
     "Ctrl+Alt+B — Browse starred messages",
-    "B — Explore bot buttons on the selected message",
+    "Enter on bot message — Open bot buttons (also in context menu)",
     "Space — Play or pause a voice message",
     "Alt+Left or Alt+Right — Seek by five seconds",
     "Ctrl+Shift+H — Call history and redial",

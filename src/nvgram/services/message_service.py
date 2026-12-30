@@ -2,10 +2,31 @@
 
 from __future__ import annotations
 
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
 from nvgram.core.tdlib_gateway import TDLibGateway
+
+
+def format_message_read_date(result: dict[str, Any]) -> str:
+    """Format a TDLib ``MessageReadDate`` object into a concise screen-reader-friendly string."""
+    rtype = str(result.get("@type", ""))
+    if rtype == "messageReadDateRead":
+        ts = int(result.get("read_date", 0) or 0)
+        if ts > 0:
+            when = datetime.fromtimestamp(ts).strftime("%Y-%m-%d %H:%M")
+            return f"Read at {when}"
+        return "Read (time unavailable)"
+    if rtype == "messageReadDateUnread":
+        return "Not read yet"
+    if rtype == "messageReadDateTooOld":
+        return "Read time is no longer available (message is too old)"
+    if rtype == "messageReadDateUserPrivacyRestricted":
+        return "Read time hidden by recipient's privacy settings"
+    if rtype == "messageReadDateMyPrivacyRestricted":
+        return "Read time hidden by your privacy settings"
+    return "Read time unavailable"
 
 
 REPEAT_DAYS = {0: "Once", 1: "Daily", 7: "Weekly", 14: "Every two weeks", 30: "Every 30 days", 91: "Every 91 days", 182: "Every 182 days", 365: "Every 365 days"}
@@ -186,10 +207,12 @@ class MessageService:
         return list(res.get("messages", []))
 
     @staticmethod
-    def _topic(topic_id: int) -> dict[str, Any] | None:
-        """TDLib addresses a forum topic with a MessageTopic object."""
+    def _topic(topic_id: int, topic_kind: str = "forum") -> dict[str, Any] | None:
+        """TDLib addresses a forum topic or comment thread with a MessageTopic object."""
         if topic_id <= 0:
             return None
+        if topic_kind == "thread":
+            return {"@type": "messageTopicThread", "message_thread_id": int(topic_id)}
         return {"@type": "messageTopicForum", "forum_topic_id": int(topic_id)}
 
     @staticmethod
@@ -217,6 +240,7 @@ class MessageService:
         reply_to_message_id: int = 0,
         reply_quote_text: str = "",
         message_thread_id: int = 0,
+        topic_kind: str = "forum",
         schedule_date: int = 0,
         disable_notification: bool = False,
         entities: list[dict[str, Any]] | None = None,
@@ -230,7 +254,7 @@ class MessageService:
         payload: dict[str, Any] = {
             "@type": "sendMessage",
             "chat_id": chat_id,
-            "topic_id": self._topic(message_thread_id),
+            "topic_id": self._topic(message_thread_id, topic_kind),
             "input_message_content": {
                 "@type": "inputMessageText",
                 "text": formatted,
@@ -402,6 +426,7 @@ class MessageService:
         *,
         reply_to_message_id: int = 0,
         message_thread_id: int = 0,
+        topic_kind: str = "forum",
     ) -> dict[str, Any]:
         path_obj = Path(file_path).resolve()
         if not path_obj.is_file() or path_obj.stat().st_size == 0:
@@ -411,7 +436,7 @@ class MessageService:
         payload: dict[str, Any] = {
             "@type": "sendMessage",
             "chat_id": chat_id,
-            "topic_id": self._topic(message_thread_id),
+            "topic_id": self._topic(message_thread_id, topic_kind),
             "input_message_content": {
                 "@type": "inputMessageVoiceNote",
                 "voice_note": {
@@ -440,6 +465,9 @@ class MessageService:
         allows_multiple_answers: bool = False,
         correct_option_id: int | None = None,
         explanation: str = "",
+        reply_to_message_id: int = 0,
+        message_thread_id: int = 0,
+        topic_kind: str = "forum",
     ) -> dict[str, Any]:
         if correct_option_id is not None:
             poll_type: dict[str, Any] = {
@@ -449,26 +477,31 @@ class MessageService:
             }
         else:
             poll_type = {"@type": "inputPollTypeRegular"}
-        return await self._gateway.request(
-            {
-                "@type": "sendMessage",
-                "chat_id": chat_id,
-                "input_message_content": {
-                    "@type": "inputMessagePoll",
-                    "question": {"@type": "formattedText", "text": question, "entities": []},
-                    "options": [
-                        {
-                            "@type": "inputPollOption",
-                            "text": {"@type": "formattedText", "text": opt, "entities": []},
-                        }
-                        for opt in options
-                    ],
-                    "is_anonymous": is_anonymous,
-                    "allows_multiple_answers": allows_multiple_answers,
-                    "type": poll_type,
-                },
+        payload: dict[str, Any] = {
+            "@type": "sendMessage",
+            "chat_id": chat_id,
+            "topic_id": self._topic(message_thread_id, topic_kind),
+            "input_message_content": {
+                "@type": "inputMessagePoll",
+                "question": {"@type": "formattedText", "text": question, "entities": []},
+                "options": [
+                    {
+                        "@type": "inputPollOption",
+                        "text": {"@type": "formattedText", "text": opt, "entities": []},
+                    }
+                    for opt in options
+                ],
+                "is_anonymous": is_anonymous,
+                "allows_multiple_answers": allows_multiple_answers,
+                "type": poll_type,
+            },
+        }
+        if reply_to_message_id:
+            payload["reply_to"] = {
+                "@type": "inputMessageReplyToMessage",
+                "message_id": reply_to_message_id,
             }
-        )
+        return await self._gateway.request(payload)
 
     async def set_poll_answer(
         self, chat_id: int, message_id: int, option_ids: list[int]
@@ -485,6 +518,25 @@ class MessageService:
     async def stop_poll(self, chat_id: int, message_id: int) -> None:
         await self._gateway.request(
             {"@type": "stopPoll", "chat_id": chat_id, "message_id": message_id}
+        )
+
+    async def get_poll_voters(
+        self,
+        chat_id: int,
+        message_id: int,
+        option_id: int,
+        offset: int = 0,
+        limit: int = 50,
+    ) -> dict[str, Any]:
+        return await self._gateway.request(
+            {
+                "@type": "getPollVoters",
+                "chat_id": int(chat_id),
+                "message_id": int(message_id),
+                "option_id": int(option_id),
+                "offset": max(0, int(offset)),
+                "limit": max(1, min(50, int(limit))),
+            }
         )
 
     async def edit_message_text(self, chat_id: int, message_id: int, text: str) -> dict[str, Any]:
@@ -618,24 +670,52 @@ class MessageService:
         query: str,
         *,
         from_message_id: int = 0,
+        offset: int = 0,
         limit: int = 50,
         sender_user_id: int = 0,
         filter_type: str = "searchMessagesFilterEmpty",
+        topic_id: int = 0,
+        topic_kind: str = "forum",
     ) -> list[dict[str, Any]]:
-        """Search messages inside a specific group, channel, or private chat."""
+        """Search messages inside a specific group, channel, topic, or private chat."""
         payload: dict[str, Any] = {
             "@type": "searchChatMessages",
             "chat_id": chat_id,
             "query": query,
             "from_message_id": from_message_id,
-            "offset": 0,
+            "offset": offset,
             "limit": limit,
             "filter": {"@type": filter_type},
         }
+        topic = self._topic(topic_id, topic_kind)
+        if topic is not None:
+            payload["topic_id"] = topic
         if sender_user_id:
             payload["sender_id"] = {"@type": "messageSenderUser", "user_id": sender_user_id}
         res = await self._gateway.request(payload)
         return list(res.get("messages", []))
+
+    async def get_topic_history(
+        self,
+        chat_id: int,
+        topic_id: int,
+        *,
+        topic_kind: str = "forum",
+        from_message_id: int = 0,
+        offset: int = 0,
+        limit: int = 50,
+    ) -> list[dict[str, Any]]:
+        """Fetch message history scoped to a forum topic or comment thread."""
+        return await self.search_chat_messages(
+            chat_id,
+            "",
+            from_message_id=from_message_id,
+            offset=offset,
+            limit=limit,
+            filter_type="searchMessagesFilterEmpty",
+            topic_id=topic_id,
+            topic_kind=topic_kind,
+        )
 
     async def search_messages_global(self, query: str, limit: int = 30, *, category: str = "All results") -> list[dict[str, Any]]:
         messages, _ = await self.search_messages_page(query, limit, category=category)
@@ -761,11 +841,12 @@ class MessageService:
         *,
         reply_to_message_id: int = 0,
         message_thread_id: int = 0,
+        topic_kind: str = "forum",
     ) -> dict[str, Any]:
         payload: dict[str, Any] = {
             "@type": "sendInlineQueryResultMessage",
             "chat_id": chat_id,
-            "topic_id": self._topic(message_thread_id),
+            "topic_id": self._topic(message_thread_id, topic_kind),
             "query_id": query_id,
             "result_id": result_id,
             "hide_via_bot": False,
@@ -800,11 +881,18 @@ class MessageService:
         return list(res.get("stickers", []))
 
     async def send_sticker(
-        self, chat_id: int, sticker_file_id: int, *, reply_to_message_id: int = 0
+        self,
+        chat_id: int,
+        sticker_file_id: int,
+        *,
+        reply_to_message_id: int = 0,
+        message_thread_id: int = 0,
+        topic_kind: str = "forum",
     ) -> dict[str, Any]:
         payload: dict[str, Any] = {
             "@type": "sendMessage",
             "chat_id": chat_id,
+            "topic_id": self._topic(message_thread_id, topic_kind),
             "input_message_content": {
                 "@type": "inputMessageSticker",
                 "sticker": {"@type": "inputFileId", "id": sticker_file_id},
@@ -848,6 +936,33 @@ class MessageService:
         )
         return list(res.get("viewers", []))
 
+    async def get_message_read_date(self, chat_id: int, message_id: int) -> dict[str, Any]:
+        return await self._gateway.request(
+            {
+                "@type": "getMessageReadDate",
+                "chat_id": int(chat_id),
+                "message_id": int(message_id),
+            }
+        )
+
+    async def get_chat_message_calendar(
+        self,
+        chat_id: int,
+        *,
+        filter_type: str = "searchMessagesFilterEmpty",
+        from_message_id: int = 0,
+        topic_id: int = 0,
+        topic_kind: str = "forum",
+    ) -> dict[str, Any]:
+        payload: dict[str, Any] = {
+            "@type": "getChatMessageCalendar",
+            "chat_id": int(chat_id),
+            "topic_id": self._topic(topic_id, topic_kind),
+            "filter": {"@type": filter_type},
+            "from_message_id": int(from_message_id),
+        }
+        return await self._gateway.request(payload)
+
     async def parse_markdown_entities(self, text: str) -> dict[str, Any]:
         return await self._gateway.request(
             {
@@ -876,6 +991,7 @@ class MessageService:
         caption: str = "",
         reply_to_message_id: int = 0,
         message_thread_id: int = 0,
+        topic_kind: str = "forum",
     ) -> dict[str, Any]:
         if file_id > 0:
             anim_file: dict[str, Any] = {"@type": "inputFileId", "id": file_id}
@@ -887,7 +1003,7 @@ class MessageService:
         payload: dict[str, Any] = {
             "@type": "sendMessage",
             "chat_id": chat_id,
-            "topic_id": self._topic(message_thread_id),
+            "topic_id": self._topic(message_thread_id, topic_kind),
             "input_message_content": self._wrap_media_content(
                 "animation", anim_file, caption
             ),

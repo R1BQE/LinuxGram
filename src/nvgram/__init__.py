@@ -8,9 +8,9 @@ APP_TITLE = "NVGram"
 
 
 def _attach_system_wx() -> bool:
-    """Append OS site-packages containing wx for the current Python ABI on Linux."""
+    """Append OS site-packages containing a working wx build for the current Python ABI."""
+    import subprocess
     import sys
-    from importlib.util import find_spec
     from pathlib import Path
 
     major, minor = sys.version_info[:2]
@@ -25,12 +25,27 @@ def _attach_system_wx() -> bool:
             ]
         )
 
-    attached = False
     for path in candidates:
-        if (path / "wx").is_dir() and str(path) not in sys.path:
-            sys.path.append(str(path))
-            attached = True
-    return attached and find_spec("wx") is not None
+        if not (path / "wx").is_dir():
+            continue
+        sp = str(path)
+        if sp in sys.path:
+            continue
+        # Probe in a subprocess so a C-extension ABI mismatch never poisons sys.modules or sys.path.
+        try:
+            probe = subprocess.run(
+                [sys.executable, "-c", f"import sys; sys.path.append({sp!r}); import wx"],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                timeout=10,
+                check=False,
+            )
+        except (OSError, subprocess.SubprocessError):
+            continue
+        if probe.returncode == 0:
+            sys.path.append(sp)
+            return True
+    return False
 
 
 def main() -> int:

@@ -38,6 +38,8 @@ class GlobalMediaBar(wx.Panel):
         self._on_layout_changed = on_layout_changed
         self._dragging_seek = False
         self._current_title = "NVGram Audio"
+        self._current_track_id: int | None = None
+        self._last_speed: float | None = None
         self._last_title_text = ""
 
         self.SetName("Global Media Player")
@@ -145,9 +147,16 @@ class GlobalMediaBar(wx.Panel):
         vol = self._vol_slider.GetValue() / 100.0
         self._audio_svc.set_volume(vol)
 
+    def _update_speed_button(self, speed: float) -> None:
+        if speed == self._last_speed:
+            return
+        self._last_speed = speed
+        self._speed_btn.SetLabel(f"{speed}x")
+        self._speed_btn.SetName(f"Playback speed {speed}x")
+
     def _on_speed(self, _event: wx.Event) -> None:
         spd = self._audio_svc.cycle_playback_speed()
-        self._speed_btn.SetLabel(f"{spd}x")
+        self._update_speed_button(spd)
 
     def _on_tick(self, _event: wx.TimerEvent) -> None:
         self._refresh_progress()
@@ -159,15 +168,25 @@ class GlobalMediaBar(wx.Panel):
         if label_text != self._last_title_text:
             self._last_title_text = label_text
             self._title_lbl.SetLabel(label_text)
-        if not self._dragging_seek and not self._seek_slider.HasFocus() and dur > 0:
+        can_seek = dur > 0
+        if bool(self._seek_slider.IsEnabled()) != can_seek:
+            self._seek_slider.Enable(can_seek)
+        if not can_seek:
+            if self._seek_slider.GetValue() != 0:
+                self._seek_slider.SetValue(0)
+        elif not self._dragging_seek and not self._seek_slider.HasFocus():
             pct = max(0, min(100, int(round((pos / dur) * 100))))
             if self._seek_slider.GetValue() != pct:
                 self._seek_slider.SetValue(pct)
 
     def handle_playback_state(self, event: PlaybackStateChanged) -> None:
-        if event.title:
+        track_id = getattr(event, "message_id", None)
+        if track_id != self._current_track_id:
+            self._current_track_id = track_id
+            self._current_title = event.title or "Audio"
+        elif event.title:
             self._current_title = event.title
-        self._speed_btn.SetLabel(f"{event.speed}x")
+        self._update_speed_button(event.speed)
         vol_pct = max(0, min(100, int(round(event.volume * 100))))
         if not self._vol_slider.HasFocus() and self._vol_slider.GetValue() != vol_pct:
             self._vol_slider.SetValue(vol_pct)

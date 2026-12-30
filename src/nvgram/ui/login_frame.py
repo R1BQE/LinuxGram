@@ -15,6 +15,8 @@ import segno
 import wx
 
 from nvgram import APP_TITLE
+import re
+
 from nvgram.core.event_bus import EventBus
 from nvgram.core.events import AuthErrorEvent, AuthStage, AuthStateChanged, SpeechAnnounceRequested
 from nvgram.services.auth_service import AuthService
@@ -82,6 +84,41 @@ def _render_qr_bitmap(qr_link: str, size: int = 240) -> wx.Bitmap:
         img = img.Scale(size, size, wx.IMAGE_QUALITY_NEAREST)
         return wx.Bitmap(img)
     return wx.Bitmap(size, size)
+
+
+_API_ID_RE = re.compile(r"^[0-9]+$")
+_PHONE_PUNCT_RE = re.compile(r"[\s().-]+")
+_PHONE_DIGITS_RE = re.compile(r"^\+?[0-9]{5,20}$")
+
+
+def parse_api_id(raw: str) -> int | None:
+    """Parse a positive bounded ASCII decimal Telegram API ID, or return ``None``."""
+    text = (raw or "").strip()
+    if not _API_ID_RE.fullmatch(text):
+        return None
+    try:
+        value = int(text, 10)
+    except ValueError:
+        return None
+    if 1 <= value <= 2_147_483_647:
+        return value
+    return None
+
+
+def normalize_phone_number(raw_number: str, dial_code: str = "") -> str:
+    """Strip common punctuation and prepend *dial_code* if no international prefix is present."""
+    cleaned = _PHONE_PUNCT_RE.sub("", (raw_number or "").strip())
+    if not cleaned:
+        return ""
+    if cleaned.startswith("+"):
+        return cleaned if _PHONE_DIGITS_RE.fullmatch(cleaned) else ""
+    if not cleaned.isascii() or not cleaned.isdigit():
+        return ""
+    prefix = _PHONE_PUNCT_RE.sub("", (dial_code or "").strip())
+    if prefix and not prefix.startswith("+"):
+        prefix = f"+{prefix}"
+    candidate = f"{prefix}{cleaned}" if prefix else cleaned
+    return candidate if _PHONE_DIGITS_RE.fullmatch(candidate) else ""
 
 
 class LoginFrame(wx.Frame):
@@ -308,13 +345,9 @@ class LoginFrame(wx.Frame):
         self._run_async(self._auth.cancel_qr_login())
 
     def _format_phone_number(self, raw_number: str) -> str:
-        cleaned = raw_number.strip().replace(" ", "").replace("-", "")
-        if not cleaned or cleaned.startswith("+"):
-            return cleaned
         idx = self._country_choice.GetSelection()
-        if 0 <= idx < len(self._countries):
-            return f"{self._countries[idx][2]}{cleaned}"
-        return cleaned
+        dial = self._countries[idx][2] if 0 <= idx < len(self._countries) else ""
+        return normalize_phone_number(raw_number, dial)
 
     def _on_next(self, _event: wx.CommandEvent) -> None:
         self._next_btn.Enable(False)
@@ -322,14 +355,28 @@ class LoginFrame(wx.Frame):
             case AuthStage.NEED_CREDENTIALS:
                 raw_id = self._api_id_ctrl.GetValue().strip()
                 api_hash = self._api_hash_ctrl.GetValue().strip()
-                if not raw_id.isdigit() or not api_hash:
-                    self._status_label.SetLabel("Please enter a valid numeric API ID and API Hash.")
+                api_id = parse_api_id(raw_id)
+                if api_id is None:
+                    self._status_label.SetLabel(
+                        "Please enter a valid positive ASCII numeric API ID."
+                    )
                     self._next_btn.Enable(True)
+                    self._api_id_ctrl.SetFocus()
                     return
-                self._run_async(self._auth.submit_credentials(int(raw_id), api_hash))
+                if not api_hash:
+                    self._status_label.SetLabel("Please enter your API Hash.")
+                    self._next_btn.Enable(True)
+                    self._api_hash_ctrl.SetFocus()
+                    return
+                self._run_async(self._auth.submit_credentials(api_id, api_hash))
 
             case AuthStage.WAIT_PHONE_NUMBER:
                 phone = self._format_phone_number(self._input_ctrl.GetValue())
+                if not phone:
+                    self._status_label.SetLabel("Please enter a valid phone number.")
+                    self._next_btn.Enable(True)
+                    self._input_ctrl.SetFocus()
+                    return
                 self._run_async(self._auth.submit_phone(phone))
 
             case AuthStage.WAIT_CODE:

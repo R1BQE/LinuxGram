@@ -32,9 +32,13 @@ class ScheduleSendDialog(wx.Dialog):
         self.editing = editing
         self.options = {}
         root = wx.BoxSizer(wx.VERTICAL)
-        self._presets = wx.Choice(self, name="Send time", choices=[
-            "Now", "In one hour", "In three hours", "Tomorrow at 9 AM", "Minutes from now", "Date and local time"])
-        self._presets.SetSelection(1 if editing else 0)
+        presets = (
+            ["In one hour", "In three hours", "Tomorrow at 9 AM", "Minutes from now", "Date and local time"]
+            if editing
+            else ["Now", "In one hour", "In three hours", "Tomorrow at 9 AM", "Minutes from now", "Date and local time"]
+        )
+        self._presets = wx.Choice(self, name="Send time", choices=presets)
+        self._presets.SetSelection(0)
         self._mins_spin = wx.SpinCtrl(self, min=1, max=525600, initial=30, name="Minutes from now")
         self.date = wx.adv.DatePickerCtrl(self, name="Delivery date")
         self.clock = wx.adv.TimePickerCtrl(self, name="Local delivery time")
@@ -44,6 +48,7 @@ class ScheduleSendDialog(wx.Dialog):
         self.preview.SetSelection(0)
         self.silent = wx.CheckBox(self, label="Send &silently")
         self.silent.SetValue(not editing)
+        self._silent_explicit = False
         grid = wx.FlexGridSizer(cols=2, vgap=8, hgap=10)
         grid.AddGrowableCol(1)
         for title, control in (("Send &time", self._presets), ("&Minutes",self._mins_spin),
@@ -62,20 +67,25 @@ class ScheduleSendDialog(wx.Dialog):
         root.Add(self.CreateButtonSizer(wx.OK|wx.CANCEL),0,wx.ALL|wx.EXPAND,12)
         self.SetSizerAndFit(root)
         self._presets.Bind(wx.EVT_CHOICE,self.update_controls)
+        self.silent.Bind(wx.EVT_CHECKBOX, lambda _e: setattr(self, "_silent_explicit", True))
         self.Bind(wx.EVT_BUTTON,self._on_ok,id=wx.ID_OK)
         self.update_controls()
 
-    def update_controls(self, event=None):
+    def _effective_preset(self) -> int:
         sel = self._presets.GetSelection()
+        return sel + 1 if self.editing else sel
+
+    def update_controls(self, event=None):
+        sel = self._effective_preset()
         self._mins_spin.Enable(sel == 4)
         self.clock.Enable(sel == 5)
         self.date.Enable(sel == 5)
         self.repeat.Enable(sel > 0)
-        if event and not self.editing:
+        if event and not self.editing and not self._silent_explicit:
             self.silent.SetValue(sel == 0)
 
     def _on_ok(self, event):
-        sel = self._presets.GetSelection()
+        sel = self._effective_preset()
         now = int(time.time())
         if sel == 5:
             date = self.date.GetValue()
@@ -144,30 +154,50 @@ class ScheduledQueueDialog(wx.Dialog):
         for b in self.buttons:
             b.Disable()
         future = self.run(self.apply_action(action,mid,timestamp))
-        future.add_done_callback(lambda f: wx.CallAfter(self.finished,f,index))
+        future.add_done_callback(lambda f: wx.CallAfter(self.finished,f,index,mid,action))
 
     async def apply_action(self, action, mid, timestamp):
+        mutated = False
         if action == "send":
             await self.service.send_scheduled_now(self.cid,mid)
+            mutated = True
         elif action == "delete":
             await self.service.delete_messages(self.cid,[mid],revoke=True)
+            mutated = True
         elif action == "schedule":
             await self.service.reschedule(self.cid,mid,timestamp)
-        return await self.service.get_scheduled_messages(self.cid)
+            mutated = True
+        try:
+            messages = await self.service.get_scheduled_messages(self.cid)
+        except Exception as exc:
+            return mutated, None, exc
+        return mutated, messages, None
 
-    def finished(self, future, index):
+    def finished(self, future, index, mid=None, action="refresh"):
         if not self or self.IsBeingDeleted():
             return
         self.buttons[-1].Enable()
         try:
-            self.messages = future.result()
+            mutated, messages, refresh_exc = future.result()
         except Exception as exc:
-            self.status.SetLabel(f"Refresh to check the queue. {plain(exc)}")
+            self.status.SetLabel(f"Action failed. {plain(exc)}")
+            for b in self.buttons:
+                if self.messages:
+                    b.Enable()
             return
+        if refresh_exc is not None:
+            prefix = "Done, but could not refresh the queue." if mutated else "Could not load scheduled messages."
+            self.status.SetLabel(f"{prefix} Click Refresh to check. {plain(refresh_exc)}")
+            return
+        self.messages = messages
         self.list.Set([scheduled_label(m) for m in self.messages])
         self.status.SetLabel(f"{len(self.messages)} scheduled messages")
         if self.messages:
-            self.list.SetSelection(max(0,min(index,len(self.messages)-1)))
+            restore_idx = next(
+                (i for i, m in enumerate(self.messages) if mid is not None and m.get("id") == mid),
+                max(0, min(index, len(self.messages) - 1)),
+            )
+            self.list.SetSelection(restore_idx)
             self.list.SetFocus()
             for b in self.buttons:
                 b.Enable()

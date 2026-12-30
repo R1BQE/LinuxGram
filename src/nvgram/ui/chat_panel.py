@@ -63,6 +63,7 @@ from nvgram.services.message_service import (
     MessageService,
     SAFE_MESSAGE_UTF16_UNITS,
     _utf16_len as _msg_utf16_len,
+    format_message_read_date,
     normalize_message_newlines,
     split_telegram_message,
 )
@@ -172,23 +173,104 @@ def extract_command_token(text: str, cursor_pos: int) -> tuple[int, int, str] | 
     return (0, pos, query)
 
 
+def adjust_mention_spans(
+    old_text: str, new_text: str, mentions: list[tuple[Any, ...]]
+) -> list[tuple[Any, ...]]:
+    """Shift tracked mention spans after an edit, dropping any span whose text changed."""
+    if not mentions or old_text == new_text:
+        return list(mentions)
+    # Find common prefix and suffix to locate the edited range cleanly.
+    prefix = 0
+    min_len = min(len(old_text), len(new_text))
+    while prefix < min_len and old_text[prefix] == new_text[prefix]:
+        prefix += 1
+    suffix = 0
+    while (
+        suffix < min_len - prefix
+        and old_text[len(old_text) - 1 - suffix] == new_text[len(new_text) - 1 - suffix]
+    ):
+        suffix += 1
+    old_edit_end = len(old_text) - suffix
+    delta = len(new_text) - len(old_text)
+
+    updated: list[tuple[Any, ...]] = []
+    for item in mentions:
+        if len(item) < 4:
+            updated.append(item)
+            continue
+        uid, name, start, end = item[0], str(item[1]), int(item[2]), int(item[3])
+        if end <= prefix:
+            new_start, new_end = start, end
+        elif start >= old_edit_end:
+            new_start, new_end = start + delta, end + delta
+        else:
+            # Edit overlapped the tracked mention span; invalidate it.
+            continue
+        if (
+            0 <= new_start < new_end <= len(new_text)
+            and new_text[new_start:new_end] == name
+            and not (
+                new_end < len(new_text)
+                and (new_text[new_end].isalnum() or new_text[new_end] == "_")
+            )
+        ):
+            updated.append((uid, name, new_start, new_end))
+    return updated
+
+
+def partition_mentions_for_chunk(
+    chunk: str, chunk_offset: int, remaining_mentions: list[tuple[Any, ...]]
+) -> tuple[list[tuple[Any, ...]], list[tuple[Any, ...]]]:
+    """Return ``(chunk_mentions_rebased, still_remaining)`` using exact Python indices."""
+    chunk_end = chunk_offset + len(chunk)
+    mine: list[tuple[Any, ...]] = []
+    leftover: list[tuple[Any, ...]] = []
+    for item in remaining_mentions:
+        if len(item) >= 4:
+            uid, name, start, end = item[0], item[1], int(item[2]), int(item[3])
+            if chunk_offset <= start and end <= chunk_end:
+                mine.append((uid, name, start - chunk_offset, end - chunk_offset))
+            else:
+                leftover.append(item)
+        else:
+            leftover.append(item)
+    return mine, leftover
+
+
 def build_mention_entities(
-    text: str, tracked_mentions: list[tuple[int, str]]
+    text: str, tracked_mentions: list[tuple[Any, ...]]
 ) -> list[dict[str, Any]]:
-    """Create TDLib textEntityTypeMentionName entities for username-less tags in *text*."""
+    """Create TDLib textEntityTypeMentionName entities for tracked spans in *text*.
+
+    Supports both exact span tuples ``(uid, display_name, start, end)`` and
+    legacy ``(uid, display_name)`` tuples. Rejects mentions whose span was edited
+    into a different word (e.g. ``Ann`` edited to ``Annual``).
+    """
     if not text or not tracked_mentions:
         return []
     entities: list[dict[str, Any]] = []
     search_from = 0
-    for uid, display_name in tracked_mentions:
-        name = display_name.strip()
-        if not uid or not name:
-            continue
-        idx = text.find(name, search_from)
-        if idx < 0:
-            idx = text.find(name)
-        if idx < 0:
-            continue
+    for item in tracked_mentions:
+        if len(item) >= 4:
+            uid, display_name, start, end = item[0], item[1], int(item[2]), int(item[3])
+            name = str(display_name)
+            if not uid or not name or start < 0 or end > len(text) or text[start:end] != name:
+                continue
+            if end < len(text) and (text[end].isalnum() or text[end] == "_"):
+                continue
+            idx = start
+        else:
+            uid, display_name = item[0], item[1]
+            name = str(display_name).strip()
+            if not uid or not name:
+                continue
+            idx = text.find(name, search_from)
+            if idx < 0:
+                continue
+            end = idx + len(name)
+            if end < len(text) and (text[end].isalnum() or text[end] == "_"):
+                continue
+            search_from = end
         offset = _utf16_len(text[:idx])
         length = _utf16_len(name)
         entities.append(
@@ -199,7 +281,6 @@ def build_mention_entities(
                 "type": {"@type": "textEntityTypeMentionName", "user_id": int(uid)},
             }
         )
-        search_from = idx + len(name)
     return entities
 
 
@@ -981,6 +1062,24 @@ class ConversationPanel(wx.Panel):
         self._reply_panel.Hide()
         root.Add(self._reply_panel, 0, wx.LEFT | wx.RIGHT | wx.TOP | wx.EXPAND, 8)
 
+        # 2e. Failed Sends Bar (hidden unless this chat/topic has unsent failed messages)
+        self._failed_sends: dict[tuple[int, int], list[dict[str, Any]]] = {}
+        self._failed_panel = wx.Panel(self)
+        failed_sizer = wx.BoxSizer(wx.HORIZONTAL)
+        self._failed_label = wx.StaticText(self._failed_panel, label="")
+        self._retry_failed_btn = wx.Button(self._failed_panel, label="&Retry Failed")
+        self._retry_failed_btn.SetName("Retry failed message")
+        self._discard_failed_btn = wx.Button(self._failed_panel, label="&Discard")
+        self._discard_failed_btn.SetName("Discard failed message")
+        failed_sizer.Add(self._failed_label, 1, wx.ALIGN_CENTER_VERTICAL | wx.RIGHT, 8)
+        failed_sizer.Add(self._retry_failed_btn, 0, wx.RIGHT, 6)
+        failed_sizer.Add(self._discard_failed_btn, 0)
+        self._failed_panel.SetSizer(failed_sizer)
+        self._failed_panel.Hide()
+        root.Add(self._failed_panel, 0, wx.LEFT | wx.RIGHT | wx.TOP | wx.EXPAND, 8)
+        self._retry_failed_btn.Bind(wx.EVT_BUTTON, self._on_retry_failed_send)
+        self._discard_failed_btn.Bind(wx.EVT_BUTTON, self._on_discard_failed_send)
+
         # 3. Single-row Unigram ChatView.xaml Composer: [Attach] [&Message:] [Input] [Voice Message / Send]
         composer = wx.BoxSizer(wx.HORIZONTAL)
         self._attach_btn = wx.Button(self, label="Attach")
@@ -1417,6 +1516,9 @@ class ConversationPanel(wx.Panel):
         self.jump_history.clear()
         self._inline_seq += 1
         self._mention_seq += 1
+        self._chat_search_seq = getattr(self, "_chat_search_seq", 0) + 1
+        self._jump_speech_seq = getattr(self, "_jump_speech_seq", 0) + 1
+        self._comments_seq = getattr(self, "_comments_seq", 0) + 1
         if self._inline_timer and self._inline_timer.IsRunning():
             self._inline_timer.Stop()
         if self._mention_timer and self._mention_timer.IsRunning():
@@ -1427,19 +1529,43 @@ class ConversationPanel(wx.Panel):
             self._draft_timer.Stop()
         if self._chat_id is not None:
             cid = self._chat_id
+            tid = self._message_thread_id
             text = self._input_ctrl.GetValue()
-            self._run_async(self._chat_svc.set_chat_draft(cid, text, self._reply_to_id))
+            self._run_async(
+                self._chat_svc.set_chat_draft(
+                    cid, text, self._reply_to_id, message_thread_id=tid
+                )
+            )
             self._run_async(self._chat_svc.close_chat(cid))
             self._chat_id = None
+            self._message_thread_id = 0
 
     def open_chat(
-        self, chat_id: int, *, message_thread_id: int = 0, message_id: int = 0
+        self,
+        chat_id: int,
+        *,
+        message_thread_id: int = 0,
+        message_id: int = 0,
+        topic_kind: str = "forum",
     ) -> None:
         same = (
             self._chat_id == chat_id
             and self._message_thread_id == message_thread_id
+            and getattr(self, "_topic_kind", "forum") == topic_kind
             and message_id <= 0
         )
+        if not same and self._audio_svc.is_recording:
+            if (
+                wx.MessageBox(
+                    "A voice recording is active. Discard it and switch conversations?",
+                    "Active Recording",
+                    wx.YES_NO | wx.NO_DEFAULT | wx.ICON_WARNING,
+                    self,
+                )
+                != wx.YES
+            ):
+                return
+            self._cancel_voice_recording()
         if self._chat_id is not None and not same:
             self._remember_anchor()
             self.close_current_chat()
@@ -1451,6 +1577,7 @@ class ConversationPanel(wx.Panel):
             return
         self._chat_id = chat_id
         self._message_thread_id = message_thread_id
+        self._topic_kind = topic_kind
         self._reply_to_id = 0
         self._reply_quote = ""
         self._selected_ids.clear()
@@ -1474,6 +1601,7 @@ class ConversationPanel(wx.Panel):
         self._pending_jump = 0
         self._pending_newer_count = 0
         self._msg_list.set_messages([], select_last=False)
+        self._refresh_failed_sends_bar()
 
         # Load existing cloud draft synced from phone/other devices
         chat = self._client.chats.get(chat_id, {})
@@ -1625,13 +1753,13 @@ class ConversationPanel(wx.Panel):
         seen_ids: set[int] = set()
 
         if target_message_id > 0:
-            batch = await self._msg_svc.get_chat_history(
+            batch = await self._history_page(
                 chat_id, from_message_id=target_message_id, offset=-25, limit=50
             )
             if not any(int(m.get("id", -1)) == target_message_id for m in batch):
                 try:
                     target_msg = await self._msg_svc.get_message(chat_id, target_message_id)
-                    batch = await self._msg_svc.get_chat_history(
+                    batch = await self._history_page(
                         chat_id, from_message_id=target_message_id, offset=-25, limit=50
                     )
                     if target_msg and not any(
@@ -1868,9 +1996,34 @@ class ConversationPanel(wx.Panel):
         self._loading_newer = True
         self._run_async(self._load_newer(self._chat_id, newest_loaded))
 
+    async def _history_page(
+        self,
+        chat_id: int,
+        *,
+        from_message_id: int = 0,
+        offset: int = 0,
+        limit: int = 50,
+    ) -> list[dict[str, Any]]:
+        tid = self._message_thread_id
+        if tid > 0 and hasattr(self._msg_svc, "get_topic_history"):
+            return await self._msg_svc.get_topic_history(
+                chat_id,
+                tid,
+                topic_kind=getattr(self, "_topic_kind", "forum"),
+                from_message_id=from_message_id,
+                offset=offset,
+                limit=limit,
+            )
+        return await self._msg_svc.get_chat_history(
+            chat_id,
+            from_message_id=from_message_id,
+            offset=offset,
+            limit=limit,
+        )
+
     async def _load_newer(self, chat_id: int, from_message_id: int) -> None:
         try:
-            page = await self._msg_svc.get_chat_history(
+            page = await self._history_page(
                 chat_id,
                 from_message_id=from_message_id,
                 offset=_NEWER_OFFSET,
@@ -1881,7 +2034,7 @@ class ConversationPanel(wx.Panel):
                 # TDLib chose to return nothing usable for that window. Fall
                 # back to the newest page so a fetch always moves the window
                 # forward instead of dribbling.
-                page = await self._msg_svc.get_chat_history(
+                page = await self._history_page(
                     chat_id, from_message_id=0, limit=_PAGE_SIZE
                 )
                 fresh = [m for m in page if int(m.get("id", 0)) > from_message_id]
@@ -1905,7 +2058,7 @@ class ConversationPanel(wx.Panel):
 
     async def _load_older(self, chat_id: int, from_message_id: int) -> None:
         try:
-            older = await self._msg_svc.get_chat_history(
+            older = await self._history_page(
                 chat_id, from_message_id=from_message_id, limit=_PAGE_SIZE
             )
             wx.CallAfter(self._apply_older, chat_id, list(reversed(older)))
@@ -2475,6 +2628,10 @@ class ConversationPanel(wx.Panel):
         if event.chat_id != self._chat_id:
             return
         message = event.message
+        if self._message_thread_id > 0:
+            msg_tid = int(message.get("message_thread_id", 0) or 0)
+            if msg_tid != self._message_thread_id:
+                return
         known = self._send_replacements.pop(int(message.get("id", 0) or 0), None)
         if isinstance(known, dict):
             message = known
@@ -2610,6 +2767,8 @@ class ConversationPanel(wx.Panel):
     def _on_draft_updated(self, event: ChatDraftUpdated) -> None:
         if event.chat_id != self._chat_id:
             return
+        if int(getattr(event, "message_thread_id", 0) or 0) != self._message_thread_id:
+            return
         if self._draft_timer and self._draft_timer.IsRunning():
             return
         if self._input_ctrl.GetValue() != event.draft_text:
@@ -2623,9 +2782,13 @@ class ConversationPanel(wx.Panel):
 
     def _on_input_text(self, _event: wx.CommandEvent) -> None:
         self._sync_send_voice_button()
+        val = self._input_ctrl.GetValue()
+        prev_val = getattr(self, "_last_input_text", val)
+        self._last_input_text = val
         if self._updating_draft_from_remote or self._chat_id is None:
             return
-        val = self._input_ctrl.GetValue()
+        if self._pending_mentions:
+            self._pending_mentions = adjust_mention_spans(prev_val, val, self._pending_mentions)
         caret = self._input_ctrl.GetInsertionPoint()
         self._update_inline_suggestions(val, caret)
         if val.startswith("@") and " " in val:
@@ -2641,17 +2804,28 @@ class ConversationPanel(wx.Panel):
                 )
 
         now = time.monotonic()
+        topic_kind = getattr(self, "_topic_kind", "forum")
         if now - self._last_typing_sent >= 4.0 and val:
             self._last_typing_sent = now
-            self._run_async(self._chat_svc.send_chat_action(self._chat_id, "chatActionTyping"))
+            self._run_async(
+                self._chat_svc.send_chat_action(
+                    self._chat_id,
+                    "chatActionTyping",
+                    message_thread_id=self._message_thread_id,
+                    topic_kind=topic_kind,
+                )
+            )
         if self._draft_timer is not None and self._draft_timer.IsRunning():
             self._draft_timer.Stop()
         cid = self._chat_id
+        tid = self._message_thread_id
         reply_id = self._reply_to_id
         self._draft_timer = wx.CallLater(
             1000,
             lambda: self._run_async(
-                self._chat_svc.set_chat_draft(cid, val, reply_id)
+                self._chat_svc.set_chat_draft(
+                    cid, val, reply_id, message_thread_id=tid, topic_kind=topic_kind
+                )
             ),
         )
 
@@ -2887,7 +3061,10 @@ class ConversationPanel(wx.Panel):
         new_val = val[:start] + insert_text + val[end:]
         new_caret = start + len(insert_text)
         if item.get("needs_entity") and item.get("user_id") and item.get("name"):
-            self._pending_mentions.append((int(item["user_id"]), str(item["name"])))
+            nm = str(item["name"])
+            self._pending_mentions.append((int(item["user_id"]), nm, start, start + len(nm)))
+        if item.get("kind") == "command" and insert_text.startswith("/"):
+            self._accepted_command_prefix = insert_text.strip()
         if self._mention_timer is not None and self._mention_timer.IsRunning():
             self._mention_timer.Stop()
         self._mention_seq += 1
@@ -2906,9 +3083,14 @@ class ConversationPanel(wx.Panel):
 
     def _on_suggestions_key(self, event: wx.KeyEvent) -> None:
         code = event.GetKeyCode()
-        if code in (wx.WXK_RETURN, wx.WXK_NUMPAD_ENTER, wx.WXK_TAB):
+        if code in (wx.WXK_RETURN, wx.WXK_NUMPAD_ENTER) or (
+            code == wx.WXK_TAB and not event.ShiftDown() and not event.ControlDown()
+        ):
             if self._accept_suggestion():
                 return
+        if code == wx.WXK_TAB and event.ShiftDown():
+            self._input_ctrl.SetFocus()
+            return
         if code == wx.WXK_ESCAPE:
             self._hide_suggestions()
             self._input_ctrl.SetFocus()
@@ -3317,15 +3499,39 @@ class ConversationPanel(wx.Panel):
     def _send_inline_choice(self, query_id: int, result_id: str) -> None:
         if self._chat_id is None or not result_id:
             return
+        cid = self._chat_id
+        tid = self._message_thread_id
         reply_id = self._reply_to_id
+        saved_text = self._input_ctrl.GetValue()
         self._cancel_reply()
         self._input_ctrl.Clear()
+        self._last_input_text = ""
         self._sync_send_voice_button()
-        self._run_async(
+        future = self._run_async(
             self._msg_svc.send_inline_result(
-                self._chat_id, query_id, result_id, reply_to_message_id=reply_id
+                cid,
+                query_id,
+                result_id,
+                reply_to_message_id=reply_id,
+                message_thread_id=tid,
+                topic_kind=getattr(self, "_topic_kind", "forum"),
             )
         )
+        if future is not None and hasattr(future, "add_done_callback"):
+            future.add_done_callback(
+                lambda f: wx.CallAfter(self._on_inline_send_done, f, cid, tid, saved_text)
+            )
+
+    def _on_inline_send_done(self, future: Any, cid: int, tid: int, saved_text: str) -> None:
+        if not self or self.IsBeingDeleted() or future.cancelled():
+            return
+        exc = future.exception()
+        if exc is not None:
+            if cid == self._chat_id and tid == self._message_thread_id and not self._input_ctrl.GetValue():
+                self._input_ctrl.SetValue(saved_text)
+                self._input_ctrl.SetInsertionPointEnd()
+                self._sync_send_voice_button()
+            self._show_send_error(exc)
 
     def _reply_keyboard_items(self, markup: dict[str, Any] | None) -> list[dict[str, Any]]:
         items: list[dict[str, Any]] = []
@@ -3468,15 +3674,26 @@ class ConversationPanel(wx.Panel):
         msg = self._msg_list.get_selected_message()
         if msg is None or self._chat_id is None:
             return
-        self._run_async(self._load_comments_thread(self._chat_id, int(msg["id"])))
+        self._comments_seq = getattr(self, "_comments_seq", 0) + 1
+        seq = self._comments_seq
+        self._run_async(self._load_comments_thread(self._chat_id, int(msg["id"]), seq))
 
-    async def _load_comments_thread(self, chat_id: int, message_id: int) -> None:
+    async def _load_comments_thread(self, chat_id: int, message_id: int, seq: int = 0) -> None:
         try:
             thread = await self._msg_svc.get_message_thread(chat_id, message_id)
+            if seq and seq != getattr(self, "_comments_seq", 0):
+                return
+            if chat_id != self._chat_id:
+                return
             target_cid = int(thread.get("chat_id", 0))
             thread_id = int(thread.get("message_thread_id", 0))
             if target_cid:
-                wx.CallAfter(self.open_chat, target_cid, message_thread_id=thread_id)
+                wx.CallAfter(
+                    self.open_chat,
+                    target_cid,
+                    message_thread_id=thread_id,
+                    topic_kind="thread",
+                )
         except Exception as err:
             await self._bus.publish(SpeechAnnounceRequested(f"Comments unavailable. {plain(err)}", True))
 
@@ -4293,6 +4510,15 @@ class ConversationPanel(wx.Panel):
             label = f"Read b&y {count}" if count is not None else "Read b&y..."
             item = menu.Append(wx.ID_ANY, label)
             menu.Bind(wx.EVT_MENU, lambda _e: self._show_who_read(), item)
+        chat_obj = self._client.chats.get(self._chat_id or 0, {})
+        if (
+            bool(msg.get("is_outgoing", False))
+            and (chat_obj.get("type") or {}).get("@type") == "chatTypePrivate"
+            and mid_int > 0
+            and not msg.get("sending_state")
+        ):
+            item = menu.Append(wx.ID_ANY, "Read &time...")
+            menu.Bind(wx.EVT_MENU, lambda _e: self._show_read_date(), item)
         frame = wx.GetTopLevelParent(self)
         if msg.get("sending_state") and hasattr(frame, "integrated"):
             item = menu.Append(wx.ID_ANY, "Re&try sending")
@@ -4460,31 +4686,62 @@ class ConversationPanel(wx.Panel):
         self._run_async(self._fetch_and_announce_reply(reply_chat_id, target_id))
 
     def _focus_message_row(self, idx: int) -> None:
-        if not (0 <= idx < len(self._msg_list._model.messages)):
+        messages = self._msg_list._model.messages
+        if not (0 <= idx < len(messages)):
             return
-        msg = self._msg_list._model.messages[idx]
-        # Keep the old row selected until SetFocus settles, so _select_after_focus
-        # performs a real cursor transition (old -> target) while focused and
-        # GTK3/AT-SPI emits active-descendant-changed for Orca.
-        wx.CallAfter(self._finish_jump_focus, idx, msg)
+        msg = messages[idx]
+        target_id = int(msg.get("id", 0) or 0)
+        cid = self._chat_id
+        tid = self._message_thread_id
+        self._jump_speech_seq = getattr(self, "_jump_speech_seq", 0) + 1
+        seq = self._jump_speech_seq
+        wx.CallAfter(self._finish_jump_focus, idx, target_id, cid, tid, seq)
 
-    def _finish_jump_focus(self, idx: int, msg: dict[str, Any] | None) -> None:
+    def _finish_jump_focus(
+        self,
+        idx: int,
+        target_id: int = 0,
+        cid: int | None = None,
+        tid: int | None = None,
+        seq: int = 0,
+    ) -> None:
         if not self or not self._msg_list:
             return
+        if cid is not None and (cid != self._chat_id or tid != self._message_thread_id):
+            return
+        messages = self._msg_list._model.messages
+        if target_id:
+            resolved_idx = next(
+                (i for i, m in enumerate(messages) if int(m.get("id", 0) or 0) == target_id),
+                -1,
+            )
+            if resolved_idx < 0:
+                return
+            idx = resolved_idx
+        elif not (0 <= idx < len(messages)):
+            return
+        msg = messages[idx]
         # GTK can restore its previous keyboard cursor on focus.
         self._msg_list.SetFocus()
         self._msg_list.select_row(idx)
         self._on_message_selected(msg)
-        # Where the cursor is now becomes the position this chat remembers.
-        # Without this the next open restores the place the jump came from and
-        # undoes it, which is the other half of the same complaint.
         self._remember_anchor()
         if msg is not None:
             text = self._format_message(msg)
             wx.CallLater(
                 40,
-                lambda t=text: self and self._bus.publish_soon(SpeechAnnounceRequested(t, True)),
+                lambda t=text, s=seq, mid=target_id: self._speak_jump_if_current(t, s, mid),
             )
+
+    def _speak_jump_if_current(self, text: str, seq: int, target_id: int) -> None:
+        if not self or self.IsBeingDeleted() or not self._msg_list:
+            return
+        if seq and seq != getattr(self, "_jump_speech_seq", 0):
+            return
+        cur = self._msg_list.get_selected_raw_message()
+        if target_id and (cur is None or int(cur.get("id", 0) or 0) != target_id):
+            return
+        self._bus.publish_soon(SpeechAnnounceRequested(text, True))
 
     async def _fetch_and_jump_to_message(self, chat_id: int, target_id: int) -> None:
         try:
@@ -4530,9 +4787,23 @@ class ConversationPanel(wx.Panel):
             return
         if msg.get("content", {}).get("@type") != "messagePoll":
             return
-        dlg = ViewPollDialog(self, self._chat_id, msg, self._msg_svc, self._run_async)
+        dlg = ViewPollDialog(self, self._chat_id, msg, self._msg_svc, self._run_async, client=self._client)
         dlg.ShowModal()
         dlg.Destroy()
+
+    def _show_read_date(self) -> None:
+        msg = self._msg_list.get_selected_message()
+        if msg is None or self._chat_id is None:
+            return
+        self._run_async(self._fetch_read_date(self._chat_id, int(msg["id"])))
+
+    async def _fetch_read_date(self, chat_id: int, message_id: int) -> None:
+        try:
+            res = await self._msg_svc.get_message_read_date(chat_id, message_id)
+            label = format_message_read_date(res)
+            wx.CallAfter(wx.MessageBox, label, "Message Read Time", wx.OK | wx.ICON_INFORMATION, self)
+        except Exception as err:
+            await self._bus.publish(SpeechAnnounceRequested(f"Read time unavailable. {plain(err)}", True))
 
     def _show_who_read(self) -> None:
         msg = self._msg_list.get_selected_message()
@@ -4696,7 +4967,6 @@ class ConversationPanel(wx.Panel):
             targets = dlg.get_selected_targets()
             send_copy, remove_caption = dlg.get_options()
             if targets:
-                self._selected_ids.clear()
                 self._run_async(
                     self._forward_to_targets(
                         self._chat_id,
@@ -4708,6 +4978,18 @@ class ConversationPanel(wx.Panel):
                 )
         dlg.Destroy()
 
+    def _clear_selected_ids_and_refresh(self, ids: list[int] | None = None) -> None:
+        target_ids = set(ids) if ids is not None else set(self._selected_ids)
+        if not target_ids:
+            return
+        self._selected_ids.difference_update(target_ids)
+        model = self._msg_list._model
+        for idx, m in enumerate(model.messages):
+            mid = int(m.get("id", 0) or 0)
+            if mid in target_ids:
+                model._text_cache.pop(mid, None)
+                model.RowChanged(idx)
+
     async def _forward_to_targets(
         self,
         from_chat_id: int,
@@ -4717,31 +4999,81 @@ class ConversationPanel(wx.Panel):
         send_copy: bool = False,
         remove_caption: bool = False,
     ) -> None:
-        sent = 0
+        sent: list[str] = []
+        failed_labels: list[str] = []
+        failed_targets: list[ForwardTarget] = []
         for target in targets:
             try:
                 cid = target.chat_id
                 if cid == 0 and target.user_id > 0:
                     chat = await self._chat_svc.open_or_create_private_chat(target.user_id)
                     cid = int(chat.get("id", 0))
-                if cid:
-                    await self._msg_svc.forward_messages(
-                        cid,
-                        from_chat_id,
-                        message_ids,
-                        send_copy=send_copy,
-                        remove_caption=remove_caption,
-                    )
-                    sent += 1
-            except Exception:
-                pass
+                if not cid:
+                    failed_labels.append(target.label)
+                    failed_targets.append(target)
+                    continue
+                await self._msg_svc.forward_messages(
+                    cid,
+                    from_chat_id,
+                    message_ids,
+                    send_copy=send_copy,
+                    remove_caption=remove_caption,
+                )
+                sent.append(target.label)
+            except Exception as exc:
+                failed_labels.append(f"{target.label} ({plain(exc)})")
+                failed_targets.append(target)
         if sent:
+            wx.CallAfter(self._clear_selected_ids_and_refresh, message_ids)
+        if sent and not failed_labels:
             await self._bus.publish(
-                SpeechAnnounceRequested(f"Forwarded to {sent} recipient(s)", True)
+                SpeechAnnounceRequested(f"Forwarded to {len(sent)} recipient(s)", True)
             )
-        else:
-            await self._bus.publish(
-                SpeechAnnounceRequested("Could not forward message", True)
+        elif failed_targets:
+            summary = (
+                f"Forwarded to {len(sent)} recipient(s). Failed: {', '.join(failed_labels)}"
+                if sent
+                else f"Could not forward message. Failed: {', '.join(failed_labels)}"
+            )
+            await self._bus.publish(SpeechAnnounceRequested(summary, True))
+            wx.CallAfter(
+                self._prompt_retry_forward,
+                from_chat_id,
+                message_ids,
+                failed_targets,
+                summary,
+                send_copy,
+                remove_caption,
+            )
+
+    def _prompt_retry_forward(
+        self,
+        from_chat_id: int,
+        message_ids: list[int],
+        failed_targets: list[ForwardTarget],
+        summary: str,
+        send_copy: bool,
+        remove_caption: bool,
+    ) -> None:
+        if not self or self.IsBeingDeleted() or not failed_targets:
+            return
+        if (
+            wx.MessageBox(
+                f"{summary}\n\nRetry forwarding to the failed recipient(s)?",
+                "Forward Failed",
+                wx.YES_NO | wx.NO_DEFAULT | wx.ICON_WARNING,
+                self,
+            )
+            == wx.YES
+        ):
+            self._run_async(
+                self._forward_to_targets(
+                    from_chat_id,
+                    message_ids,
+                    failed_targets,
+                    send_copy=send_copy,
+                    remove_caption=remove_caption,
+                )
             )
 
     def _pin_selected(self) -> None:
@@ -4887,11 +5219,23 @@ class ConversationPanel(wx.Panel):
         try:
             if dlg.ShowModal() == wx.ID_OK:
                 revoke = revoke_cb.GetValue() if revoke_cb is not None else False
-                self._selected_ids.clear()
-                self._audio_svc.play_earcon("delete")
-                self._run_async(self._msg_svc.delete_messages(self._chat_id, ids, revoke=revoke))
+                cid = self._chat_id
+                future = self._run_async(self._delete_messages_async(cid, ids, revoke))
+                if future is None:
+                    self._clear_selected_ids_and_refresh(ids)
         finally:
             dlg.Destroy()
+
+    async def _delete_messages_async(self, chat_id: int, ids: list[int], revoke: bool) -> None:
+        try:
+            await self._msg_svc.delete_messages(chat_id, ids, revoke=revoke)
+        except Exception as exc:
+            await self._bus.publish(
+                SpeechAnnounceRequested(f"Delete failed. {plain(exc)}", True)
+            )
+            return
+        wx.CallAfter(self._clear_selected_ids_and_refresh, ids)
+        self._audio_svc.play_earcon("delete")
 
     # --- Composer & Header Actions ---
 
@@ -5164,6 +5508,8 @@ class ConversationPanel(wx.Panel):
             try:
                 self._audio_svc.start_recording()
                 self._recording_chat_id = self._chat_id
+                self._recording_thread_id = self._message_thread_id
+                self._recording_reply_id = self._reply_to_id
                 self._set_recording_ui(True)
                 self._run_async(
                     self._bus.publish(
@@ -5175,12 +5521,18 @@ class ConversationPanel(wx.Panel):
                 )
             except Exception as err:
                 self._recording_chat_id = None
+                self._recording_thread_id = 0
+                self._recording_reply_id = 0
                 self._run_async(
                     self._bus.publish(SpeechAnnounceRequested(f"Microphone error. {plain(err)}", True))
                 )
         else:
             chat_id = self._recording_chat_id if self._recording_chat_id is not None else self._chat_id
+            thread_id = getattr(self, "_recording_thread_id", self._message_thread_id)
+            reply_id = getattr(self, "_recording_reply_id", 0)
             self._recording_chat_id = None
+            self._recording_thread_id = 0
+            self._recording_reply_id = 0
             # Immediately restore composer UI and show optimistic voice message in list
             self._set_recording_ui(False)
             temp_id = (
@@ -5194,12 +5546,23 @@ class ConversationPanel(wx.Panel):
                 if chat_id == self._chat_id
                 else 0
             )
-            self._run_async(self._finish_voice_recording(chat_id, temp_id))
+            self._run_async(
+                self._finish_voice_recording(chat_id, temp_id, reply_id=reply_id, thread_id=thread_id)
+            )
 
-    async def _finish_voice_recording(self, chat_id: int, temp_id: int = 0) -> None:
+    async def _finish_voice_recording(
+        self, chat_id: int, temp_id: int = 0, *, reply_id: int = 0, thread_id: int = 0
+    ) -> None:
         try:
             path, duration = await self._audio_svc.stop_recording()
-            message = await self._msg_svc.send_voice_note(chat_id, path, duration)
+            message = await self._msg_svc.send_voice_note(
+                chat_id,
+                path,
+                duration,
+                reply_to_message_id=reply_id,
+                message_thread_id=thread_id,
+                topic_kind=getattr(self, "_topic_kind", "forum"),
+            )
             wx.CallAfter(self._replace_optimistic, temp_id, message)
             await self._bus.publish(SpeechAnnounceRequested("Voice message sent", False))
         except Exception as err:
@@ -5242,10 +5605,15 @@ class ConversationPanel(wx.Panel):
     def _on_send(self, _event: wx.CommandEvent | None, *, when_online=False, **options) -> None:
         if self._chat_id is None:
             return
-        text = self._input_ctrl.GetValue().strip()
-        if text.startswith("/") and " — " in text:
+        raw_text = self._input_ctrl.GetValue()
+        if not raw_text.strip():
+            return
+        accepted_cmd = getattr(self, "_accepted_command_prefix", "")
+        self._accepted_command_prefix = ""
+        text = raw_text.rstrip("\r\n")
+        if accepted_cmd and text.startswith(accepted_cmd) and " — " in text:
             text = text.split(" — ", 1)[0].strip()
-        if not text:
+        if not text.strip():
             return
         reply_id = self._reply_to_id
         reply_quote = self._reply_quote
@@ -5295,6 +5663,122 @@ class ConversationPanel(wx.Panel):
                 )
             )
 
+    def _refresh_failed_sends_bar(self) -> None:
+        if not self or self.IsBeingDeleted() or not hasattr(self, "_failed_panel"):
+            return
+        key = (self._chat_id or 0, self._message_thread_id)
+        items = self._failed_sends.get(key) or []
+        if not items or self._chat_id is None:
+            if self._failed_panel.IsShown():
+                self._failed_panel.Hide()
+                self.Layout()
+            return
+        first = items[0]
+        snippet = str(first.get("text", "")).replace("\n", " ")[:60]
+        count = len(items)
+        reason = str(first.get("reason", "Send failed"))
+        if count == 1:
+            self._failed_label.SetLabel(f"Failed ({reason}): {snippet}")
+        else:
+            self._failed_label.SetLabel(f"{count} failed sends. Next ({reason}): {snippet}")
+        if not self._failed_panel.IsShown():
+            self._failed_panel.Show()
+        self.Layout()
+
+    def _enqueue_failed_send(
+        self,
+        cid: int,
+        thread: int,
+        text: str,
+        reason: str,
+        reply_id: int = 0,
+        reply_quote: str = "",
+        pending_mentions: list[tuple[Any, ...]] | None = None,
+        when_online: bool = False,
+        topic_kind: str = "forum",
+    ) -> None:
+        if not hasattr(self, "_failed_sends"):
+            self._failed_sends = {}
+        bucket = self._failed_sends.setdefault((cid, thread), [])
+        bucket.append(
+            {
+                "text": text,
+                "reason": reason,
+                "reply_id": reply_id,
+                "reply_quote": reply_quote,
+                "pending_mentions": list(pending_mentions or ()),
+                "when_online": when_online,
+                "topic_kind": topic_kind,
+            }
+        )
+        self._refresh_failed_sends_bar()
+
+    def _on_retry_failed_send(self, _event: wx.CommandEvent) -> None:
+        if self._chat_id is None:
+            return
+        key = (self._chat_id, self._message_thread_id)
+        bucket = self._failed_sends.get(key) or []
+        if not bucket:
+            self._refresh_failed_sends_bar()
+            return
+        item = bucket.pop(0)
+        if not bucket:
+            self._failed_sends.pop(key, None)
+        self._refresh_failed_sends_bar()
+        cid, tid = key
+        text = str(item["text"])
+        reply_id = int(item.get("reply_id", 0) or 0)
+        reply_quote = str(item.get("reply_quote", "") or "")
+        mentions = list(item.get("pending_mentions") or ())
+        when_online = bool(item.get("when_online", False))
+        temp_id = (
+            self._append_optimistic_message(
+                cid,
+                {"@type": "messageText", "text": {"text": text, "entities": []}},
+                reply_id=reply_id,
+            )
+            if not when_online
+            else 0
+        )
+        future = self._run_async(
+            self._send_text_async(
+                cid,
+                text,
+                reply_id,
+                reply_quote,
+                tid,
+                when_online,
+                pending_mentions=mentions,
+            )
+        )
+        if future is not None:
+            future.add_done_callback(
+                lambda f: wx.CallAfter(
+                    self._send_finished,
+                    f,
+                    cid,
+                    tid,
+                    text,
+                    when_online,
+                    temp_id,
+                    reply_id,
+                    reply_quote,
+                    mentions,
+                )
+            )
+
+    def _on_discard_failed_send(self, _event: wx.CommandEvent) -> None:
+        if self._chat_id is None:
+            return
+        key = (self._chat_id, self._message_thread_id)
+        bucket = self._failed_sends.get(key) or []
+        if bucket:
+            bucket.pop(0)
+            if not bucket:
+                self._failed_sends.pop(key, None)
+        self._refresh_failed_sends_bar()
+        self._bus.publish_soon(SpeechAnnounceRequested("Discarded failed message.", True))
+
     def _send_finished(
         self,
         future,
@@ -5307,14 +5791,31 @@ class ConversationPanel(wx.Panel):
         reply_quote="",
         pending_mentions=None,
     ):
-        if not self or self.IsBeingDeleted() or future.cancelled():
+        if not self or self.IsBeingDeleted():
+            return
+        if future.cancelled():
+            if cid == self._chat_id:
+                self._remove_optimistic_message(temp_id)
+            self._enqueue_failed_send(
+                cid,
+                thread,
+                text,
+                "Cancelled",
+                reply_id=reply_id,
+                reply_quote=reply_quote,
+                pending_mentions=pending_mentions,
+                when_online=online,
+                topic_kind=getattr(self, "_topic_kind", "forum"),
+            )
+            self._show_send_error("Cancelled")
             return
         error = future.exception()
         if error:
+            restore_text = getattr(error, "unsent_text", None) or text
+            sent_some = getattr(error, "sent_count", 0) > 0
+            reason = plain(error)
             if cid == self._chat_id:
                 self._remove_optimistic_message(temp_id)
-                restore_text = getattr(error, "unsent_text", None) or text
-                sent_some = getattr(error, "sent_count", 0) > 0
                 if thread == self._message_thread_id and not self._input_ctrl.GetValue():
                     self._input_ctrl.SetValue(restore_text)
                     self._sync_send_voice_button()
@@ -5328,7 +5829,35 @@ class ConversationPanel(wx.Panel):
                         self._msg_label.SetLabel("&Reply:")
                     if pending_mentions:
                         self._pending_mentions = list(pending_mentions)
+                else:
+                    # Keep the failed message queued without overwriting the user's new draft.
+                    self._enqueue_failed_send(
+                        cid,
+                        thread,
+                        restore_text,
+                        reason,
+                        reply_id=reply_id if not sent_some else 0,
+                        reply_quote=reply_quote,
+                        pending_mentions=pending_mentions,
+                        when_online=online,
+                        topic_kind=getattr(self, "_topic_kind", "forum"),
+                    )
                 self._show_send_error(error)
+            else:
+                self._enqueue_failed_send(
+                    cid,
+                    thread,
+                    restore_text,
+                    reason,
+                    reply_id=reply_id if not sent_some else 0,
+                    reply_quote=reply_quote,
+                    pending_mentions=pending_mentions,
+                    when_online=online,
+                    topic_kind=getattr(self, "_topic_kind", "forum"),
+                )
+                self._bus.publish_soon(
+                    SpeechAnnounceRequested(f"Message not sent in another chat. {reason}", True)
+                )
             return
         if online:
             self._bus.publish_soon(SpeechAnnounceRequested("Scheduled for next online.", True))
@@ -5371,49 +5900,16 @@ class ConversationPanel(wx.Panel):
                 if parsed.get("text"):
                     send_text = str(parsed["text"])
                     entities = list(parsed.get("entities", ()))
-            except Exception:
-                pass
+            except Exception as exc:
+                raise RuntimeError(
+                    f"Formatting could not be parsed ({plain(exc)}). Edit the message or remove formatting before sending."
+                ) from exc
         if _msg_utf16_len(send_text) > SAFE_MESSAGE_UTF16_UNITS:
             sub_parts = split_telegram_message(chunk, max_units=max(256, SAFE_MESSAGE_UTF16_UNITS // 2))
             if len(sub_parts) > 1:
                 results: list[Any] = []
                 for sub_idx, sub in enumerate(sub_parts):
-                    results.extend(
-                        await self._send_chunk_with_split_fallback(
-                            chat_id,
-                            sub,
-                            reply_to_message_id=reply_to_message_id if sub_idx == 0 else 0,
-                            reply_quote_text=reply_quote_text if sub_idx == 0 else "",
-                            message_thread_id=message_thread_id,
-                            when_online=when_online,
-                            remaining_mentions=remaining_mentions,
-                            **options,
-                        )
-                    )
-                return results
-        if remaining_mentions:
-            mention_entities = build_mention_entities(send_text, remaining_mentions)
-            if mention_entities:
-                entities = merge_text_entities(entities, mention_entities)
-        try:
-            res = await self._msg_svc.send_text(
-                chat_id,
-                send_text,
-                reply_to_message_id=reply_to_message_id,
-                reply_quote_text=reply_quote_text,
-                message_thread_id=message_thread_id,
-                entities=entities,
-                when_online=when_online,
-                **options,
-            )
-            return [res]
-        except Exception as exc:
-            if "MESSAGE_TOO_LONG" in str(exc).upper() and _msg_utf16_len(chunk) > 256:
-                half_limit = max(256, _msg_utf16_len(chunk) // 2)
-                sub_parts = split_telegram_message(chunk, max_units=half_limit)
-                if len(sub_parts) > 1:
-                    results = []
-                    for sub_idx, sub in enumerate(sub_parts):
+                    try:
                         results.extend(
                             await self._send_chunk_with_split_fallback(
                                 chat_id,
@@ -5426,6 +5922,72 @@ class ConversationPanel(wx.Panel):
                                 **options,
                             )
                         )
+                    except Exception as sub_exc:
+                        sub_sent = len(results) + int(getattr(sub_exc, "sent_count", 0))
+                        tail = getattr(sub_exc, "unsent_text", None) or sub
+                        rest = [tail, *sub_parts[sub_idx + 1 :]]
+                        if sub_sent > 0:
+                            setattr(sub_exc, "sent_count", sub_sent)
+                            setattr(sub_exc, "unsent_text", "\n\n".join(rest))
+                        raise
+                return results
+        if remaining_mentions:
+            chunk_mentions, leftover = partition_mentions_for_chunk(
+                send_text, 0, remaining_mentions
+            )
+            legacy = [m for m in leftover if len(m) < 4]
+            mention_entities = build_mention_entities(send_text, [*chunk_mentions, *legacy])
+            if mention_entities:
+                entities = merge_text_entities(entities, mention_entities)
+                # Drop consumed exact-span mentions and only the first matching legacy entry.
+                remaining_mentions[:] = [m for m in leftover if len(m) >= 4]
+                if legacy:
+                    # Keep unmatched legacy mentions for later chunks.
+                    matched_legacy = build_mention_entities(send_text, legacy)
+                    remaining_count = len(legacy) - len(matched_legacy)
+                    if remaining_count > 0:
+                        remaining_mentions.extend(legacy[-remaining_count:])
+        try:
+            res = await self._msg_svc.send_text(
+                chat_id,
+                send_text,
+                reply_to_message_id=reply_to_message_id,
+                reply_quote_text=reply_quote_text,
+                message_thread_id=message_thread_id,
+                topic_kind=getattr(self, "_topic_kind", "forum"),
+                entities=entities,
+                when_online=when_online,
+                **options,
+            )
+            return [res]
+        except Exception as exc:
+            if "MESSAGE_TOO_LONG" in str(exc).upper() and _msg_utf16_len(chunk) > 256:
+                half_limit = max(256, _msg_utf16_len(chunk) // 2)
+                sub_parts = split_telegram_message(chunk, max_units=half_limit)
+                if len(sub_parts) > 1:
+                    results = []
+                    for sub_idx, sub in enumerate(sub_parts):
+                        try:
+                            results.extend(
+                                await self._send_chunk_with_split_fallback(
+                                    chat_id,
+                                    sub,
+                                    reply_to_message_id=reply_to_message_id if sub_idx == 0 else 0,
+                                    reply_quote_text=reply_quote_text if sub_idx == 0 else "",
+                                    message_thread_id=message_thread_id,
+                                    when_online=when_online,
+                                    remaining_mentions=remaining_mentions,
+                                    **options,
+                                )
+                            )
+                        except Exception as sub_exc:
+                            sub_sent = len(results) + int(getattr(sub_exc, "sent_count", 0))
+                            tail = getattr(sub_exc, "unsent_text", None) or sub
+                            rest = [tail, *sub_parts[sub_idx + 1 :]]
+                            if sub_sent > 0:
+                                setattr(sub_exc, "sent_count", sub_sent)
+                                setattr(sub_exc, "unsent_text", "\n\n".join(rest))
+                            raise
                     return results
             raise
 
@@ -5438,7 +6000,7 @@ class ConversationPanel(wx.Panel):
         thread_id: int,
         when_online: bool = False,
         *,
-        pending_mentions: list[tuple[int, str]] | None = None,
+        pending_mentions: list[tuple[Any, ...]] | None = None,
         **options,
     ) -> Any:
         normalized = normalize_message_newlines(text)
@@ -5448,7 +6010,15 @@ class ConversationPanel(wx.Panel):
         first_result: Any = None
         sent_count = 0
         remaining_mentions = list(pending_mentions or ())
+        cursor = 0
         for idx, part in enumerate(parts):
+            pos = normalized.find(part, cursor)
+            if pos < 0:
+                pos = cursor
+            chunk_mentions, remaining_mentions = partition_mentions_for_chunk(
+                part, pos, remaining_mentions
+            )
+            cursor = pos + len(part)
             try:
                 results = await self._send_chunk_with_split_fallback(
                     chat_id,
@@ -5457,7 +6027,7 @@ class ConversationPanel(wx.Panel):
                     reply_quote_text=reply_quote if idx == 0 else "",
                     message_thread_id=thread_id,
                     when_online=when_online,
-                    remaining_mentions=remaining_mentions,
+                    remaining_mentions=chunk_mentions,
                     **options,
                 )
             except Exception as exc:
@@ -5491,54 +6061,152 @@ class ConversationPanel(wx.Panel):
     def _on_search_chat(self, _event: wx.CommandEvent) -> None:
         if self._chat_id is None:
             return
-        query = wx.GetTextFromUser("Search messages in this chat:", "Search Chat", "", self)
+        topic_id = self._message_thread_id
+        if topic_id > 0:
+            with wx.SingleChoiceDialog(
+                self,
+                "Choose where to search:",
+                "Search Scope",
+                ["This topic", "Entire group"],
+            ) as scope_dlg:
+                if scope_dlg.ShowModal() != wx.ID_OK:
+                    return
+                if scope_dlg.GetSelection() == 1:
+                    topic_id = 0
+        scope_label = "this topic" if topic_id > 0 else "this chat"
+        query = wx.GetTextFromUser(
+            f"Search messages in {scope_label}:", "Search Chat", "", self
+        )
         if query:
-            self._run_async(self._perform_search(self._chat_id, query))
+            self._chat_search_seq = getattr(self, "_chat_search_seq", 0) + 1
+            seq = self._chat_search_seq
+            self._bus.publish_soon(
+                SpeechAnnounceRequested(f"Searching {scope_label} for {query}.", False)
+            )
+            self._run_async(
+                self._perform_search(
+                    self._chat_id,
+                    query,
+                    seq=seq,
+                    topic_id=topic_id,
+                )
+            )
 
-    async def _perform_search(self, chat_id: int, query: str) -> None:
+    async def _perform_search(
+        self,
+        chat_id: int,
+        query: str,
+        *,
+        seq: int = 0,
+        topic_id: int = 0,
+        from_message_id: int = 0,
+    ) -> None:
         try:
-            results = await self._msg_svc.search_chat_messages(chat_id, query)
-            wx.CallAfter(self._show_search_results, chat_id, results)
+            kwargs: dict[str, Any] = {"from_message_id": from_message_id}
+            if topic_id > 0:
+                kwargs["topic_id"] = topic_id
+                kwargs["topic_kind"] = getattr(self, "_topic_kind", "forum")
+            results = await self._msg_svc.search_chat_messages(chat_id, query, **kwargs)
+            wx.CallAfter(
+                self._show_search_results, chat_id, results, query, seq, topic_id
+            )
         except Exception as exc:
-            await self._bus.publish(SpeechAnnounceRequested(f"Search failed. {plain(exc)}", True))
+            wx.CallAfter(self._show_search_error, chat_id, seq, plain(exc))
 
-    def _show_search_results(self, cid, results):
+    def _show_search_error(self, cid: int, seq: int, message: str) -> None:
         if not self or cid != self._chat_id:
             return
+        if seq and seq != getattr(self, "_chat_search_seq", 0):
+            return
+        self._active_action = f"Search failed: {message}"
+        self._update_header()
+        self._bus.publish_soon(SpeechAnnounceRequested(f"Search failed. {message}", True))
+
+    def _show_search_results(
+        self,
+        cid: int,
+        results: list[dict[str, Any]],
+        query: str = "",
+        seq: int = 0,
+        topic_id: int = 0,
+    ) -> None:
+        if not self or cid != self._chat_id:
+            return
+        if seq and seq != getattr(self, "_chat_search_seq", 0):
+            return
         if not results:
+            self._active_action = "No matching messages found."
+            self._update_header()
             self._bus.publish_soon(SpeechAnnounceRequested("No messages found.", True))
             return
         labels = [self._get_sender_name(m) + " — " + format_message_body(m) for m in results]
-        with wx.SingleChoiceDialog(self, "Open a matching message", "Search results", labels) as dlg:
+        has_more = len(results) >= 50
+        if has_more:
+            labels.append("Load older search results...")
+        title = "Search results (this topic)" if topic_id > 0 else "Search results"
+        with wx.SingleChoiceDialog(self, "Open a matching message", title, labels) as dlg:
             if dlg.ShowModal() == wx.ID_OK and cid == self._chat_id:
-                self._jump_to_message_id(results[dlg.GetSelection()]["id"])
+                sel = dlg.GetSelection()
+                if has_more and sel == len(results):
+                    oldest_id = int(results[-1].get("id", 0) or 0)
+                    self._run_async(
+                        self._perform_search(
+                            cid,
+                            query,
+                            seq=seq,
+                            topic_id=topic_id,
+                            from_message_id=oldest_id,
+                        )
+                    )
+                elif 0 <= sel < len(results):
+                    self._jump_to_message_id(results[sel]["id"])
 
     def _on_jump_unread_mention(self, _event: wx.CommandEvent) -> None:
         if self._chat_id is not None:
-            self._run_async(self._jump_unread_filtered(self._chat_id, "searchMessagesFilterUnreadMention"))
+            self._run_async(
+                self._jump_unread_filtered(
+                    self._chat_id,
+                    "searchMessagesFilterUnreadMention",
+                    thread_id=self._message_thread_id,
+                )
+            )
 
     def _on_jump_unread_reaction(self, _event: wx.CommandEvent) -> None:
         if self._chat_id is not None:
-            self._run_async(self._jump_unread_filtered(self._chat_id, "searchMessagesFilterUnreadReaction"))
+            self._run_async(
+                self._jump_unread_filtered(
+                    self._chat_id,
+                    "searchMessagesFilterUnreadReaction",
+                    thread_id=self._message_thread_id,
+                )
+            )
 
-    async def _jump_unread_filtered(self, chat_id: int, filter_type: str) -> None:
+    async def _jump_unread_filtered(
+        self, chat_id: int, filter_type: str, *, thread_id: int = 0
+    ) -> None:
         try:
             msgs = await self._msg_svc.search_chat_messages(
                 chat_id, "", limit=1, filter_type=filter_type
             )
+            if chat_id != self._chat_id or thread_id != self._message_thread_id:
+                return
             if msgs:
                 target_id = int(msgs[0].get("id", 0))
                 if target_id > 0:
-                    wx.CallAfter(self._jump_to_message_id, target_id)
+                    wx.CallAfter(self._jump_unread_if_current, chat_id, thread_id, target_id)
                     return
-            if filter_type == "searchMessagesFilterUnreadMention":
-                await self._msg_svc.read_all_chat_mentions(chat_id)
-                await self._bus.publish(SpeechAnnounceRequested("All mentions read", True))
-            else:
-                await self._msg_svc.read_all_chat_reactions(chat_id)
-                await self._bus.publish(SpeechAnnounceRequested("All reactions read", True))
+            # Never silently mark everything read when navigation returns no match.
+            noun = "mentions" if filter_type == "searchMessagesFilterUnreadMention" else "reactions"
+            await self._bus.publish(SpeechAnnounceRequested(f"No unread {noun} found.", True))
         except Exception as err:
             await self._bus.publish(SpeechAnnounceRequested(f"Search error. {plain(err)}", True))
+
+    def _jump_unread_if_current(self, chat_id: int, thread_id: int, target_id: int) -> None:
+        if not self or self.IsBeingDeleted():
+            return
+        if chat_id != self._chat_id or thread_id != self._message_thread_id:
+            return
+        self._jump_to_message_id(target_id)
 
     def _start_call(self) -> None:
         if self._chat_id is None or not self._chat_svc.can_start_or_join_call(self._chat_id):

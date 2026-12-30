@@ -296,6 +296,7 @@ class MainFrame(wx.Frame):
             on_open_call=self._on_call_bar_open,
             on_toggle_mute=self._on_call_bar_mute,
             on_hang_up=self._on_call_bar_hangup,
+            on_end_group_call=self._on_call_bar_end_group_call,
             on_layout_changed=self._on_media_bar_layout,
         )
         self._media_bar = GlobalMediaBar(
@@ -477,7 +478,7 @@ class MainFrame(wx.Frame):
         if self._chats_panel.IsShown() != show:
             focus = wx.Window.FindFocus()
             if not show and focus is not None and self._chats_panel.IsDescendant(focus):
-                self._conv_panel._msg_list.SetFocus()
+                self._conv_panel._focus_open_target()
             self._chats_panel.Show(show)
         self._container.Layout()
         if event is not None:
@@ -498,9 +499,25 @@ class MainFrame(wx.Frame):
             self._call_svc.set_muted(call_id, not sess.is_muted)
             self._call_bar.refresh()
 
-    def _on_call_bar_hangup(self, call_id: int | None, _gc_id: int | None) -> None:
+    def _on_call_bar_hangup(self, call_id: int | None, gc_id: int | None) -> None:
         if call_id is not None:
             self._run_async(self._call_svc.hang_up(call_id))
+        elif gc_id is not None and hasattr(self._call_svc, "leave_group_call"):
+            self._run_async(self._call_svc.leave_group_call(gc_id))
+
+    def _on_call_bar_end_group_call(self, gc_id: int) -> None:
+        if not hasattr(self._call_svc, "end_group_call"):
+            return
+        if (
+            wx.MessageBox(
+                "End this voice chat for everyone?",
+                "End Voice Chat",
+                wx.YES_NO | wx.NO_DEFAULT | wx.ICON_WARNING,
+                self,
+            )
+            == wx.YES
+        ):
+            self._run_async(self._call_svc.end_group_call(gc_id))
 
     def _on_char_hook(self, event: wx.KeyEvent) -> None:
         code = event.GetKeyCode()
@@ -519,8 +536,10 @@ class MainFrame(wx.Frame):
         focus = wx.Window.FindFocus()
         in_chats = focus is not None and self._chats_panel.IsDescendant(focus)
         if code == wx.WXK_F6 and self._conv_panel.IsShown() and self._chats_panel.IsShown():
-            target = self._conv_panel._msg_list if in_chats else self._chat_list
-            target.SetFocus()
+            if in_chats:
+                self._conv_panel._focus_open_target()
+            else:
+                self._chat_list.SetFocus()
             return
         if (in_chats and code == wx.WXK_PAGEDOWN and event.GetModifiers() == wx.MOD_CONTROL
                 and self._search_ctrl.GetValue().strip()):
@@ -536,6 +555,10 @@ class MainFrame(wx.Frame):
         if self._conv_panel.IsShown() and event.GetModifiers() == wx.MOD_ALT and ord("1") <= code <= ord("9"):
             self.integrated.review(code - ord("0"))
             return
+        if code == wx.WXK_ESCAPE and self._conv_panel.IsShown() and self._conv_panel._suggestions_list.IsShown():
+            self._conv_panel._hide_suggestions()
+            self._conv_panel._input_ctrl.SetFocus()
+            return
         if code == wx.WXK_ESCAPE and self._conv_panel.IsShown() and self._conv_panel._audio_svc.is_recording:
             self._conv_panel._cancel_voice_recording()
             return
@@ -545,7 +568,13 @@ class MainFrame(wx.Frame):
         if code == wx.WXK_ESCAPE and self._conv_panel.IsShown():
             self._show_chat_list()
             return
-        if self._conv_panel.IsShown() and event.GetModifiers() == wx.MOD_CONTROL and code == ord("R"):
+        if (
+            self._conv_panel.IsShown()
+            and not in_chats
+            and event.GetModifiers() == wx.MOD_CONTROL
+            and code == ord("R")
+            and not event.IsAutoRepeat()
+        ):
             self._conv_panel._on_toggle_voice_record(None)
             return
         if event.GetModifiers() == wx.MOD_CONTROL and code in (ord("K"), ord("F")):
@@ -687,11 +716,22 @@ class MainFrame(wx.Frame):
         ]
         if self._folder_choice.GetStrings() != labels:
             self._folder_choice.SetItems(labels)
-        sel = 0
+        sel = -1
         for idx, (lt, fid, uo) in enumerate(choices):
             if (lt, fid, uo) == (self._current_list, self._current_folder_id, self._unread_only):
                 sel = idx
                 break
+        if sel < 0:
+            # Active custom folder was deleted remotely; fall back cleanly to All Chats.
+            self._current_list = "chatListMain"
+            self._current_folder_id = 0
+            self._unread_only = False
+            sel = 0
+            self._folder_choice.SetSelection(0)
+            self._update_title()
+            self._refresh_chats()
+            self.SetStatusText("Active folder was removed; switched to All Chats.")
+            return
         self._folder_choice.SetSelection(sel)
 
     def _on_folder_selected(self, _event: wx.CommandEvent) -> None:
@@ -1081,50 +1121,91 @@ class MainFrame(wx.Frame):
         ))
 
     async def _perform_live_search(self, query: str, seq: int, category: str, offset: str) -> None:
+        import asyncio
+
         rows: list[_ChatRow] = []
-        if not offset and category == "All results":
-            await self._search_people_and_chats(query, rows)
-        failed = False
-        try:
-            msgs, next_offset = await self._msg_svc.search_messages_page(
-                query, limit=15, category=category, offset=offset
-            )
-            for m in msgs:
-                cid = int(m.get("chat_id", 0))
-                mid = int(m.get("id", 0))
-                ctitle = self._client.chats.get(cid, {}).get("title", f"Chat {cid}")
-                label = f"Message in {ctitle}"
-                if not self._settings_svc.prefs.private_previews:
-                    text = format_chat_last_message(m, self._client, chat=self._client.chats.get(cid), max_len=70)
-                    if text:
-                        label += f": {text}"
-                rows.append(
-                    _ChatRow(
-                        kind="search_message",
-                        chat_id=cid,
-                        label=label,
-                        message_id=mid,
-                    )
+        source_errors: list[str] = []
+
+        async def _messages_part() -> tuple[list[_ChatRow], str, bool]:
+            part_rows: list[_ChatRow] = []
+            try:
+                msgs, nxt = await self._msg_svc.search_messages_page(
+                    query, limit=15, category=category, offset=offset
                 )
-        except Exception:
-            failed = True
-            next_offset = offset
+                for m in msgs:
+                    cid = int(m.get("chat_id", 0))
+                    mid = int(m.get("id", 0))
+                    ctitle = self._client.chats.get(cid, {}).get("title", f"Chat {cid}")
+                    label = f"Message in {ctitle}"
+                    if not self._settings_svc.prefs.private_previews:
+                        text = format_chat_last_message(
+                            m, self._client, chat=self._client.chats.get(cid), max_len=70
+                        )
+                        if text:
+                            label += f": {text}"
+                    part_rows.append(
+                        _ChatRow(kind="search_message", chat_id=cid, label=label, message_id=mid)
+                    )
+                return part_rows, nxt, False
+            except Exception:
+                return part_rows, offset, True
 
-        wx.CallAfter(self._apply_search_rows, seq, query, rows, failed, offset, next_offset)
+        if not offset and category == "All results":
+            people_rows: list[_ChatRow] = []
+            (_, _errs), (msg_rows, next_offset, failed) = await asyncio.gather(
+                self._search_people_and_chats(query, people_rows, source_errors),
+                _messages_part(),
+            )
+            rows.extend(people_rows)
+            rows.extend(msg_rows)
+        else:
+            msg_rows, next_offset, failed = await _messages_part()
+            rows.extend(msg_rows)
 
-    async def _search_people_and_chats(self, query: str, rows: list[_ChatRow]) -> None:
+        wx.CallAfter(
+            self._apply_search_rows, seq, query, rows, failed, offset, next_offset, source_errors
+        )
+
+    async def _search_people_and_chats(
+        self, query: str, rows: list[_ChatRow], errors: list[str] | None = None
+    ) -> tuple[list[_ChatRow], list[str]]:
+        import asyncio
+
+        failed_sources = errors if errors is not None else []
         seen_cids: set[int] = set()
-        try:
-            local_chats = await self._chat_svc.search_chats_local(query, limit=15)
+
+        async def _local() -> tuple[str, list[dict[str, Any]] | None]:
+            try:
+                return "local chats", await self._chat_svc.search_chats_local(query, limit=15)
+            except Exception:
+                return "local chats", None
+
+        async def _contacts() -> tuple[str, list[dict[str, Any]] | None]:
+            try:
+                return "contacts", await self._chat_svc.search_contacts(query, limit=10)
+            except Exception:
+                return "contacts", None
+
+        async def _public() -> tuple[str, list[dict[str, Any]] | None]:
+            try:
+                return "public chats", await self._chat_svc.search_public_chats(query)
+            except Exception:
+                return "public chats", None
+
+        (l_name, local_chats), (c_name, contacts), (p_name, public_chats) = await asyncio.gather(
+            _local(), _contacts(), _public()
+        )
+        if local_chats is None:
+            failed_sources.append(l_name)
+        else:
             for c in local_chats:
                 cid = int(c["id"])
                 seen_cids.add(cid)
                 rows.append(_ChatRow(kind="chat", chat_id=cid, label=f"Chat: {c.get('title', cid)}"))
-        except Exception:
-            pass
 
-        try:
-            contacts = await self._chat_svc.search_contacts(query, limit=10)
+        if contacts is None:
+            failed_sources.append(c_name)
+        else:
             for u in contacts:
                 uid = int(u["id"])
                 name = f"{u.get('first_name', '')} {u.get('last_name', '')}".strip() or f"User {uid}"
@@ -1132,11 +1213,10 @@ class MainFrame(wx.Frame):
                 tag = "Bot" if u.get("type", {}).get("@type") == "userTypeBot" else "Contact"
                 lbl = f"{tag}: {name}" + (f" (@{uname})" if uname else "")
                 rows.append(_ChatRow(kind="contact_user", chat_id=0, label=lbl, user_id=uid))
-        except Exception:
-            pass
 
-        try:
-            public_chats = await self._chat_svc.search_public_chats(query)
+        if public_chats is None:
+            failed_sources.append(p_name)
+        else:
             for c in public_chats:
                 cid = int(c["id"])
                 if cid in seen_cids:
@@ -1152,11 +1232,17 @@ class MainFrame(wx.Frame):
                     sg = self._client.supergroups.get(int(ctype.get("supergroup_id", 0)), {})
                     tag = "Channel" if sg.get("is_channel") else "Group"
                 rows.append(_ChatRow(kind="chat", chat_id=cid, label=f"{tag}: {c.get('title', cid)}"))
-        except Exception:
-            pass
+        return rows, failed_sources
 
     def _apply_search_rows(
-        self, seq: int, query: str, rows: list[_ChatRow], failed: bool, offset: str, next_offset: str
+        self,
+        seq: int,
+        query: str,
+        rows: list[_ChatRow],
+        failed: bool,
+        offset: str,
+        next_offset: str,
+        source_errors: list[str] | None = None,
     ) -> None:
         if not self or seq != self._search_seq or self._search_ctrl.GetValue().strip() != query:
             return
@@ -1179,6 +1265,8 @@ class MainFrame(wx.Frame):
             status += " Ctrl+Page Down for more."
         elif offset:
             status += " End of results."
+        if source_errors:
+            status += f" Unavailable: {', '.join(source_errors)}."
         self._search_status(status)
 
     def _on_chat_list_key(self, event: wx.KeyEvent) -> None:
@@ -1204,13 +1292,33 @@ class MainFrame(wx.Frame):
             event.Skip()
 
     async def _jump_chat_list_to_end(self, list_type: str, folder_id: int) -> None:
+        seq = self._search_seq
         try:
             await self._chat_svc.load_all_chats(list_type=list_type, folder_id=folder_id)
-        except Exception:
+        except Exception as exc:
+            wx.CallAfter(
+                self.SetStatusText,
+                f"Could not load the end of the chat list: {plain(exc)}",
+            )
             return
-        wx.CallAfter(self._select_last_chat_row)
+        wx.CallAfter(self._select_last_chat_row, list_type, folder_id, seq)
 
-    def _select_last_chat_row(self) -> None:
+    def _select_last_chat_row(
+        self,
+        list_type: str | None = None,
+        folder_id: int | None = None,
+        search_seq: int | None = None,
+    ) -> None:
+        if not self or self.IsBeingDeleted():
+            return
+        if list_type is not None and (
+            list_type != self._current_list
+            or folder_id != self._current_folder_id
+            or search_seq != self._search_seq
+            or self._search_ctrl.GetValue().strip()
+        ):
+            return
+        self._refresh_chats()
         count = self._chat_list._model.GetCount()
         if count > 0:
             self._chat_list.select_row(count - 1)

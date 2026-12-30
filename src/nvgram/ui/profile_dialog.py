@@ -110,6 +110,8 @@ class _MediaTabPanel(wx.Panel):
 
         self._list = _LazyListCtrl(self, title)
         sizer.Add(self._list, 1, wx.LEFT | wx.RIGHT | wx.BOTTOM | wx.EXPAND, 8)
+        self._status_lbl = wx.StaticText(self, label="")
+        sizer.Add(self._status_lbl, 0, wx.LEFT | wx.RIGHT | wx.BOTTOM | wx.EXPAND, 8)
         btn_row = wx.BoxSizer(wx.HORIZONTAL)
         self._action_btn = wx.Button(self, label="Download")
         self._action_btn.Disable()
@@ -120,7 +122,11 @@ class _MediaTabPanel(wx.Panel):
             self._jump_btn = wx.Button(self, label="&Show in Chat")
             self._jump_btn.Disable()
             self._jump_btn.Bind(wx.EVT_BUTTON, lambda _e: self._jump_selected())
-            btn_row.Add(self._jump_btn, 0)
+            btn_row.Add(self._jump_btn, 0, wx.RIGHT, 6)
+        self._retry_btn = wx.Button(self, label="&Retry")
+        self._retry_btn.Hide()
+        self._retry_btn.Bind(wx.EVT_BUTTON, self._on_retry_page)
+        btn_row.Add(self._retry_btn, 0)
         sizer.Add(btn_row, 0, wx.LEFT | wx.RIGHT | wx.BOTTOM, 8)
         self.SetSizer(sizer)
 
@@ -196,11 +202,26 @@ class _MediaTabPanel(wx.Panel):
             if gen != self._search_gen:
                 return
             wx.CallAfter(self._apply_batch, batch, reset, gen)
-        except Exception:
-            pass
-        finally:
+        except Exception as exc:
             if gen == self._search_gen:
                 self._loading = False
+            wx.CallAfter(self._report_page_error, str(exc), gen)
+
+    def _on_retry_page(self, _event: wx.CommandEvent) -> None:
+        self._retry_btn.Hide()
+        self._status_lbl.SetLabel("Loading...")
+        self.Layout()
+        reset = not bool(self._messages)
+        self._run_async(self._fetch_next_page(reset=reset, gen=self._search_gen))
+
+    def _report_page_error(self, message: str, gen: int) -> None:
+        if not self or self.IsBeingDeleted() or gen != self._search_gen:
+            return
+        self._loading = False
+        self._status_lbl.SetLabel(f"Could not load more items: {message}")
+        self._retry_btn.Show()
+        self.Layout()
+        self._bus.publish_soon(SpeechAnnounceRequested(f"Could not load more items. {message}", True))
 
     def _apply_batch(
         self, batch: list[dict[str, Any]], reset: bool, gen: int | None = None
@@ -209,6 +230,9 @@ class _MediaTabPanel(wx.Panel):
             return
         if gen is not None and gen != self._search_gen:
             return
+        self._loading = False
+        self._retry_btn.Hide()
+        self._status_lbl.SetLabel("")
         if reset:
             self._messages = []
             self._list.model.set_labels([])
@@ -525,6 +549,7 @@ class ProfileDialog(wx.Dialog):
         self._members_tab_idx: int | None = None
         self._info_rows: list[tuple[str, str]] = []
         self._info_description: str = ""
+        self._info_note: str = ""
         self._info_member_count: int = 0
         self._info_invite_link: str = ""
         self._is_blocked: bool = False
@@ -574,10 +599,19 @@ class ProfileDialog(wx.Dialog):
         self._info_list.Bind(wx.EVT_KEY_DOWN, self._on_info_key)
         self._info_list.Bind(wx.EVT_CONTEXT_MENU, self._on_info_context_menu)
         info_sizer.Add(self._info_list, 1, wx.ALL | wx.EXPAND, 8)
+        self._details_retry_target: tuple[str, int] | None = None
+        self._details_status = wx.StaticText(info_panel, label="")
+        info_sizer.Add(self._details_status, 0, wx.LEFT | wx.RIGHT | wx.BOTTOM | wx.EXPAND, 8)
+        info_btn_row = wx.BoxSizer(wx.HORIZONTAL)
         self._copy_info_btn = wx.Button(info_panel, label="Copy &Value")
         self._copy_info_btn.SetName("Copy selected profile value")
         self._copy_info_btn.Disable()
-        info_sizer.Add(self._copy_info_btn, 0, wx.LEFT | wx.RIGHT | wx.BOTTOM, 8)
+        self._details_retry_btn = wx.Button(info_panel, label="&Retry Details")
+        self._details_retry_btn.Hide()
+        self._details_retry_btn.Bind(wx.EVT_BUTTON, self._on_retry_details)
+        info_btn_row.Add(self._copy_info_btn, 0, wx.RIGHT, 6)
+        info_btn_row.Add(self._details_retry_btn, 0)
+        info_sizer.Add(info_btn_row, 0, wx.LEFT | wx.RIGHT | wx.BOTTOM, 8)
         info_panel.SetSizer(info_sizer)
         notebook.AddPage(info_panel, "Info")
 
@@ -745,6 +779,8 @@ class ProfileDialog(wx.Dialog):
                     rows.append(("Phone", f"+{phone}"))
             if self._info_description:
                 rows.append(("Bio", self._info_description))
+            if self._info_note:
+                rows.append(("Note", self._info_note))
         elif ctype_name == "chatTypeSecret":
             rows.append(("Type", "Secret Chat (End-to-End Encrypted)"))
             subtitle_parts.append("End-to-End Encrypted")
@@ -887,23 +923,67 @@ class ProfileDialog(wx.Dialog):
                 if len(batch) < 100:
                     break
             bio = (full.get("bio") or {}).get("text", "")
+            note = (full.get("note") or {}).get("text", "")
             is_blocked = bool(
                 full.get("block_list") is not None
                 or full.get("is_blocked", False)
             )
-            wx.CallAfter(self._apply_user_loaded, bio, all_common, is_blocked)
-        except Exception:
-            pass
+            wx.CallAfter(self._apply_user_loaded, bio, all_common, is_blocked, note)
+        except Exception as exc:
+            wx.CallAfter(self._show_details_error, f"Profile details unavailable: {plain(exc)}", ("user", user_id))
+
+    def _show_details_error(self, message: str, target: tuple[str, int]) -> None:
+        if not self or self.IsBeingDeleted():
+            return
+        self._details_retry_target = target
+        if hasattr(self, "_details_status") and self._details_status is not None:
+            self._details_status.SetLabel(message)
+        if hasattr(self, "_details_retry_btn") and self._details_retry_btn is not None:
+            self._details_retry_btn.Show()
+        self.Layout()
+        self._bus.publish_soon(SpeechAnnounceRequested(message, False))
+
+    def _clear_details_error(self) -> None:
+        if not self or self.IsBeingDeleted():
+            return
+        if hasattr(self, "_details_status") and self._details_status is not None:
+            self._details_status.SetLabel("")
+        if hasattr(self, "_details_retry_btn") and self._details_retry_btn is not None:
+            self._details_retry_btn.Hide()
+        self.Layout()
+
+    def _on_retry_details(self, _event: wx.CommandEvent) -> None:
+        target = getattr(self, "_details_retry_target", None)
+        if not target:
+            return
+        self._clear_details_error()
+        kind, tid = target
+        if kind == "user":
+            self._run_async(self._load_user_details(tid))
+        elif kind == "supergroup":
+            self._run_async(self._load_supergroup_info_and_members(tid))
+        elif kind == "basic_group":
+            self._run_async(self._load_basic_group_details(tid))
 
     def _apply_user_loaded(
-        self, bio: str, common_groups: list[dict[str, Any]], is_blocked: bool = False
+        self,
+        bio: str,
+        common_groups: list[dict[str, Any]],
+        is_blocked: bool = False,
+        note: str = "",
     ) -> None:
         if not self or self.IsBeingDeleted():
             return
         self._is_blocked = is_blocked
         self._block_btn.SetLabel("Unblock User" if is_blocked else "Block User")
+        changed = False
         if bio:
             self._info_description = bio
+            changed = True
+        if note != self._info_note:
+            self._info_note = note
+            changed = True
+        if changed:
             self._rebuild_info_rows()
         self._common_groups = common_groups
         if self._groups_list is not None:
@@ -927,8 +1007,8 @@ class ProfileDialog(wx.Dialog):
             full = await self._chat_svc.get_supergroup_full_info(sg_id)
             wx.CallAfter(self._apply_group_info, full)
             await self._fetch_more_supergroup_members(sg_id)
-        except Exception:
-            pass
+        except Exception as exc:
+            wx.CallAfter(self._show_details_error, f"Group details unavailable: {plain(exc)}", ("supergroup", sg_id))
 
     async def _fetch_more_supergroup_members(self, sg_id: int) -> None:
         if self._members_loading or self._members_exhausted:
@@ -955,8 +1035,8 @@ class ProfileDialog(wx.Dialog):
             wx.CallAfter(self._apply_group_info, full)
             labels, uids, statuses = self._format_members(full.get("members", []))
             wx.CallAfter(self._append_members, labels, uids, statuses)
-        except Exception:
-            pass
+        except Exception as exc:
+            wx.CallAfter(self._show_details_error, f"Group details unavailable: {plain(exc)}", ("basic_group", bg_id))
 
     def _apply_group_info(self, full: dict[str, Any]) -> None:
         if not self or self.IsBeingDeleted():
@@ -1352,6 +1432,8 @@ class ProfileDialog(wx.Dialog):
                 m_secret = menu.Append(wx.ID_ANY, "Start &Secret Chat")
                 menu.Bind(wx.EVT_MENU, self._on_start_secret, m_secret)
             if self._user_id != my_id:
+                m_note = menu.Append(wx.ID_ANY, "Set &Note...")
+                menu.Bind(wx.EVT_MENU, self._on_set_user_note, m_note)
                 m_block = menu.Append(
                     wx.ID_ANY, "&Unblock User" if self._is_blocked else "&Block User"
                 )
@@ -1368,6 +1450,38 @@ class ProfileDialog(wx.Dialog):
             menu.Destroy()
             return
         popup_menu_at(self._more_btn, menu, from_button=True)
+
+    def _on_set_user_note(self, _event: wx.CommandEvent) -> None:
+        if self._user_id is None:
+            return
+        dlg = wx.TextEntryDialog(
+            self,
+            "Personal note for this contact (leave blank to clear):",
+            "Set Contact Note",
+            self._info_note,
+        )
+        if dlg.ShowModal() == wx.ID_OK:
+            new_note = dlg.GetValue().strip()
+            self._run_async(self._save_user_note_async(self._user_id, new_note))
+        dlg.Destroy()
+
+    async def _save_user_note_async(self, user_id: int, note: str) -> None:
+        try:
+            await self._chat_svc.set_user_note(user_id, note)
+            wx.CallAfter(self._after_user_note_saved, note)
+        except Exception as exc:
+            await self._bus.publish(
+                SpeechAnnounceRequested(f"Could not save note. {plain(exc)}", True)
+            )
+
+    def _after_user_note_saved(self, note: str) -> None:
+        if not self or self.IsBeingDeleted():
+            return
+        self._info_note = note
+        self._rebuild_info_rows()
+        self._bus.publish_soon(
+            SpeechAnnounceRequested("Note updated" if note else "Note cleared", True)
+        )
 
     def _on_clear_history(self, _event: wx.CommandEvent) -> None:
         if (

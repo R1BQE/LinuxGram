@@ -249,6 +249,7 @@ class ChatDraftUpdated(DomainEvent):
 
     chat_id: int
     draft_text: str
+    message_thread_id: int = 0
 
 
 @dataclass(slots=True, frozen=True)

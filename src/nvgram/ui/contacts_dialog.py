@@ -8,6 +8,7 @@ from typing import Any
 import wx
 import wx.dataview as dv
 
+from nvgram.core.user_message import plain
 from nvgram.services.chat_service import ChatService
 from nvgram.services.client_service import format_user_status
 
@@ -64,15 +65,21 @@ class ContactsDialog(wx.Dialog):
         self._col = self._list.AppendTextColumn("Contact", 0, width=460)
         root.Add(self._list, 1, wx.LEFT | wx.RIGHT | wx.EXPAND, 8)
 
+        self._status = wx.StaticText(self, label="Loading contacts...")
+        root.Add(self._status, 0, wx.LEFT | wx.RIGHT | wx.TOP | wx.EXPAND, 8)
+
         btn_row = wx.BoxSizer(wx.HORIZONTAL)
         open_btn = wx.Button(self, label="Open Chat")
         add_btn = wx.Button(self, label="Add Contact...")
         del_btn = wx.Button(self, label="Remove")
+        self._retry_btn = wx.Button(self, label="&Retry")
+        self._retry_btn.Hide()
         close_btn = wx.Button(self, wx.ID_CLOSE, "&Close")
         self.SetEscapeId(wx.ID_CLOSE)
         btn_row.Add(open_btn, 0, wx.RIGHT, 6)
         btn_row.Add(add_btn, 0, wx.RIGHT, 6)
-        btn_row.Add(del_btn, 0)
+        btn_row.Add(del_btn, 0, wx.RIGHT, 6)
+        btn_row.Add(self._retry_btn, 0)
         btn_row.AddStretchSpacer()
         btn_row.Add(close_btn, 0)
         root.Add(btn_row, 0, wx.ALL | wx.EXPAND, 8)
@@ -85,6 +92,7 @@ class ContactsDialog(wx.Dialog):
         open_btn.Bind(wx.EVT_BUTTON, lambda _e: self._open_selected())
         add_btn.Bind(wx.EVT_BUTTON, self._on_add)
         del_btn.Bind(wx.EVT_BUTTON, self._on_delete)
+        self._retry_btn.Bind(wx.EVT_BUTTON, self._on_retry)
         close_btn.Bind(wx.EVT_BUTTON, lambda _e: self.Close())
 
         self._run_async(self._load_contacts())
@@ -101,21 +109,38 @@ class ContactsDialog(wx.Dialog):
             return
         event.Skip()
 
+    def _on_retry(self, _event: wx.CommandEvent) -> None:
+        self._retry_btn.Hide()
+        self._status.SetLabel("Loading contacts...")
+        self.Layout()
+        self._filter_ctrl.SetFocus()
+        self._run_async(self._load_contacts())
+
     async def _load_contacts(self) -> None:
         try:
             users = await self._chat_svc.get_contacts()
             wx.CallAfter(self._set_contacts, users)
-        except Exception:
-            pass
+        except Exception as exc:
+            wx.CallAfter(self._set_load_error, plain(exc))
+
+    def _set_load_error(self, message: str) -> None:
+        if not self or self.IsBeingDeleted():
+            return
+        self._status.SetLabel(f"Could not load contacts: {message}")
+        self._retry_btn.Show()
+        self.Layout()
 
     def _set_contacts(self, users: list[dict[str, Any]]) -> None:
         if not self or self.IsBeingDeleted():
             return
+        self._retry_btn.Hide()
         self._all_users = sorted(
             users,
             key=lambda u: f"{u.get('first_name', '')} {u.get('last_name', '')}".strip().lower(),
         )
         self._apply_filter()
+        self._status.SetLabel(f"{len(self._all_users)} contact(s)." if self._all_users else "No contacts.")
+        self.Layout()
 
     def _apply_filter(self) -> None:
         q = self._filter_ctrl.GetValue().strip().lower()

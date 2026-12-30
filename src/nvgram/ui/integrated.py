@@ -264,10 +264,13 @@ class Integrated:
             self.searches.clear()
             self.report("Search history cleared.")
         elif index is not None:
-            if self.cid:
+            if self.cid and not self.frame._chats_panel.IsShown():
                 self.frame._show_chat_list()
+            if hasattr(self.frame, "_search_type"):
+                self.frame._search_type.SetSelection(0)
             self.frame._search_ctrl.SetValue(rows[index])
             self.frame._search_ctrl.SetFocus()
+            self.report(f"Searching All results for {rows[index]}.")
 
     def retry(self):
         msg = self.selected()
@@ -455,12 +458,19 @@ class Integrated:
         self.panel._selected_ids.clear()
         self.refresh_selection()
 
-    def refresh_selection(self):
+    def refresh_selection(self, changed_ids: set[int] | None = None):
         model = self.panel._msg_list._model
-        model._text_cache.clear()
-        for idx in range(len(model.messages)):
-            model.RowChanged(idx)
-        self.report(f"{len(self.panel._selected_ids)} messages selected.")
+        current = set(self.panel._selected_ids)
+        prev = getattr(self, "_last_selected_ids", set())
+        diff = changed_ids if changed_ids is not None else (current ^ prev)
+        self._last_selected_ids = current
+        if diff:
+            for idx, msg in enumerate(model.messages):
+                mid = int(msg.get("id", 0) or 0)
+                if mid in diff:
+                    model._text_cache.pop(mid, None)
+                    model.RowChanged(idx)
+        self.report(f"{len(current)} messages selected.")
 
     def can_write(self):
         if self.cid and self.panel._input_ctrl.IsEnabled() and self.panel._input_ctrl.IsShown():

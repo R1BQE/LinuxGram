@@ -150,9 +150,23 @@ class ClientService:
             case "updateChatDraftMessage":
                 chat_id = int(data["chat_id"])
                 draft = data.get("draft_message")
-                if chat_id in self.chats:
+                tid = int(data.get("message_thread_id", 0) or 0)
+                if not tid and isinstance(data.get("topic_id"), dict):
+                    topic_obj = data["topic_id"]
+                    tid = int(
+                        topic_obj.get("forum_topic_id")
+                        or topic_obj.get("message_thread_id")
+                        or 0
+                    )
+                if not tid and chat_id in self.chats:
                     self.chats[chat_id]["draft_message"] = draft
-                await self._bus.publish(ChatDraftUpdated(chat_id=chat_id, draft_text=draft_text(draft)))
+                await self._bus.publish(
+                    ChatDraftUpdated(
+                        chat_id=chat_id,
+                        draft_text=draft_text(draft),
+                        message_thread_id=tid,
+                    )
+                )
 
             case "updateChatUnreadMentionCount" | "updateChatUnreadReactionCount":
                 chat_id = int(data["chat_id"])

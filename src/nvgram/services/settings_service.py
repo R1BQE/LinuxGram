@@ -13,6 +13,54 @@ from nvgram.core.tdlib_gateway import TDLibGateway
 
 logger = logging.getLogger(__name__)
 
+BASE_PRIVACY_RULE_TYPES = frozenset(
+    {
+        "userPrivacySettingRuleAllowAll",
+        "userPrivacySettingRuleAllowContacts",
+        "userPrivacySettingRuleRestrictAll",
+    }
+)
+
+
+def extract_base_privacy_rule(rules: list[dict[str, Any]]) -> str:
+    """Return the effective base rule from an ordered TDLib privacy rule list."""
+    for rule in reversed(rules):
+        rtype = str(rule.get("@type") or "")
+        if rtype in BASE_PRIVACY_RULE_TYPES:
+            return rtype
+    return ""
+
+
+def replace_base_privacy_rule(
+    existing_rules: list[dict[str, Any]], new_base_type: str
+) -> list[dict[str, Any]]:
+    """Return a copy of *existing_rules* with only the base rule replaced, preserving exceptions."""
+    updated = [dict(r) for r in existing_rules]
+    for idx in range(len(updated) - 1, -1, -1):
+        if str(updated[idx].get("@type") or "") in BASE_PRIVACY_RULE_TYPES:
+            updated[idx] = {"@type": new_base_type}
+            return updated
+    updated.append({"@type": new_base_type})
+    return updated
+
+
+def compute_scope_notification_update(
+    original: dict[str, Any],
+    mute_checked: bool,
+    preview_checked: bool,
+) -> tuple[int, bool] | None:
+    """Return ``(mute_for, show_preview)`` if changed from *original*, else ``None``.
+
+    Preserves temporary mute deadlines when the mute checkbox itself was not toggled.
+    """
+    orig_mute_for = int(original.get("mute_for", 0) or 0)
+    orig_muted = orig_mute_for > 0
+    orig_preview = bool(original.get("show_preview", True))
+    if mute_checked == orig_muted and preview_checked == orig_preview:
+        return None
+    new_mute_for = orig_mute_for if mute_checked == orig_muted else (2147483647 if mute_checked else 0)
+    return new_mute_for, preview_checked
+
 
 class AppPreferences(msgspec.Struct):
     """Local accessibility and UI preferences persisted as JSON."""
@@ -409,6 +457,20 @@ class SettingsService:
             }
         )
         return list(res.get("senders", []))
+
+    async def get_all_blocked_senders(self, page_size: int = 50, max_items: int = 500) -> list[dict[str, Any]]:
+        """Fetch blocked users and chats across pages up to *max_items*."""
+        rows: list[dict[str, Any]] = []
+        offset = 0
+        while offset < max_items:
+            page = await self.get_blocked_users(offset=offset, limit=page_size)
+            if not page:
+                break
+            rows.extend(page)
+            if len(page) < page_size:
+                break
+            offset += len(page)
+        return rows
 
     async def set_2fa_password(
         self, old_password: str, new_password: str, hint: str = ""

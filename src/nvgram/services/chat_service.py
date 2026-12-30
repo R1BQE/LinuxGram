@@ -9,6 +9,26 @@ from nvgram.core.tdlib_gateway import TDLibError, TDLibGateway
 from nvgram.services.client_service import ClientService
 
 
+def extract_forum_topic_id(topic: dict[str, Any]) -> int:
+    """Extract a forum topic ID across TDLib shapes (``forum_topic_id`` or ``message_thread_id``)."""
+    info = topic.get("info") or {}
+    for src, key in (
+        (info, "forum_topic_id"),
+        (info, "message_thread_id"),
+        (topic, "forum_topic_id"),
+        (topic, "message_thread_id"),
+    ):
+        raw = src.get(key)
+        if raw:
+            try:
+                val = int(raw)
+                if val > 0:
+                    return val
+            except (TypeError, ValueError):
+                continue
+    return 0
+
+
 class ChatService:
     """High-level async API for chats, folders, topics, profiles, and search."""
 
@@ -67,13 +87,25 @@ class ChatService:
     async def close_chat(self, chat_id: int) -> None:
         await self._gateway.request({"@type": "closeChat", "chat_id": chat_id})
 
-    async def send_chat_action(self, chat_id: int, action_type: str = "chatActionTyping") -> None:
-        """Notify Telegram that the user is typing or recording in a chat."""
+    async def send_chat_action(
+        self,
+        chat_id: int,
+        action_type: str = "chatActionTyping",
+        message_thread_id: int = 0,
+        topic_kind: str = "forum",
+    ) -> None:
+        """Notify Telegram that the user is typing or recording in a chat, topic, or thread."""
+        if not message_thread_id:
+            topic_id = None
+        elif topic_kind == "thread":
+            topic_id = {"@type": "messageTopicThread", "message_thread_id": int(message_thread_id)}
+        else:
+            topic_id = {"@type": "messageTopicForum", "forum_topic_id": int(message_thread_id)}
         await self._gateway.request(
             {
                 "@type": "sendChatAction",
                 "chat_id": chat_id,
-                "topic_id": None,
+                "topic_id": topic_id,
                 "business_connection_id": "",
                 "action": {"@type": action_type},
             }
@@ -94,6 +126,8 @@ class ChatService:
         chat_id: int,
         text: str,
         reply_to_message_id: int = 0,
+        message_thread_id: int = 0,
+        topic_kind: str = "forum",
     ) -> None:
         draft = None
         if text:
@@ -119,11 +153,17 @@ class ChatService:
                 "effect_id": 0,
                 "suggested_post_info": None,
             }
+        if not message_thread_id:
+            topic_id = None
+        elif topic_kind == "thread":
+            topic_id = {"@type": "messageTopicThread", "message_thread_id": int(message_thread_id)}
+        else:
+            topic_id = {"@type": "messageTopicForum", "forum_topic_id": int(message_thread_id)}
         await self._gateway.request(
             {
                 "@type": "setChatDraftMessage",
                 "chat_id": chat_id,
-                "topic_id": None,
+                "topic_id": topic_id,
                 "draft_message": draft,
             }
         )
@@ -297,6 +337,17 @@ class ChatService:
             {"@type": "deleteChatFolder", "chat_folder_id": folder_id, "leave_chat_ids": []}
         )
 
+    async def reorder_chat_folders(
+        self, folder_ids: list[int], main_chat_list_position: int = 0
+    ) -> None:
+        await self._gateway.request(
+            {
+                "@type": "reorderChatFolders",
+                "chat_folder_ids": [int(fid) for fid in folder_ids],
+                "main_chat_list_position": max(0, int(main_chat_list_position)),
+            }
+        )
+
     # --- Forum Topics ---
 
     async def get_forum_topics(
@@ -304,6 +355,9 @@ class ChatService:
         chat_id: int,
         query: str = "",
         limit: int = 50,
+        offset_date: int = 0,
+        offset_message_id: int = 0,
+        offset_forum_topic_id: int = 0,
     ) -> list[dict[str, Any]]:
         res = await self._gateway.request(
             {
@@ -313,9 +367,9 @@ class ChatService:
                 "icon_custom_emoji_id": 0,
                 "exclude_open": False,
                 "exclude_closed": False,
-                "offset_date": 0,
-                "offset_message_id": 0,
-                "offset_forum_topic_id": 0,
+                "offset_date": offset_date,
+                "offset_message_id": offset_message_id,
+                "offset_forum_topic_id": offset_forum_topic_id,
                 "limit": limit,
             }
         )
@@ -365,6 +419,16 @@ class ChatService:
                 "forum_topic_id": forum_topic_id,
             }
         )
+
+    async def get_forum_topic_link(self, chat_id: int, forum_topic_id: int) -> str:
+        res = await self._gateway.request(
+            {
+                "@type": "getForumTopicLink",
+                "chat_id": int(chat_id),
+                "forum_topic_id": int(forum_topic_id),
+            }
+        )
+        return str(res.get("link", ""))
 
     # --- Groups, Channels, Invite Links & Pinned Messages ---
 
@@ -663,6 +727,15 @@ class ChatService:
     async def get_user_full_info(self, user_id: int) -> dict[str, Any]:
         return await self._gateway.request({"@type": "getUserFullInfo", "user_id": user_id})
 
+    async def set_user_note(self, user_id: int, note: str) -> None:
+        await self._gateway.request(
+            {
+                "@type": "setUserNote",
+                "user_id": int(user_id),
+                "note": {"@type": "formattedText", "text": note.strip(), "entities": []},
+            }
+        )
+
     async def get_supergroup_full_info(self, supergroup_id: int) -> dict[str, Any]:
         return await self._gateway.request(
             {"@type": "getSupergroupFullInfo", "supergroup_id": supergroup_id}
@@ -905,6 +978,15 @@ class ChatService:
             {
                 "@type": "setMessageSenderBlockList",
                 "sender_id": {"@type": "messageSenderUser", "user_id": user_id},
+                "block_list": {"@type": "blockListMain"} if block else None,
+            }
+        )
+
+    async def block_chat(self, chat_id: int, block: bool = True) -> None:
+        await self._gateway.request(
+            {
+                "@type": "setMessageSenderBlockList",
+                "sender_id": {"@type": "messageSenderChat", "chat_id": chat_id},
                 "block_list": {"@type": "blockListMain"} if block else None,
             }
         )

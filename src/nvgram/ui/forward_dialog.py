@@ -49,6 +49,8 @@ class ForwardDialog(wx.Dialog):
         self._visible_targets: list[ForwardTarget] = []
         self._checked_keys: set[tuple[str, int]] = set()
         self._private_user_ids: set[int] = set()
+        self._contacts_error: str = ""
+        self._highlighted_key: tuple[str, int] | None = None
 
         for chat in self._client.get_sorted_chats("chatListMain"):
             cid = int(chat.get("id", 0))
@@ -91,9 +93,12 @@ class ForwardDialog(wx.Dialog):
         root.Add(opts_row, 0, wx.LEFT | wx.RIGHT | wx.TOP, 8)
 
         btn_row = wx.BoxSizer(wx.HORIZONTAL)
+        self._retry_contacts_btn = wx.Button(self, label="&Retry Contacts")
+        self._retry_contacts_btn.Hide()
         self._send_btn = wx.Button(self, wx.ID_OK, "&Send")
         self._send_btn.SetDefault()
         cancel_btn = wx.Button(self, wx.ID_CANCEL, "&Cancel")
+        btn_row.Add(self._retry_contacts_btn, 0, wx.RIGHT, 8)
         btn_row.AddStretchSpacer()
         btn_row.Add(self._send_btn, 0, wx.RIGHT, 8)
         btn_row.Add(cancel_btn, 0)
@@ -102,11 +107,25 @@ class ForwardDialog(wx.Dialog):
 
         self._filter_ctrl.Bind(wx.EVT_TEXT, lambda _e: self._rebuild_list())
         self._list.Bind(wx.EVT_CHECKLISTBOX, self._on_check_changed)
+        self._list.Bind(wx.EVT_LISTBOX, self._on_highlight_changed)
+        self._retry_contacts_btn.Bind(wx.EVT_BUTTON, self._on_retry_contacts)
         self._send_btn.Bind(wx.EVT_BUTTON, self._on_send)
 
         self._rebuild_list()
         self._list.SetFocus()
         self._run_async(self._load_contacts())
+
+    def _on_retry_contacts(self, _event: wx.CommandEvent) -> None:
+        self._contacts_error = ""
+        self._retry_contacts_btn.Hide()
+        self._update_status()
+        self.Layout()
+        self._run_async(self._load_contacts())
+
+    def _on_highlight_changed(self, _event: wx.CommandEvent) -> None:
+        idx = self._list.GetSelection()
+        if 0 <= idx < len(self._visible_targets):
+            self._highlighted_key = self._visible_targets[idx].key
 
     async def _load_contacts(self) -> None:
         try:
@@ -125,27 +144,58 @@ class ForwardDialog(wx.Dialog):
             if extra:
                 extra.sort(key=lambda t: t.label.lower())
                 wx.CallAfter(self._append_contacts, extra)
-        except Exception:
-            pass
+            else:
+                wx.CallAfter(self._clear_contacts_error)
+        except Exception as exc:
+            wx.CallAfter(self._set_contacts_error, str(exc))
+
+    def _clear_contacts_error(self) -> None:
+        if not self or self.IsBeingDeleted():
+            return
+        self._contacts_error = ""
+        self._retry_contacts_btn.Hide()
+        self._update_status()
+        self.Layout()
+
+    def _set_contacts_error(self, message: str) -> None:
+        if not self or self.IsBeingDeleted():
+            return
+        self._contacts_error = f"Contacts unavailable ({message})."
+        self._retry_contacts_btn.Show()
+        self._update_status()
+        self.Layout()
 
     def _append_contacts(self, extra: list[ForwardTarget]) -> None:
         if not self or self.IsBeingDeleted():
             return
-        self._all_targets.extend(extra)
+        self._contacts_error = ""
+        self._retry_contacts_btn.Hide()
+        existing = {t.key for t in self._all_targets}
+        self._all_targets.extend(t for t in extra if t.key not in existing)
         self._rebuild_list()
+        self.Layout()
 
     def _rebuild_list(self) -> None:
+        cur_idx = self._list.GetSelection()
+        if 0 <= cur_idx < len(self._visible_targets):
+            self._highlighted_key = self._visible_targets[cur_idx].key
         query = self._filter_ctrl.GetValue().strip().lower()
         self._visible_targets = [
             t for t in self._all_targets if not query or query in t.label.lower()
         ]
         self._list.Clear()
+        restore_idx = wx.NOT_FOUND
         for idx, target in enumerate(self._visible_targets):
             self._list.Append(target.label)
             if target.key in self._checked_keys:
                 self._list.Check(idx, True)
-        if self._visible_targets:
+            if self._highlighted_key is not None and target.key == self._highlighted_key:
+                restore_idx = idx
+        if restore_idx != wx.NOT_FOUND:
+            self._list.SetSelection(restore_idx)
+        elif self._visible_targets:
             self._list.SetSelection(0)
+            self._highlighted_key = self._visible_targets[0].key
         self._update_status()
 
     def _on_check_changed(self, event: wx.CommandEvent) -> None:
@@ -158,19 +208,47 @@ class ForwardDialog(wx.Dialog):
                 self._checked_keys.discard(key)
         self._update_status()
 
+    def _hidden_selected_labels(self) -> list[str]:
+        visible_keys = {t.key for t in self._visible_targets}
+        return [
+            t.label
+            for t in self._all_targets
+            if t.key in self._checked_keys and t.key not in visible_keys
+        ]
+
     def _update_status(self) -> None:
         n = len(self._checked_keys)
-        self._status_label.SetLabel(
-            f"{n} recipient(s) selected." if n else "Select one or more recipients."
-        )
+        if n:
+            hidden = self._hidden_selected_labels()
+            if hidden:
+                text = f"{n} recipient(s) selected ({len(hidden)} hidden by filter: {', '.join(hidden)})."
+            else:
+                text = f"{n} recipient(s) selected."
+        else:
+            text = "Check one or more recipients."
+        if self._contacts_error:
+            text = f"{text} {self._contacts_error}"
+        self._status_label.SetLabel(text)
 
     def _on_send(self, _event: wx.CommandEvent) -> None:
         if not self._checked_keys:
-            idx = self._list.GetSelection()
-            if 0 <= idx < len(self._visible_targets):
-                self._checked_keys.add(self._visible_targets[idx].key)
-        if self._checked_keys:
-            self.EndModal(wx.ID_OK)
+            self._status_label.SetLabel("Please check at least one recipient before sending.")
+            self._list.SetFocus()
+            return
+        hidden = self._hidden_selected_labels()
+        if hidden:
+            names = ", ".join(t.label for t in self.get_selected_targets())
+            if (
+                wx.MessageBox(
+                    f"Forward to {len(self._checked_keys)} recipient(s), including filtered-out items?\n\n{names}",
+                    "Confirm Recipients",
+                    wx.YES_NO | wx.NO_DEFAULT,
+                    self,
+                )
+                != wx.YES
+            ):
+                return
+        self.EndModal(wx.ID_OK)
 
     def get_selected_targets(self) -> list[ForwardTarget]:
         return [t for t in self._all_targets if t.key in self._checked_keys]

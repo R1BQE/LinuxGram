@@ -42,10 +42,14 @@ class FolderManagerDialog(wx.Dialog):
 
         row = wx.BoxSizer(wx.HORIZONTAL)
         new_btn = wx.Button(self, label="New Folder...")
+        self._up_btn = wx.Button(self, label="Move &Up")
+        self._down_btn = wx.Button(self, label="Move &Down")
         del_btn = wx.Button(self, label="Delete Selected")
         close_btn = wx.Button(self, wx.ID_CLOSE, "&Close")
         self.SetEscapeId(wx.ID_CLOSE)
         row.Add(new_btn, 0, wx.RIGHT, 8)
+        row.Add(self._up_btn, 0, wx.RIGHT, 6)
+        row.Add(self._down_btn, 0, wx.RIGHT, 8)
         row.Add(del_btn, 0)
         row.AddStretchSpacer()
         row.Add(close_btn, 0)
@@ -53,15 +57,57 @@ class FolderManagerDialog(wx.Dialog):
         self.SetSizer(root)
 
         new_btn.Bind(wx.EVT_BUTTON, self._on_new)
+        self._up_btn.Bind(wx.EVT_BUTTON, lambda _e: self._on_move(-1))
+        self._down_btn.Bind(wx.EVT_BUTTON, lambda _e: self._on_move(1))
         del_btn.Bind(wx.EVT_BUTTON, self._on_delete)
         close_btn.Bind(wx.EVT_BUTTON, lambda _e: self.Close())
+        self._list.Bind(wx.EVT_LISTBOX, lambda _e: self._sync_move_buttons())
 
         self._refresh_list()
 
-    def _refresh_list(self) -> None:
+    def _sync_move_buttons(self) -> None:
+        idx = self._list.GetSelection()
+        count = len(self._folders)
+        self._up_btn.Enable(0 < idx < count)
+        self._down_btn.Enable(0 <= idx < count - 1)
+
+    def _refresh_list(self, select_id: int = 0) -> None:
         self._list.Clear()
-        for f in self._folders:
+        restore = wx.NOT_FOUND
+        for idx, f in enumerate(self._folders):
             self._list.Append(extract_folder_title(f))
+            if select_id and int(f.get("id", 0)) == select_id:
+                restore = idx
+        if restore != wx.NOT_FOUND:
+            self._list.SetSelection(restore)
+        self._sync_move_buttons()
+
+    def _on_move(self, delta: int) -> None:
+        idx = self._list.GetSelection()
+        target = idx + delta
+        if not (0 <= idx < len(self._folders) and 0 <= target < len(self._folders)):
+            return
+        reordered = list(self._folders)
+        reordered[idx], reordered[target] = reordered[target], reordered[idx]
+        folder_ids = [int(f.get("id", 0)) for f in reordered if int(f.get("id", 0))]
+        if len(folder_ids) != len(reordered):
+            self._show_error("Could not reorder folders because a folder ID is missing.")
+            return
+        moved_id = int(reordered[target].get("id", 0))
+        self._up_btn.Disable()
+        self._down_btn.Disable()
+        self._run_async(self._reorder_and_refresh(folder_ids, reordered, moved_id))
+
+    async def _reorder_and_refresh(
+        self, folder_ids: list[int], reordered: list[dict[str, Any]], moved_id: int
+    ) -> None:
+        try:
+            await self._chat_svc.reorder_chat_folders(folder_ids)
+            self._client.chat_folders = list(reordered)
+            wx.CallAfter(self._apply_folders, list(reordered), moved_id)
+        except Exception as exc:
+            wx.CallAfter(self._show_error, f"Could not reorder folders: {exc}")
+            wx.CallAfter(self._sync_move_buttons)
 
     def _on_new(self, _event: wx.CommandEvent) -> None:
         dlg = wx.Dialog(self, title="New Chat Folder", size=(380, 340))
@@ -125,11 +171,11 @@ class FolderManagerDialog(wx.Dialog):
         if self and not self.IsBeingDeleted():
             wx.MessageBox(message, "Chat Folders", wx.OK | wx.ICON_ERROR, self)
 
-    def _apply_folders(self, folders: list[dict[str, Any]]) -> None:
+    def _apply_folders(self, folders: list[dict[str, Any]], select_id: int = 0) -> None:
         if not self or self.IsBeingDeleted():
             return
         self._folders = folders
-        self._refresh_list()
+        self._refresh_list(select_id=select_id)
 
     def _on_delete(self, _event: wx.CommandEvent) -> None:
         idx = self._list.GetSelection()
