@@ -71,10 +71,10 @@ jobs:
           destination = pathlib.Path(sys.argv[2])
           manifest = source.read_text(encoding="utf-8")
           manifest = manifest.replace(
-              "finish-args:\\n",
-              "finish-args:\\n"
-              f"  - --env=LINUXGRAM_API_ID={os.environ['LINUXGRAM_API_ID']}\\n"
-              f"  - --env=LINUXGRAM_API_HASH={os.environ['LINUXGRAM_API_HASH']}\\n",
+              "finish-args:\n",
+              "finish-args:\n"
+              f"  - --env=LINUXGRAM_API_ID={os.environ['LINUXGRAM_API_ID']}\n"
+              f"  - --env=LINUXGRAM_API_HASH={os.environ['LINUXGRAM_API_HASH']}\n",
               1,
           )
           destination.write_text(manifest, encoding="utf-8")
