@@ -44,14 +44,49 @@ jobs:
           flatpak install --user -y flathub org.gnome.Platform//51 org.gnome.Sdk//51
 
       - name: Build Flatpak repository (${{ matrix.arch }})
+        env:
+          LINUXGRAM_API_ID: ${{ secrets.LINUXGRAM_API_ID }}
+          LINUXGRAM_API_HASH: ${{ secrets.LINUXGRAM_API_HASH }}
         run: |
+          set -euo pipefail
+
+          if [[ ! "${LINUXGRAM_API_ID}" =~ ^[0-9]+$ ]]; then
+            echo "::error::Repository secret LINUXGRAM_API_ID is missing or invalid."
+            exit 1
+          fi
+          if [[ ! "${LINUXGRAM_API_HASH}" =~ ^[0-9a-fA-F]{32}$ ]]; then
+            echo "::error::Repository secret LINUXGRAM_API_HASH is missing or invalid."
+            exit 1
+          fi
+
+          temp_manifest="packaging/flatpak/.github-actions-linuxgram.yml"
+          trap 'rm -f "${temp_manifest}"' EXIT
+
+          python3 - "packaging/flatpak/io.github.r1bqe.linuxgram.yml" "${temp_manifest}" <<'PY'
+          import os
+          import pathlib
+          import sys
+
+          source = pathlib.Path(sys.argv[1])
+          destination = pathlib.Path(sys.argv[2])
+          manifest = source.read_text(encoding="utf-8")
+          manifest = manifest.replace(
+              "finish-args:\\n",
+              "finish-args:\\n"
+              f"  - --env=LINUXGRAM_API_ID={os.environ['LINUXGRAM_API_ID']}\\n"
+              f"  - --env=LINUXGRAM_API_HASH={os.environ['LINUXGRAM_API_HASH']}\\n",
+              1,
+          )
+          destination.write_text(manifest, encoding="utf-8")
+          PY
+
           flatpak-builder \
             --user \
             --force-clean \
             --disable-rofiles-fuse \
             --repo=flatpak-repo \
             build-dir \
-            packaging/flatpak/io.github.r1bqe.linuxgram.yml
+            "${temp_manifest}"
 
       - name: Export .flatpak bundle & Linux tarball (${{ matrix.arch }})
         run: |
