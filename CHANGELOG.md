@@ -4,6 +4,27 @@ All notable changes to NvGram are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
 uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- **Reorder chat folders** (`UG-092`): Added **Move Up** and **Move Down** buttons in **Manage Chat Folders** backed by TDLib `reorderChatFolders`.
+- **Copy forum topic links** (`UG-049`): Added **Copy Link** in **Forum Topics** backed by `getForumTopicLink`.
+- **View poll voters** (`UG-075`): Added **View Voters** for non-anonymous polls in **View Poll** backed by `getPollVoters`.
+- **Personal user notes** (`UG-162`): Added a **Note** row and **Set Note...** action under **More Options** in **Profile** backed by `setUserNote`.
+- **Message read time** (`UG-073`): Added **Read time...** in the message context menu for outgoing private-chat messages backed by `getMessageReadDate`.
+- **Message calendar API** (`UG-068`, partial): Added `MessageService.get_chat_message_calendar()` and TDLib schema support (`getChatMessageCalendar`).
+- Added regression tests in `tests/test_audit_fixes.py` covering privacy/notification preservation, topic/thread routing, mention span tracking, call bar targeting, and the new parity service methods.
+
+### Fixed
+
+- Addressed all **100** audit findings (`NV-001`–`NV-100`) recorded in `docs/audit/NvGram-Audit.md`, including:
+  - **Privacy & notifications (`NV-001`, `NV-002`, `NV-005`, `NV-021`):** Disabled unloaded privacy/notification fields until fetched, applied only explicit diffs, preserved full ordered privacy exception lists, and preserved temporary `mute_for` deadlines.
+  - **Launcher & wx discovery (`NV-006`–`NV-008`):** Validated candidate virtual environments before launch and probed `wx` in a subprocess before trusting bundled or system `wx` paths.
+  - **Topics, threads & messaging (`NV-003`, `NV-004`, `NV-010`–`NV-014`, `NV-036`, `NV-037`, `NV-072`, `NV-086`):** Passed `topic_id`/`topic_kind` (`forum` vs `thread`) across drafts, actions, history, search (with topic vs entire group choice), voice notes, polls, stickers, GIFs, and inline results.
+  - **Keyboard, recording & search reliability (`NV-015`–`NV-020`, `NV-040`–`NV-044`, `NV-059`, `NV-081`–`NV-085`):** Added recording discard confirmation on chat switch, gated `Ctrl+R` against search focus and auto-repeat, fixed Escape/F6/resize focus handling, made global search concurrent with partial-source error reporting, handled deleted active folders, and added group-call Leave/End controls on the call bar.
+  - **Mentions, markdown, retries & dialogs (`NV-022`–`NV-035`, `NV-045`–`NV-058`, `NV-060`–`NV-071`, `NV-073`–`NV-080`, `NV-087`–`NV-100`):** Fixed mention span tracking/rebasing across edits and split chunks, failed loudly on markdown parse errors instead of sending raw markup, added a failed-send retry/discard queue above the composer, improved forward selection/confirmation safety, and added error/Retry states across dialogs.
+
 ## [2.3.0] - 2026-12-27
 
 ### Added
