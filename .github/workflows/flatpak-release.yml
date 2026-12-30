@@ -22,13 +22,16 @@ jobs:
          contains(github.event.head_commit.message, '[ci:all]')))
     strategy:
       fail-fast: false
+      max-parallel: 1
       matrix:
         include:
           - arch: x86_64
             runner: ubuntu-24.04
           - arch: aarch64
             runner: ubuntu-24.04-arm
-    runs-on: ${{ matrix.runner }}
+    # Only trusted workflow_dispatch, tagged releases and marked pushes reach
+    # this job. The x86_64 build uses the VDS; ARM64 stays GitHub-hosted.
+    runs-on: ${{ matrix.arch == 'x86_64' && fromJSON('["self-hosted","linux","x64","linuxgram-builder"]') || matrix.runner }}
     steps:
       - uses: actions/checkout@v4
 
@@ -43,7 +46,10 @@ jobs:
           restore-keys: |
             flatpak-${{ matrix.arch }}-
 
+      # The VDS has these build dependencies preinstalled system-wide.
+      # GitHub-hosted ARM64 runners install them during the job.
       - name: Install Flatpak and flatpak-builder
+        if: runner.environment == 'github-hosted'
         run: |
           sudo apt-get update
           sudo apt-get install -y flatpak flatpak-builder appstream
