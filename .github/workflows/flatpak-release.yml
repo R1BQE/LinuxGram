@@ -22,13 +22,43 @@ jobs:
          contains(github.event.head_commit.message, '[ci:all]')))
     strategy:
       fail-fast: false
+      max-parallel: 1
       matrix:
         include:
           - arch: x86_64
             runner: ubuntu-24.04
           - arch: aarch64
             runner: ubuntu-24.04-arm
-    runs-on: ${{ matrix.runner }}
+    # The VDS is reserved for owner-triggered trusted runs. Other actors,
+    # including users triggering manual dispatches or pushing tags, use hosted
+    # runners. GitHub Pages publication always remains on a hosted runner.
+    runs-on: >-
+      ${{
+        github.actor == 'R1BQE' &&
+        github.triggering_actor == 'R1BQE' &&
+        (
+          (
+            github.event_name == 'workflow_dispatch' &&
+            github.ref == 'refs/heads/master'
+          ) ||
+          (
+            github.event_name == 'push' &&
+            (
+              (
+                github.ref == 'refs/heads/master' &&
+                (
+                  contains(github.event.head_commit.message, '[ci:flatpak]') ||
+                  contains(github.event.head_commit.message, '[ci:all]')
+                )
+              ) ||
+              startsWith(github.ref, 'refs/tags/v')
+            )
+          )
+        ) &&
+        matrix.arch == 'x86_64' &&
+        fromJSON('["self-hosted","linux","x64","linuxgram-builder"]')
+        || matrix.runner
+      }}
     steps:
       - uses: actions/checkout@v4
 
@@ -43,7 +73,10 @@ jobs:
           restore-keys: |
             flatpak-${{ matrix.arch }}-
 
+      # The VDS has these build dependencies preinstalled system-wide.
+      # GitHub-hosted ARM64 runners install them during the job.
       - name: Install Flatpak and flatpak-builder
+        if: runner.environment == 'github-hosted'
         run: |
           sudo apt-get update
           sudo apt-get install -y flatpak flatpak-builder appstream
