@@ -48,6 +48,11 @@
     </screenshot>
   </screenshots>
   <releases>
+    <release version="2.4.0" date="2026-12-30">
+      <description>
+        <p>Fixes all 100 accessibility and behavior audit findings (NV-001 to NV-100), including privacy exception and temporary mute preservation, launcher and wx ABI probing, forum topic and comment thread isolation across drafts/actions/history/search/media/polls/stickers/inline results, recording and keyboard focus guards, concurrent global search with partial-source error reporting, mention span tracking and chunk rebasing, markdown parse error reporting, a failed-send retry queue, and dialog error/Retry states. Also adds chat folder reordering, forum topic link copying, poll voter viewing, personal user notes, outgoing private message read times, and the message calendar service API.</p>
+      </description>
+    </release>
     <release version="2.3.0" date="2026-12-27">
       <description>
         <p>Adds an in-app Flatpak and GitHub Releases auto-updater (with generated .flatpakref for one-click install and automatic updates), adds Automatic Media Download settings under Data and Storage (disabled by default to save storage and synced to TDLib), routes typing in the message list straight to the message editbox instead of jumping to random messages via GTK type-ahead search, and fixes spurious incoming message notification sounds from scope-muted chats, silent sounds, service messages, own/already-read messages, duplicates, and dateless updates.</p>
