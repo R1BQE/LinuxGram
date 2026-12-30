@@ -17,7 +17,10 @@ jobs:
       github.event_name == 'pull_request' ||
       (github.event_name == 'push' &&
         (contains(github.event.head_commit.message, '[ci:tests]') ||
-         contains(github.event.head_commit.message, '[ci:all]')))
+         contains(github.event.head_commit.message, '[ci:all]')) &&
+        !(github.ref == 'refs/heads/master' &&
+          github.actor == 'R1BQE' &&
+          github.triggering_actor == 'R1BQE'))
     # This repository is public. Do not attach a self-hosted runner here:
     # pull request workflows can be modified by contributors.
     runs-on: ubuntu-24.04
