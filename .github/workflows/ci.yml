@@ -7,6 +7,9 @@ on:
     branches: [master, main]
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   test-and-validate:
     if: >-
@@ -15,30 +18,9 @@ jobs:
       (github.event_name == 'push' &&
         (contains(github.event.head_commit.message, '[ci:tests]') ||
          contains(github.event.head_commit.message, '[ci:all]')))
-    # Pull requests always use GitHub-hosted runners. The VDS is reserved
-    # for owner-triggered marked pushes and manual dispatches on master.
-    # This avoids trusting workflow changes supplied by pull request branches.
-    runs-on: >-
-      ${{
-        github.actor == 'R1BQE' &&
-        github.triggering_actor == 'R1BQE' &&
-        (
-          (
-            github.event_name == 'push' &&
-            github.ref == 'refs/heads/master' &&
-            (
-              contains(github.event.head_commit.message, '[ci:tests]') ||
-              contains(github.event.head_commit.message, '[ci:all]')
-            )
-          ) ||
-          (
-            github.event_name == 'workflow_dispatch' &&
-            github.ref == 'refs/heads/master'
-          )
-        ) &&
-        fromJSON('["self-hosted","linux","x64","linuxgram-builder"]')
-        || 'ubuntu-24.04'
-      }}
+    # This repository is public. Do not attach a self-hosted runner here:
+    # pull request workflows can be modified by contributors.
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
 
@@ -48,7 +30,6 @@ jobs:
           python-version: "3.13"
 
       - name: Install system audio libraries
-        if: runner.environment == 'github-hosted'
         run: sudo apt-get update && sudo apt-get install -y libportaudio2 libspeexdsp1
 
       - name: Install uv
