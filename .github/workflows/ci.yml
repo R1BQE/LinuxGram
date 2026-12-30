@@ -15,7 +15,9 @@ jobs:
       (github.event_name == 'push' &&
         (contains(github.event.head_commit.message, '[ci:tests]') ||
          contains(github.event.head_commit.message, '[ci:all]')))
-    runs-on: ubuntu-24.04
+    # Fork and same-repository PR code stays on GitHub-hosted infrastructure.
+    # Trusted pushes and manual dispatches use the dedicated VDS runner.
+    runs-on: ${{ github.event_name == 'pull_request' && 'ubuntu-24.04' || fromJSON('["self-hosted","linux","x64","linuxgram-builder"]') }}
     steps:
       - uses: actions/checkout@v4
 
@@ -25,6 +27,7 @@ jobs:
           python-version: "3.13"
 
       - name: Install system audio libraries
+        if: runner.environment == 'github-hosted'
         run: sudo apt-get update && sudo apt-get install -y libportaudio2 libspeexdsp1
 
       - name: Install uv
