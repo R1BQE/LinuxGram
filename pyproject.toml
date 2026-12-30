@@ -11,6 +11,7 @@ requires-python = ">=3.11"
 dependencies = [
     "accessible-output3>=0.1.2",
     "keyring>=25.7.0",
+    "cryptography>=45.0.0",
     "msgspec>=0.23.0",
     "ntgcalls>=3.0.7",
     "phonenumbers>=9.0.0",
