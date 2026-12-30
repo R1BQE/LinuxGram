@@ -1,0 +1,52 @@
+name: Dispatch trusted CI to private VDS builder
+
+on:
+  push:
+    branches: [master]
+
+permissions:
+  contents: read
+
+jobs:
+  dispatch:
+    if: >-
+      github.repository == 'R1BQE/LinuxGram' &&
+      github.ref == 'refs/heads/master' &&
+      github.actor == 'R1BQE' &&
+      github.triggering_actor == 'R1BQE' &&
+      (
+        contains(github.event.head_commit.message, '[ci:tests]') ||
+        contains(github.event.head_commit.message, '[ci:all]')
+      )
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Dispatch tests to private builder
+        env:
+          BUILDER_TOKEN: ${{ secrets.LINUXGRAM_BUILDER_TOKEN }}
+          SOURCE_SHA: ${{ github.sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          if [[ -z "${BUILDER_TOKEN}" ]]; then
+            echo "::error::Missing LINUXGRAM_BUILDER_TOKEN secret."
+            exit 1
+          fi
+
+          curl --fail-with-body --silent --show-error \
+            --request POST \
+            --url "https://api.github.com/repos/R1BQE/LinuxGram-builder/dispatches" \
+            --header "Accept: application/vnd.github+json" \
+            --header "Authorization: Bearer ${BUILDER_TOKEN}" \
+            --header "X-GitHub-Api-Version: 2022-11-28" \
+            --header "Content-Type: application/json" \
+            --data-binary @- <<JSON
+          {
+            "event_type": "linuxgram-build",
+            "client_payload": {
+              "source_sha": "${SOURCE_SHA}",
+              "mode": "tests"
+            }
+          }
+          JSON
