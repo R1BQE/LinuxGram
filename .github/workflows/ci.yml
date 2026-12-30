@@ -69,5 +69,4 @@ jobs:
       - name: Validate Flatpak JSON/YAML manifests
         run: |
           python3 -c "import json; json.load(open('packaging/flatpak/python3-deps.json'))"
-          pip3 install pyyaml
-          python3 -c "import yaml; yaml.safe_load(open('packaging/flatpak/io.github.r1bqe.linuxgram.yml'))"
+          uv run --with pyyaml python -c "import yaml; yaml.safe_load(open('packaging/flatpak/io.github.r1bqe.linuxgram.yml'))"
