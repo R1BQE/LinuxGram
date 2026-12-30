@@ -15,19 +15,14 @@ jobs:
       (github.event_name == 'push' &&
         (contains(github.event.head_commit.message, '[ci:tests]') ||
          contains(github.event.head_commit.message, '[ci:all]')))
-    # Only an owner-authored, owner-triggered PR from this repository,
-    # an owner-triggered marked push, or the owner's manual dispatch on master
-    # may use the VDS. Every other run stays on GitHub-hosted infrastructure.
+    # Pull requests always use GitHub-hosted runners. The VDS is reserved
+    # for owner-triggered marked pushes and manual dispatches on master.
+    # This avoids trusting workflow changes supplied by pull request branches.
     runs-on: >-
       ${{
         github.actor == 'R1BQE' &&
         github.triggering_actor == 'R1BQE' &&
         (
-          (
-            github.event_name == 'pull_request' &&
-            github.event.pull_request.user.login == 'R1BQE' &&
-            github.event.pull_request.head.repo.full_name == github.repository
-          ) ||
           (
             github.event_name == 'push' &&
             github.ref == 'refs/heads/master' &&
