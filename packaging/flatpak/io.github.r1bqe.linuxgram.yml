@@ -18,8 +18,6 @@ finish-args:
   - --talk-name=org.freedesktop.Flatpak
   - --own-name=org.mpris.MediaPlayer2.linuxgram
   - --env=GTK3_MODULES=
-  - --env=LINUXGRAM_API_ID=23541077
-  - --env=LINUXGRAM_API_HASH=5d672b8dd21f9f64b8b33c1eac24d157
 modules:
   - name: speexdsp
     buildsystem: autotools
