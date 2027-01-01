@@ -1,0 +1,96 @@
+name: wxPython 4.4.0 Flatpak experiment
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - experiment/wxpython-4.4.0
+    paths:
+      - packaging/flatpak/io.github.r1bqe.linuxgram.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: wxpython-440-flatpak-experiment
+  cancel-in-progress: false
+
+jobs:
+  flatpak-build-and-smoke-test:
+    name: Build and smoke-test on GitHub-hosted Ubuntu 24.04
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - name: Verify this is a GitHub-hosted runner
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "Runner environment: ${RUNNER_ENVIRONMENT:-unknown}"
+          echo "Runner name: ${RUNNER_NAME:-unknown}"
+          test "${RUNNER_ENVIRONMENT:-}" = "github-hosted"
+
+      - name: Check out experimental branch
+        uses: actions/checkout@v4
+
+      - name: Install Flatpak build tools and virtual display
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y flatpak flatpak-builder xvfb
+
+      - name: Configure Flathub
+        run: |
+          sudo flatpak remote-add --if-not-exists flathub https://flathub.org/repo/flathub.flatpakrepo
+
+      - name: Build LinuxGram Flatpak using GNOME Platform 51
+        run: |
+          flatpak-builder --user --install --install-deps-from=flathub --force-clean --repo=repo build-dir packaging/flatpak/io.github.r1bqe.linuxgram.yml
+
+      - name: Verify wxPython version, imports, linked libraries, and GTK startup
+        shell: bash
+        run: |
+          set -euo pipefail
+          xvfb-run -a flatpak run --user --command=python3 io.github.r1bqe.linuxgram - <<'PY'
+          import glob
+          import os
+          import subprocess
+          import sys
+
+          import wx
+          import wx.adv
+          import wx.html
+          import wx.richtext
+
+          print("Python:", sys.version)
+          print("wxPython:", wx.version())
+          assert wx.VERSION[:3] == (4, 4, 0), wx.VERSION
+
+          extension_files = glob.glob(
+              "/app/lib/python3.14/site-packages/wx/*.so"
+          )
+          assert extension_files, "wxPython extension modules were not installed"
+
+          checked = 0
+          for extension in extension_files:
+              result = subprocess.run(
+                  ["ldd", extension],
+                  text=True,
+                  stdout=subprocess.PIPE,
+                  stderr=subprocess.STDOUT,
+                  check=False,
+              )
+              if result.returncode != 0 or "not found" in result.stdout:
+                  raise SystemExit(
+                      f"Unresolved shared library for {extension}:\n{result.stdout}"
+                  )
+              checked += 1
+          print("Shared wx extension modules checked:", checked)
+
+          app = wx.App(False)
+          frame = wx.Frame(None, title="LinuxGram wxPython 4.4.0 smoke test")
+          button = wx.Button(frame, label="Accessibility smoke test")
+          frame.Show()
+          button.SetFocus()
+          wx.CallLater(150, frame.Close)
+          app.MainLoop()
+          print("GTK window creation and event loop: OK")
+          PY
