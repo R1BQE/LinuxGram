@@ -632,7 +632,7 @@ class MainFrame(wx.Frame):
                 else:
                     # Opening a chat with unread messages already positions the
                     # cursor at the unread separator and the first unread row.
-                    self.open_chat_by_id(chat_id)
+                    self.open_chat_by_id(chat_id, focus_first_unread=True)
                 return
 
             if shortcut_id == "focus_last_message":
