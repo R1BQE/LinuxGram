@@ -137,13 +137,18 @@ class LinuxGramApp:
 
     def _request_application_quit(self) -> None:
         """Close nested modal dialogs, then exit LinuxGram for real."""
-        modal_dialog = next(
-            (
-                window
-                for window in reversed(wx.GetTopLevelWindows())
-                if isinstance(window, wx.Dialog) and window.IsModal()
-            ),
-            None,
+        active_window = wx.GetActiveWindow()
+        modal_dialog = (
+            active_window
+            if isinstance(active_window, wx.Dialog) and active_window.IsModal()
+            else next(
+                (
+                    window
+                    for window in reversed(wx.GetTopLevelWindows())
+                    if isinstance(window, wx.Dialog) and window.IsModal()
+                ),
+                None,
+            )
         )
         if modal_dialog is not None:
             modal_dialog.EndModal(wx.ID_CANCEL)
