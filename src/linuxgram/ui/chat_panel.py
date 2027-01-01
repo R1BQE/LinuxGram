@@ -1804,7 +1804,11 @@ class ConversationPanel(wx.Panel):
             )
             sep = {"id": -1, "@type": "unread_separator", "unread_count": unread_count}
             ordered.insert(insert_at, sep)
-            select_idx = insert_at
+            select_idx = (
+                insert_at + 1
+                if focus_first_unread and insert_at + 1 < len(ordered)
+                else insert_at
+            )
 
         wx.CallAfter(
             self._apply_initial_messages,
