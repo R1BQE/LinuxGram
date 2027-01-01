@@ -1750,7 +1750,13 @@ class ConversationPanel(wx.Panel):
                 self._pinned_bar.Layout()
             self.Layout()
 
-    async def _load_chat(self, chat_id: int, target_message_id: int = 0) -> None:
+    async def _load_chat(
+        self,
+        chat_id: int,
+        target_message_id: int = 0,
+        *,
+        focus_first_unread: bool = False,
+    ) -> None:
         await self._chat_svc.open_chat(chat_id)
         chat = self._client.chats.get(chat_id, {})
         unread_count = int(chat.get("unread_count", 0))
