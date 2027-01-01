@@ -49,7 +49,6 @@ SHORTCUTS = (
     "Ctrl+Alt+U — Next unread chat",
     "Ctrl+Shift+F — Filter loaded messages by sender, type, date and text",
     "Alt+Down — Return from a message jump",
-    "Alt+1 through Alt+9 — Review recent messages without moving focus",
     "Ctrl+Alt+I — Message details",
     "Ctrl+Alt+X — Mark both ends of a message range",
     "Ctrl+Alt+Q — Quick replies",
