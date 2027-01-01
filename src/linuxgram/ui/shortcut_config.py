@@ -22,7 +22,7 @@ CORE_SHORTCUTS = (
     CoreShortcut("open_stars", "Open starred messages", "Ctrl+Alt+B"),
     CoreShortcut("open_telegram_link", "Open Telegram link", "Ctrl+L"),
     CoreShortcut("open_settings", "Open settings", "Ctrl+Comma"),
-    CoreShortcut("quit", "Exit LinuxGram", "Ctrl+Q"),
+    CoreShortcut("quit", "Exit LinuxGram (fixed)", "Ctrl+Q"),
     CoreShortcut("open_call_history", "Open call history", "Ctrl+Shift+H"),
     CoreShortcut("open_call_audio", "Open call audio and diagnostics", "Ctrl+Alt+D"),
     CoreShortcut("show_shortcuts", "Show keyboard shortcuts", "F1"),
@@ -36,13 +36,14 @@ CORE_SHORTCUTS = (
 )
 
 SHORTCUT_BY_ID = {item.id: item for item in CORE_SHORTCUTS}
+EDITABLE_SHORTCUTS = tuple(item for item in CORE_SHORTCUTS if item.id != "quit")
 
 
 def effective_shortcuts(overrides: Mapping[str, str] | None = None) -> dict[str, str]:
     """Return canonical gestures for all built-in shortcuts."""
     result = {item.id: normalize_gesture(item.default) for item in CORE_SHORTCUTS}
     for shortcut_id, gesture in (overrides or {}).items():
-        if shortcut_id not in SHORTCUT_BY_ID:
+        if shortcut_id not in SHORTCUT_BY_ID or shortcut_id == "quit":
             continue
         result[shortcut_id] = normalize_gesture(gesture)
     return result
@@ -50,6 +51,8 @@ def effective_shortcuts(overrides: Mapping[str, str] | None = None) -> dict[str,
 
 def validate_shortcut_overrides(overrides: Mapping[str, str]) -> str | None:
     """Return a human-readable validation error, or None when valid."""
+    if "quit" in overrides:
+        return "Ctrl+Q is reserved for exiting LinuxGram and cannot be reassigned."
     try:
         effective = effective_shortcuts(overrides)
     except (TypeError, ValueError) as exc:
