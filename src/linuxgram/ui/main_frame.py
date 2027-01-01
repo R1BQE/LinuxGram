@@ -238,7 +238,7 @@ class MainFrame(wx.Frame):
         self._settings_btn = wx.Button(self._chats_panel, label="Settings")
         self._chats_panel.SetName("Chats")
 
-        self._search_ctrl.SetHint("Search (Ctrl+K)")
+        self._search_ctrl.SetHint("Search")
         self._search_type = wx.Choice(self._chats_panel, choices=list(SEARCH_TYPES))
         self._search_type.SetName("Search result type")
         self._search_type.SetSelection(0)
