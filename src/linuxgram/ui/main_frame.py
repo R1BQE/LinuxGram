@@ -227,24 +227,15 @@ class MainFrame(wx.Frame):
         self._chats_panel = wx.Panel(self._container)
         chats_sizer = wx.BoxSizer(wx.VERTICAL)
 
-        # Top Bar: Search and persistent access to Contacts and Settings
-        top_bar = wx.BoxSizer(wx.HORIZONTAL)
+        # Search and persistent access to Contacts and Settings
         self._back_main_btn = wx.Button(self._chats_panel, label="Back to Main")
         self._back_main_btn.Hide()
-
         search_lbl = wx.StaticText(self._chats_panel, label="S&earch:")
         self._search_ctrl = wx.TextCtrl(self._chats_panel, style=wx.TE_PROCESS_ENTER)
         self._search_ctrl.SetName("Search chats, bots, contacts, and messages")
-
         self._contacts_btn = wx.Button(self._chats_panel, label="Contacts")
         self._settings_btn = wx.Button(self._chats_panel, label="Settings")
         self._chats_panel.SetName("Chats")
-        top_bar.Add(self._back_main_btn, 0, wx.RIGHT, 6)
-        top_bar.Add(search_lbl, 0, wx.ALIGN_CENTER_VERTICAL | wx.RIGHT, 4)
-        top_bar.Add(self._search_ctrl, 1, wx.RIGHT, 6)
-        top_bar.Add(self._contacts_btn, 0, wx.RIGHT, 6)
-        top_bar.Add(self._settings_btn, 0)
-        chats_sizer.Add(top_bar, 0, wx.ALL | wx.EXPAND, 8)
 
         self._search_ctrl.SetHint("Search (Ctrl+K)")
         self._search_type = wx.Choice(self._chats_panel, choices=list(SEARCH_TYPES))
@@ -252,9 +243,16 @@ class MainFrame(wx.Frame):
         self._search_type.SetSelection(0)
         self._search_type.MoveAfterInTabOrder(self._search_ctrl)
         self._search_type.Bind(wx.EVT_CHOICE, self._on_search_text)
-        search_options = wx.BoxSizer(wx.HORIZONTAL)
-        search_options.Add(self._search_type, 0)
-        chats_sizer.Add(search_options, 0, wx.LEFT | wx.RIGHT | wx.BOTTOM, 8)
+        search = wx.BoxSizer(wx.HORIZONTAL)
+        search.Add(search_lbl, 0, wx.ALIGN_CENTER_VERTICAL | wx.RIGHT, 4)
+        search.Add(self._search_ctrl, 1, wx.RIGHT, 6)
+        search.Add(self._search_type, 0)
+        chats_sizer.Add(search, 0, wx.EXPAND | wx.LEFT | wx.RIGHT | wx.BOTTOM, 8)
+
+        actions = wx.WrapSizer(wx.HORIZONTAL)
+        for button in (self._back_main_btn, self._contacts_btn, self._settings_btn):
+            actions.Add(button, 0, wx.RIGHT | wx.BOTTOM, 6)
+        chats_sizer.Add(actions, 0, wx.EXPAND | wx.LEFT, 8)
 
         content = wx.BoxSizer(wx.HORIZONTAL)
         self._folder_list = wx.ListBox(self._chats_panel, style=wx.LB_SINGLE)
