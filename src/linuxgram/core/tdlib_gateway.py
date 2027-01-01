@@ -123,11 +123,15 @@ class TDLibGateway:
         # Trigger TDLib's initial authorizationStateWaitTdlibParameters update
         self.send({"@type": "getOption", "name": "version"})
 
-    async def stop(self) -> None:
-        """Gracefully close TDLib and cancel pending futures."""
+    async def stop(self, *, close_client: bool = True) -> None:
+        """Stop the receiver and optionally close the TDLib client.
+
+        ``close_client=False`` is used after TDLib has already emitted
+        authorizationStateClosed (for example after logOut).
+        """
         if not self._running:
             return
-        if self._client_id is not None:
+        if close_client and self._client_id is not None:
             self.send({"@type": "close"})
         self._running = False
         tasks = [t for t in (self._reader_task, self._dispatch_task) if t is not None]
