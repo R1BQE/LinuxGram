@@ -59,7 +59,7 @@ class _GlobalWindowEventFilter(wx.EventFilter):
 
         # A frame-level accelerator or EVT_CHAR_HOOK cannot reliably see
         # keystrokes while a modal dialog owns the active event loop.
-        if event_type == wx.EVT_CHAR_HOOK.typeId and isinstance(event, wx.KeyEvent):
+        if event_type in (wx.EVT_CHAR_HOOK.typeId, wx.EVT_KEY_DOWN.typeId) and isinstance(event, wx.KeyEvent):
             if (
                 event.GetKeyCode() in (ord("q"), ord("Q"))
                 and event.ControlDown()
