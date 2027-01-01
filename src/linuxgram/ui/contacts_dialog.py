@@ -93,10 +93,18 @@ class ContactsDialog(wx.Dialog):
         add_btn.Bind(wx.EVT_BUTTON, self._on_add)
         del_btn.Bind(wx.EVT_BUTTON, self._on_delete)
         self._retry_btn.Bind(wx.EVT_BUTTON, self._on_retry)
-        close_btn.Bind(wx.EVT_BUTTON, lambda _e: self.Close())
+        close_btn.Bind(wx.EVT_BUTTON, self._on_close_button)
 
         self._run_async(self._load_contacts())
         self._filter_ctrl.SetFocus()
+
+    def _on_close_button(self, _event: wx.CommandEvent) -> None:
+        # This dialog is normally shown with ShowModal(); EndModal is the
+        # supported way to dismiss it and return to the parent window.
+        if self.IsModal():
+            self.EndModal(wx.ID_CLOSE)
+        else:
+            self.Close()
 
     def _on_resize(self, event: wx.SizeEvent) -> None:
         self._col.SetWidth(max(200, self._list.GetClientSize().width - 24))
