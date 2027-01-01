@@ -533,7 +533,14 @@ class SettingsDialog(wx.Dialog):
             self._shortcut_status.SetLabel("Select a command first.")
             return
         item = CORE_SHORTCUTS[idx]
-        self._shortcut_overrides.pop(item.id, None)
+        proposed = dict(self._shortcut_overrides)
+        proposed.pop(item.id, None)
+        error = validate_shortcut_overrides(proposed)
+        if error:
+            self._shortcut_status.SetLabel(error)
+            wx.MessageBox(error, "Keyboard shortcut conflict", wx.OK | wx.ICON_WARNING, self)
+            return
+        self._shortcut_overrides = proposed
         self._refresh_shortcut_list(idx)
         self._shortcut_status.SetLabel(f"Restored default: {display_gesture(item.default)}.")
 
