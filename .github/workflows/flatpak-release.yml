@@ -225,10 +225,20 @@ jobs:
             REFS=$(ostree --repo="$r" refs)
             ostree pull-local --repo=site/repo "$r" ${REFS}
           done
-          GPG_ARGS="--gpg-sign=${KEY_ID}"
-          if [ -n "${GPG_PASSPHRASE:-}" ]; then
-            GPG_ARGS="${GPG_ARGS} --gpg-homedir=${HOME}/.gnupg"
+          if [ -z "${KEY_ID:-}" ]; then
+            echo "::error::GPG signing key ID was not detected."
+            exit 1
           fi
+
+          # Sign every application/runtime commit, not only the repository summary.
+          while IFS= read -r ref; do
+            commit="$(ostree --repo=site/repo rev-parse "${ref}")"
+            ostree --repo=site/repo gpg-sign \
+              --gpg-homedir="${HOME}/.gnupg" \
+              "${commit}" "${KEY_ID}"
+          done < <(ostree --repo=site/repo refs)
+
+          GPG_ARGS="--gpg-sign=${KEY_ID} --gpg-homedir=${HOME}/.gnupg"
           flatpak build-update-repo \
             ${GPG_ARGS} \
             --generate-static-deltas \
