@@ -36,7 +36,25 @@ modules:
         url: https://github.com/PortAudio/portaudio/archive/refs/tags/v19.7.0.tar.gz
         sha256: 5af29ba58bbdbb7bbcefaaecc77ec8fc413f0db6f4c4e286c40c3e1b83174fa0
 
-  - name: wxpython
+  # Official CPython 3.14 manylinux wheel. GNOME Platform 51 is glibc-newer
+  # than the wheel's manylinux_2_39 baseline. The wheel is currently x86_64-only.
+  - name: wxpython-wheel
+    only-arches:
+      - x86_64
+    buildsystem: simple
+    build-commands:
+      - python3 -c 'import sys; assert sys.version_info[:2] == (3, 14), sys.version'
+      - python3 -m pip install --no-deps --no-index --only-binary=:all: --prefix=${FLATPAK_DEST} wxpython-4.4.0-cp314-cp314-manylinux_2_39_x86_64.whl
+    sources:
+      - type: file
+        url: https://files.pythonhosted.org/packages/de/c8/b7bbe257b8ce2d368948504abad8fe4b4c69f310c6ac06748e5b41f8467e/wxpython-4.4.0-cp314-cp314-manylinux_2_39_x86_64.whl
+        sha256: 27a2089d4d5a2933cc6e85c37e22a9090d93c6ab3f9a63fba654d046ee0c9481
+        dest-filename: wxpython-4.4.0-cp314-cp314-manylinux_2_39_x86_64.whl
+
+  # Keep the existing source build for architectures without an official wheel.
+  - name: wxpython-source
+    only-arches:
+      - aarch64
     buildsystem: simple
     build-commands:
       - mkdir -p "${PWD}/.tmp"
