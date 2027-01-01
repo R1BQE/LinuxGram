@@ -1547,6 +1547,7 @@ class ConversationPanel(wx.Panel):
         message_thread_id: int = 0,
         message_id: int = 0,
         topic_kind: str = "forum",
+        focus_first_unread: bool = False,
     ) -> None:
         same = (
             self._chat_id == chat_id
