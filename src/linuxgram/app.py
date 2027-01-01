@@ -144,7 +144,7 @@ class LinuxGramApp:
             else next(
                 (
                     window
-                    for window in reversed(wx.GetTopLevelWindows())
+                    for window in reversed(list(wx.GetTopLevelWindows()))
                     if isinstance(window, wx.Dialog) and window.IsModal()
                 ),
                 None,
