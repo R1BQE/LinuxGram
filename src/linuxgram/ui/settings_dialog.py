@@ -207,7 +207,7 @@ class SettingsDialog(wx.Dialog):
         shortcuts_sizer.Add(
             wx.StaticText(
                 shortcuts_panel,
-                label="Select a command, then assign a new key combination. "
+                label="These are application-level shortcuts; some message-editor shortcuts remain fixed. "
                       "Changes are saved with Save Preferences.",
             ),
             0,
