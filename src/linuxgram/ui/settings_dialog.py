@@ -10,7 +10,7 @@ import wx
 from linuxgram.services.chat_service import ChatService
 from linuxgram.ui.shortcut_capture import ShortcutCaptureDialog
 from linuxgram.ui.shortcut_config import (
-    CORE_SHORTCUTS,
+    EDITABLE_SHORTCUTS,
     display_gesture,
     effective_shortcuts,
     validate_shortcut_overrides,
@@ -490,7 +490,7 @@ class SettingsDialog(wx.Dialog):
         effective = effective_shortcuts(self._shortcut_overrides)
         labels = [
             f"{item.description} — {display_gesture(effective[item.id])}"
-            for item in CORE_SHORTCUTS
+            for item in EDITABLE_SHORTCUTS
         ]
         self._shortcut_list.Set(labels)
         if labels:
@@ -498,8 +498,8 @@ class SettingsDialog(wx.Dialog):
 
     def _on_shortcut_selected(self, _event: wx.CommandEvent) -> None:
         idx = self._shortcut_list.GetSelection()
-        if 0 <= idx < len(CORE_SHORTCUTS):
-            item = CORE_SHORTCUTS[idx]
+        if 0 <= idx < len(EDITABLE_SHORTCUTS):
+            item = EDITABLE_SHORTCUTS[idx]
             current = effective_shortcuts(self._shortcut_overrides)[item.id]
             self._shortcut_status.SetLabel(
                 f"Current: {display_gesture(current)}. Default: {display_gesture(item.default)}."
@@ -507,10 +507,10 @@ class SettingsDialog(wx.Dialog):
 
     def _on_assign_shortcut(self, _event: wx.CommandEvent) -> None:
         idx = self._shortcut_list.GetSelection()
-        if not (0 <= idx < len(CORE_SHORTCUTS)):
+        if not (0 <= idx < len(EDITABLE_SHORTCUTS)):
             self._shortcut_status.SetLabel("Select a command first.")
             return
-        item = CORE_SHORTCUTS[idx]
+        item = EDITABLE_SHORTCUTS[idx]
         with ShortcutCaptureDialog(self) as dlg:
             if dlg.ShowModal() != wx.ID_OK or not dlg.gesture:
                 return
@@ -529,10 +529,10 @@ class SettingsDialog(wx.Dialog):
 
     def _on_reset_selected_shortcut(self, _event: wx.CommandEvent) -> None:
         idx = self._shortcut_list.GetSelection()
-        if not (0 <= idx < len(CORE_SHORTCUTS)):
+        if not (0 <= idx < len(EDITABLE_SHORTCUTS)):
             self._shortcut_status.SetLabel("Select a command first.")
             return
-        item = CORE_SHORTCUTS[idx]
+        item = EDITABLE_SHORTCUTS[idx]
         proposed = dict(self._shortcut_overrides)
         proposed.pop(item.id, None)
         error = validate_shortcut_overrides(proposed)
