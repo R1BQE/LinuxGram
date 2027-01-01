@@ -1564,7 +1564,10 @@ class MainFrame(wx.Frame):
         self._conv_panel.Show()
         self._resize_panes()
         self._conv_panel.open_chat(
-            chat_id, message_thread_id=message_thread_id, message_id=message_id
+            chat_id,
+            message_thread_id=message_thread_id,
+            message_id=message_id,
+            focus_first_unread=focus_first_unread,
         )
 
     def _on_open_selected_chat(self, _event: wx.Event) -> None:
