@@ -8,6 +8,13 @@ from typing import Any
 import wx
 
 from linuxgram.services.chat_service import ChatService
+from linuxgram.ui.shortcut_capture import ShortcutCaptureDialog
+from linuxgram.ui.shortcut_config import (
+    CORE_SHORTCUTS,
+    display_gesture,
+    effective_shortcuts,
+    validate_shortcut_overrides,
+)
 from linuxgram.services.settings_service import (
     SettingsService,
     compute_scope_notification_update,
@@ -99,6 +106,7 @@ class SettingsDialog(wx.Dialog):
         self._applying_profile_remote = False
         self._categories: list[tuple[str, wx.Panel, wx.Window]] = []
         self._active_category_idx: int = 0
+        self._shortcut_overrides = dict(getattr(settings.prefs, "shortcut_overrides", {}) or {})
 
         root = wx.BoxSizer(wx.VERTICAL)
         split = wx.BoxSizer(wx.HORIZONTAL)
@@ -192,6 +200,36 @@ class SettingsDialog(wx.Dialog):
         )
         appear_panel.SetSizer(appear_sizer)
         self._add_category("Appearance", appear_panel, self._ctrl_enter_cb)
+
+        # --- Category 4: Keyboard shortcuts ---
+        shortcuts_panel = wx.Panel(self._detail_container)
+        shortcuts_sizer = wx.BoxSizer(wx.VERTICAL)
+        shortcuts_sizer.Add(
+            wx.StaticText(
+                shortcuts_panel,
+                label="Select a command, then assign a new key combination. "
+                      "Changes are saved with Save Preferences.",
+            ),
+            0,
+            wx.BOTTOM | wx.EXPAND,
+            8,
+        )
+        self._shortcut_list = wx.ListBox(shortcuts_panel, style=wx.LB_SINGLE)
+        self._shortcut_list.SetName("Keyboard shortcuts and assigned commands")
+        shortcuts_sizer.Add(self._shortcut_list, 1, wx.BOTTOM | wx.EXPAND, 8)
+        shortcut_buttons = wx.BoxSizer(wx.HORIZONTAL)
+        assign_shortcut_btn = wx.Button(shortcuts_panel, label="&Assign…")
+        reset_shortcut_btn = wx.Button(shortcuts_panel, label="&Restore selected default")
+        reset_all_shortcuts_btn = wx.Button(shortcuts_panel, label="Restore &all defaults")
+        shortcut_buttons.Add(assign_shortcut_btn, 0, wx.RIGHT, 8)
+        shortcut_buttons.Add(reset_shortcut_btn, 0, wx.RIGHT, 8)
+        shortcut_buttons.Add(reset_all_shortcuts_btn, 0)
+        shortcuts_sizer.Add(shortcut_buttons, 0, wx.BOTTOM, 8)
+        self._shortcut_status = wx.StaticText(shortcuts_panel, label="")
+        shortcuts_sizer.Add(self._shortcut_status, 0, wx.EXPAND)
+        shortcuts_panel.SetSizer(shortcuts_sizer)
+        self._add_category("Keyboard shortcuts", shortcuts_panel, self._shortcut_list)
+        self._refresh_shortcut_list()
 
         # --- Category 4: Privacy and Security ---
         priv_panel = wx.Panel(self._detail_container)
@@ -414,6 +452,10 @@ class SettingsDialog(wx.Dialog):
         self._category_list.Bind(wx.EVT_LISTBOX_DCLICK, lambda _e: self._open_selected_category())
         self._category_list.Bind(wx.EVT_KEY_DOWN, self._on_category_key)
         save_btn.Bind(wx.EVT_BUTTON, self._on_save)
+        self._shortcut_list.Bind(wx.EVT_LISTBOX, self._on_shortcut_selected)
+        assign_shortcut_btn.Bind(wx.EVT_BUTTON, self._on_assign_shortcut)
+        reset_shortcut_btn.Bind(wx.EVT_BUTTON, self._on_reset_selected_shortcut)
+        reset_all_shortcuts_btn.Bind(wx.EVT_BUTTON, self._on_reset_all_shortcuts)
         for field_key, ctrl in (
             ("first_name", self._fn_ctrl),
             ("last_name", self._ln_ctrl),
@@ -443,6 +485,62 @@ class SettingsDialog(wx.Dialog):
         self.Bind(wx.EVT_CHAR_HOOK, self._on_char_hook)
 
         self._run_async(self._load_all_remote())
+
+    def _refresh_shortcut_list(self, select: int = 0) -> None:
+        effective = effective_shortcuts(self._shortcut_overrides)
+        labels = [
+            f"{item.description} — {display_gesture(effective[item.id])}"
+            for item in CORE_SHORTCUTS
+        ]
+        self._shortcut_list.Set(labels)
+        if labels:
+            self._shortcut_list.SetSelection(max(0, min(select, len(labels) - 1)))
+
+    def _on_shortcut_selected(self, _event: wx.CommandEvent) -> None:
+        idx = self._shortcut_list.GetSelection()
+        if 0 <= idx < len(CORE_SHORTCUTS):
+            item = CORE_SHORTCUTS[idx]
+            current = effective_shortcuts(self._shortcut_overrides)[item.id]
+            self._shortcut_status.SetLabel(
+                f"Current: {display_gesture(current)}. Default: {display_gesture(item.default)}."
+            )
+
+    def _on_assign_shortcut(self, _event: wx.CommandEvent) -> None:
+        idx = self._shortcut_list.GetSelection()
+        if not (0 <= idx < len(CORE_SHORTCUTS)):
+            self._shortcut_status.SetLabel("Select a command first.")
+            return
+        item = CORE_SHORTCUTS[idx]
+        with ShortcutCaptureDialog(self) as dlg:
+            if dlg.ShowModal() != wx.ID_OK or not dlg.gesture:
+                return
+            proposed = dict(self._shortcut_overrides)
+            proposed[item.id] = dlg.gesture
+            error = validate_shortcut_overrides(proposed)
+            if error:
+                self._shortcut_status.SetLabel(error)
+                wx.MessageBox(error, "Keyboard shortcut conflict", wx.OK | wx.ICON_WARNING, self)
+                return
+            self._shortcut_overrides = proposed
+        self._refresh_shortcut_list(idx)
+        self._shortcut_status.SetLabel(
+            f"{item.description}: {display_gesture(dlg.gesture)}. Save Preferences to apply."
+        )
+
+    def _on_reset_selected_shortcut(self, _event: wx.CommandEvent) -> None:
+        idx = self._shortcut_list.GetSelection()
+        if not (0 <= idx < len(CORE_SHORTCUTS)):
+            self._shortcut_status.SetLabel("Select a command first.")
+            return
+        item = CORE_SHORTCUTS[idx]
+        self._shortcut_overrides.pop(item.id, None)
+        self._refresh_shortcut_list(idx)
+        self._shortcut_status.SetLabel(f"Restored default: {display_gesture(item.default)}.")
+
+    def _on_reset_all_shortcuts(self, _event: wx.CommandEvent) -> None:
+        self._shortcut_overrides.clear()
+        self._refresh_shortcut_list()
+        self._shortcut_status.SetLabel("All keyboard shortcuts restored to defaults.")
 
     def _add_category(self, title: str, panel: wx.Panel, first_focus: wx.Window) -> None:
         self._category_list.Append(title)
@@ -1041,6 +1139,7 @@ class SettingsDialog(wx.Dialog):
         self._settings.prefs.earcons_enabled = self._earcons_cb.GetValue()
         self._settings.prefs.announce_incoming_messages = self._incoming_cb.GetValue()
         self._settings.prefs.announce_typing = self._typing_cb.GetValue()
+        self._settings.prefs.shortcut_overrides = dict(self._shortcut_overrides)
         if hasattr(self._settings.prefs, "ctrl_enter"):
             self._settings.prefs.ctrl_enter = self._ctrl_enter_cb.GetValue()
         if hasattr(self._settings.prefs, "private_previews"):
