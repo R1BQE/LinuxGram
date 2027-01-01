@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import platform
 from typing import Any
 
@@ -30,6 +31,7 @@ class AuthService:
         self._credentials = credentials
         self._stage = AuthStage.INITIALIZING
         self._waiting_for_params = False
+        self._closed_event = asyncio.Event()
         self._unsub = self._bus.subscribe(TDLibUpdateEvent, self._on_tdlib_update, weak=False)
 
     @property
@@ -79,6 +81,7 @@ class AuthService:
                 await self._transition(AuthStage.LOGGING_OUT)
 
             case "authorizationStateClosed":
+                self._closed_event.set()
                 await self._transition(AuthStage.CLOSED)
 
     async def _transition(
@@ -130,7 +133,12 @@ class AuthService:
             await self._bus.publish(AuthErrorEvent(code=err.code, message=err.message))
 
     async def submit_phone(self, phone_number: str) -> None:
-        """Send user's phone number to Telegram to trigger OTP."""
+        """Send user's phone number only while TDLib is waiting for it."""
+        if self._stage != AuthStage.WAIT_PHONE_NUMBER:
+            await self._bus.publish(
+                AuthErrorEvent(code=0, message="Phone number can only be submitted at the phone-number step.")
+            )
+            return
         try:
             await self._gateway.request(
                 {
@@ -166,7 +174,12 @@ class AuthService:
             await self._bus.publish(AuthErrorEvent(code=err.code, message=err.message))
 
     async def request_qr_login(self) -> None:
-        """Switch to QR code authentication."""
+        """Start QR authentication only from TDLib's phone-number step."""
+        if self._stage != AuthStage.WAIT_PHONE_NUMBER:
+            await self._bus.publish(
+                AuthErrorEvent(code=0, message="QR login can only be started at the phone-number step.")
+            )
+            return
         try:
             await self._gateway.request(
                 {"@type": "requestQrCodeAuthentication", "other_user_ids": []}
@@ -175,9 +188,37 @@ class AuthService:
             await self._bus.publish(AuthErrorEvent(code=err.code, message=err.message))
 
     async def cancel_qr_login(self) -> None:
-        """Return from QR login to phone number entry."""
-        if self._stage == AuthStage.WAIT_QR_CONFIRMATION:
-            await self._transition(AuthStage.WAIT_PHONE_NUMBER)
+        """Abort QR authorization and create a fresh TDLib client for phone login.
+
+        TDLib cannot move from authorizationStateWaitOtherDeviceConfirmation
+        back to authorizationStateWaitPhoneNumber in the same client. Its
+        recovery is logOut, wait for authorizationStateClosed, then create
+        a new client.
+        """
+        if self._stage != AuthStage.WAIT_QR_CONFIRMATION:
+            return
+
+        self._closed_event.clear()
+        try:
+            await self._gateway.request({"@type": "logOut"})
+            await asyncio.wait_for(self._closed_event.wait(), timeout=15.0)
+            # TDLib has already closed this client after logOut. Do not send
+            # another close request; stop only its asyncio receiver/dispatcher.
+            await self._gateway.stop(close_client=False)
+            self._waiting_for_params = False
+            await self._transition(AuthStage.INITIALIZING)
+            await self._gateway.start()
+        except asyncio.TimeoutError:
+            await self._bus.publish(
+                AuthErrorEvent(
+                    code=0,
+                    message="Telegram did not close the QR login session in time. Please restart LinuxGram.",
+                )
+            )
+        except TDLibError as err:
+            await self._bus.publish(AuthErrorEvent(code=err.code, message=err.message))
+        except Exception as err:
+            await self._bus.publish(AuthErrorEvent(code=0, message=f"Could not restart Telegram login: {err}"))
 
     async def logout(self) -> None:
         """Log out from the current Telegram session."""
