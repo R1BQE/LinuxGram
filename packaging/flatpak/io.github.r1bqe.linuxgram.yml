@@ -36,7 +36,7 @@ modules:
         url: https://github.com/PortAudio/portaudio/archive/refs/tags/v19.7.0.tar.gz
         sha256: 5af29ba58bbdbb7bbcefaaecc77ec8fc413f0db6f4c4e286c40c3e1b83174fa0
 
-  # Official CPython 3.14 manylinux wheel. GNOME Platform 51 is glibc-newer
+  # Experimental branch: official CPython 3.14 manylinux wheel. GNOME Platform 51 is glibc-newer
   # than the wheel's manylinux_2_39 baseline. The wheel is currently x86_64-only.
   - name: wxpython-wheel
     only-arches:
