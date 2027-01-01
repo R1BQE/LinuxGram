@@ -610,14 +610,36 @@ class MainFrame(wx.Frame):
                 self._apply_folder_selection(idx)
                 return
 
-        if shortcut_id and shortcut_id.startswith("review_") and self._conv_panel.IsShown():
-            try:
-                number = int(shortcut_id.split("_", 1)[1])
-            except ValueError:
-                number = 0
-            if 1 <= number <= 9:
-                self.integrated.review(number)
+        if shortcut_id == "focus_chat_list":
+            self._chat_list.SetFocus()
+            return
+
+        if shortcut_id == "focus_folder_list":
+            self._folder_list.SetFocus()
+            return
+
+        if shortcut_id in ("focus_last_message", "focus_first_unread"):
+            chat_id = self._conv_panel._chat_id if self._conv_panel.IsShown() else None
+            if chat_id is None:
+                chat_id = self._selected_chat_id()
+                if chat_id is None:
+                    return
+                if shortcut_id == "focus_last_message":
+                    chat = self._client.chats.get(chat_id, {}) or {}
+                    last_message = chat.get("last_message") or {}
+                    message_id = int(last_message.get("id", 0) or 0)
+                    self.open_chat_by_id(chat_id, message_id=message_id)
+                else:
+                    # Opening a chat with unread messages already positions the
+                    # cursor at the unread separator and the first unread row.
+                    self.open_chat_by_id(chat_id)
                 return
+
+            if shortcut_id == "focus_last_message":
+                self._conv_panel._go_to_newest_message()
+            else:
+                self._conv_panel._jump_to_first_unread()
+            return
 
         if code == wx.WXK_ESCAPE and in_chats:
             if self._search_ctrl.GetValue().strip():
