@@ -3,9 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Mapping
-
-import wx
+from typing import Any, Mapping
 
 from linuxgram.api.shortcuts import normalize_gesture
 
@@ -81,8 +79,10 @@ def display_gesture(gesture: str) -> str:
                     for part in gesture.split("+"))
 
 
-def gesture_from_key_event(event: wx.KeyEvent) -> str | None:
+def gesture_from_key_event(event: Any) -> str | None:
     """Convert a wx key event into the canonical gesture spelling."""
+    import wx
+
     code = event.GetKeyCode()
     special = {
         wx.WXK_RETURN: "enter", wx.WXK_NUMPAD_ENTER: "enter",
