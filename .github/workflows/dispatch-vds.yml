@@ -22,6 +22,7 @@ jobs:
         env:
           BUILDER_TOKEN: ${{ secrets.LINUXGRAM_BUILDER_TOKEN }}
           SOURCE_SHA: ${{ github.sha }}
+          BUILD_MODE: ${{ contains(github.event.head_commit.message, '[flatpak]') && 'flatpak' || 'tests' }}
         shell: bash
         run: |
           set -euo pipefail
@@ -43,7 +44,7 @@ jobs:
             "event_type": "linuxgram-build",
             "client_payload": {
               "source_sha": "${SOURCE_SHA}",
-              "mode": "tests"
+              "mode": "${BUILD_MODE}"
             }
           }
           JSON
