@@ -7,6 +7,7 @@ on:
       - experiment/wxpython-4.4.0
     paths:
       - packaging/flatpak/io.github.r1bqe.linuxgram.yml
+      - .github/workflows/wxpython-440-flatpak.yml
 
 permissions:
   contents: read
@@ -39,7 +40,7 @@ jobs:
 
       - name: Configure Flathub
         run: |
-          sudo flatpak remote-add --if-not-exists flathub https://flathub.org/repo/flathub.flatpakrepo
+          flatpak remote-add --user --if-not-exists flathub https://flathub.org/repo/flathub.flatpakrepo
 
       - name: Build LinuxGram Flatpak using GNOME Platform 51
         run: |
