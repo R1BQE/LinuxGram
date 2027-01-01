@@ -227,13 +227,10 @@ class MainFrame(wx.Frame):
         self._chats_panel = wx.Panel(self._container)
         chats_sizer = wx.BoxSizer(wx.VERTICAL)
 
-        # Top Bar: Folder Switcher + Inline Live Search + Contacts + Settings
+        # Top Bar: Search and persistent access to Contacts and Settings
         top_bar = wx.BoxSizer(wx.HORIZONTAL)
         self._back_main_btn = wx.Button(self._chats_panel, label="Back to Main")
         self._back_main_btn.Hide()
-        self._folder_choice = wx.Choice(self._chats_panel, choices=["All Chats", "Unread", "Archive"])
-        self._folder_choice.SetName("Chat Folder")
-        self._folder_choice.SetSelection(0)
 
         search_lbl = wx.StaticText(self._chats_panel, label="S&earch:")
         self._search_ctrl = wx.TextCtrl(self._chats_panel, style=wx.TE_PROCESS_ENTER)
@@ -242,27 +239,32 @@ class MainFrame(wx.Frame):
         self._contacts_btn = wx.Button(self._chats_panel, label="Contacts")
         self._settings_btn = wx.Button(self._chats_panel, label="Settings")
         self._chats_panel.SetName("Chats")
-        self._folder_choice.SetMinSize((120, -1))
-        top_bar.Add(self._folder_choice, 1, wx.EXPAND)
+        top_bar.Add(self._back_main_btn, 0, wx.RIGHT, 6)
+        top_bar.Add(search_lbl, 0, wx.ALIGN_CENTER_VERTICAL | wx.RIGHT, 4)
+        top_bar.Add(self._search_ctrl, 1, wx.RIGHT, 6)
+        top_bar.Add(self._contacts_btn, 0, wx.RIGHT, 6)
+        top_bar.Add(self._settings_btn, 0)
         chats_sizer.Add(top_bar, 0, wx.ALL | wx.EXPAND, 8)
+
         self._search_ctrl.SetHint("Search (Ctrl+K)")
         self._search_type = wx.Choice(self._chats_panel, choices=list(SEARCH_TYPES))
         self._search_type.SetName("Search result type")
         self._search_type.SetSelection(0)
         self._search_type.MoveAfterInTabOrder(self._search_ctrl)
         self._search_type.Bind(wx.EVT_CHOICE, self._on_search_text)
-        search = wx.BoxSizer(wx.HORIZONTAL)
-        search.Add(search_lbl, 0, wx.ALIGN_CENTER_VERTICAL | wx.RIGHT, 4)
-        search.Add(self._search_ctrl, 1, wx.RIGHT, 6)
-        search.Add(self._search_type, 0)
-        chats_sizer.Add(search, 0, wx.EXPAND | wx.LEFT | wx.RIGHT | wx.BOTTOM, 8)
-        actions = wx.WrapSizer(wx.HORIZONTAL)
-        for button in (self._back_main_btn, self._contacts_btn, self._settings_btn):
-            actions.Add(button, 0, wx.RIGHT | wx.BOTTOM, 6)
-        chats_sizer.Add(actions, 0, wx.EXPAND | wx.LEFT, 8)
+        search_options = wx.BoxSizer(wx.HORIZONTAL)
+        search_options.Add(self._search_type, 0)
+        chats_sizer.Add(search_options, 0, wx.LEFT | wx.RIGHT | wx.BOTTOM, 8)
+
+        content = wx.BoxSizer(wx.HORIZONTAL)
+        self._folder_list = wx.ListBox(self._chats_panel, style=wx.LB_SINGLE)
+        self._folder_list.SetName("Chat folders")
+        self._folder_list.SetMinSize((180, 180))
+        content.Add(self._folder_list, 0, wx.EXPAND | wx.LEFT | wx.RIGHT | wx.BOTTOM, 8)
 
         self._chat_list = _VirtualChatList(self._chats_panel)
-        chats_sizer.Add(self._chat_list, 1, wx.LEFT | wx.RIGHT | wx.BOTTOM | wx.EXPAND, 8)
+        content.Add(self._chat_list, 1, wx.EXPAND | wx.RIGHT | wx.BOTTOM, 8)
+        chats_sizer.Add(content, 1, wx.EXPAND)
         self._chats_panel.SetSizer(chats_sizer)
 
         # Conversation Screen
@@ -315,7 +317,7 @@ class MainFrame(wx.Frame):
         self.Centre()
 
         self._back_main_btn.Bind(wx.EVT_BUTTON, lambda _e: self._switch_chat_list("chatListMain"))
-        self._folder_choice.Bind(wx.EVT_CHOICE, self._on_folder_selected)
+        self._folder_list.Bind(wx.EVT_KEY_DOWN, self._on_folder_list_key)
         self._search_ctrl.Bind(wx.EVT_TEXT, self._on_search_text)
         self._search_ctrl.Bind(wx.EVT_TEXT_ENTER, self._on_search_enter)
         self._search_ctrl.Bind(wx.EVT_KEY_DOWN, self._on_search_key)
@@ -597,7 +599,7 @@ class MainFrame(wx.Frame):
             if ord("1") <= code <= ord("9"):
                 idx = code - ord("1")
                 if idx < len(self._folder_choices):
-                    self._folder_choice.SetSelection(idx)
+                    self._folder_list.SetSelection(idx)
                     self._apply_folder_selection(idx)
                     return
         event.Skip()
@@ -714,35 +716,44 @@ class MainFrame(wx.Frame):
             f"{label} ({n} unread)" if (n := counts.get((kind, fid), 0)) > 0 else label
             for label, (kind, fid, _) in zip(labels, choices)
         ]
-        if self._folder_choice.GetStrings() != labels:
-            self._folder_choice.SetItems(labels)
+
+        had_focus = self._folder_list.HasFocus()
+        previous_selection = self._folder_list.GetSelection()
+        if self._folder_list.GetStrings() != labels:
+            self._folder_list.SetItems(labels)
+
         sel = -1
         for idx, (lt, fid, uo) in enumerate(choices):
             if (lt, fid, uo) == (self._current_list, self._current_folder_id, self._unread_only):
                 sel = idx
                 break
         if sel < 0:
-            # Active custom folder was deleted remotely; fall back cleanly to All Chats.
             self._current_list = "chatListMain"
             self._current_folder_id = 0
             self._unread_only = False
-            sel = 0
-            self._folder_choice.SetSelection(0)
+            self._folder_list.SetSelection(0)
             self._update_title()
             self._refresh_chats()
             self.SetStatusText("Active folder was removed; switched to All Chats.")
             return
-        self._folder_choice.SetSelection(sel)
 
-    def _on_folder_selected(self, _event: wx.CommandEvent) -> None:
-        idx = self._folder_choice.GetSelection()
-        if 0 <= idx < len(self._folder_choices):
-            self._apply_folder_selection(idx)
+        if had_focus and 0 <= previous_selection < len(labels):
+            self._folder_list.SetSelection(previous_selection)
+        else:
+            self._folder_list.SetSelection(sel)
+
+    def _on_folder_list_key(self, event: wx.KeyEvent) -> None:
+        if event.GetKeyCode() in (wx.WXK_RETURN, wx.WXK_NUMPAD_ENTER):
+            idx = self._folder_list.GetSelection()
+            if 0 <= idx < len(self._folder_choices):
+                self._apply_folder_selection(idx)
+            return
+        event.Skip()
 
     def _apply_folder_selection(self, idx: int) -> None:
         list_type, folder_id, unread_only = self._folder_choices[idx]
         self._unread_only = unread_only
-        self._switch_chat_list(list_type, folder_id)
+        self._switch_chat_list(list_type, folder_id, focus_chat_list=False)
 
     def _add_call(self, window):
         calls = self._call_svc.calls.copy()
@@ -1039,7 +1050,9 @@ class MainFrame(wx.Frame):
     ) -> str:
         return format_chat_last_message(msg, self._client, chat=chat, max_len=100)
 
-    def _switch_chat_list(self, list_type: str, folder_id: int = 0) -> None:
+    def _switch_chat_list(
+        self, list_type: str, folder_id: int = 0, *, focus_chat_list: bool = True
+    ) -> None:
         self._current_list = list_type
         self._current_folder_id = folder_id
         self._back_main_btn.Show(list_type == "chatListArchive")
@@ -1053,7 +1066,10 @@ class MainFrame(wx.Frame):
             self._refresh_chats()
         if self._chat_list._model.GetCount() > 0:
             self._chat_list.select_row(0)
-        self._chat_list.SetFocus()
+        if focus_chat_list:
+            self._chat_list.SetFocus()
+        else:
+            self._folder_list.SetFocus()
 
     # --- Inline Live Search ---
 
