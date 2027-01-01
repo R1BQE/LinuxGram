@@ -1,3 +1,4 @@
+# Owner-only native ARM64 build; never uses the VDS runner.
 name: LinuxGram ARM64 Flatpak build
 
 on:
