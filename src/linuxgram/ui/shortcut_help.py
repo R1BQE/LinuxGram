@@ -68,7 +68,7 @@ class ShortcutHelp(wx.Dialog):
         legacy = []
         for row in SHORTCUTS:
             gesture = row.split(" — ", 1)[0].replace(" ", "").casefold()
-            if gesture in editable_defaults or "through" in gesture:
+            if gesture in editable_defaults or gesture == "ctrl+," or "through" in gesture:
                 continue
             legacy.append(row)
         current = [
