@@ -73,10 +73,10 @@ modules:
     build-commands:
       - python3 -c 'import sys; assert sys.version_info[:2] == (3, 14), sys.version'
       - pip3 install --verbose --no-deps --prefix="${FLATPAK_DEST}" wxpython-4.4.0.tar.gz
-      - python3 -c 'import sysconfig; p=sysconfig.get_path("purelib", vars={"base":"${FLATPAK_DEST}","platbase":"${FLATPAK_DEST}"}); print("wxPython install prefix:", p)'
+      - PYTHONPATH="${FLATPAK_DEST}/lib/python3.14/site-packages" python3 -c 'import wx; assert wx.VERSION[:3] == (4, 4, 0), wx.version(); print("Built and installed wxPython:", wx.version())'
     sources:
       - type: file
-        url: https://files.pythonhosted.org/packages/source/w/wxpython/wxpython-4.4.0.tar.gz
+        url: https://files.pythonhosted.org/packages/1d/2c/d37d8283387cf3a288300b7c5e2e84e754e4c6a91b6ff221591b5497baac/wxpython-4.4.0.tar.gz
         sha256: 0495b4b2cbcf575c3e623ad8953118521a8df7a4e277111055936a331b0a5983
         dest-filename: wxpython-4.4.0.tar.gz
 
