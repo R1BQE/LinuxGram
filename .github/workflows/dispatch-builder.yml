@@ -59,3 +59,5 @@ jobs:
           JSON
 
 # Owner-triggered Flatpak build dispatch is enabled via [ci:flatpak].
+
+# Regression run for QR-login client recreation [ci:tests].
