@@ -2,6 +2,12 @@
 
 import wx
 
+from linuxgram.ui.shortcut_config import (
+    CORE_SHORTCUTS,
+    display_gesture,
+    effective_shortcuts,
+)
+
 SHORTCUTS = (
     "Ctrl+K — Search chats and messages (in message composer, Ctrl+K inserts a link)",
     "Ctrl+F — Search chats and messages from anywhere, including the composer",
@@ -55,21 +61,35 @@ SHORTCUTS = (
 
 
 class ShortcutHelp(wx.Dialog):
-    def __init__(self, parent):
+    def __init__(self, parent, overrides=None):
         super().__init__(parent, title="Keyboard shortcuts", size=(620, 460))
+        effective = effective_shortcuts(overrides)
+        editable_defaults = {item.default.replace(" ", "").casefold() for item in CORE_SHORTCUTS}
+        legacy = []
+        for row in SHORTCUTS:
+            gesture = row.split(" — ", 1)[0].replace(" ", "").casefold()
+            if gesture in editable_defaults or "through" in gesture:
+                continue
+            legacy.append(row)
+        current = [
+            f"{display_gesture(effective[item.id])} — {item.description}"
+            for item in CORE_SHORTCUTS
+        ]
+        rows = current + legacy
         root = wx.BoxSizer(wx.VERTICAL)
         root.Add(wx.StaticText(self, label="&Find a command or key"), 0, wx.ALL, 8)
         self.search = wx.TextCtrl(self, name="Find a command or key")
         root.Add(self.search, 0, wx.EXPAND | wx.ALL, 8)
-        self.results = wx.ListBox(self, choices=list(SHORTCUTS), name="Keyboard shortcuts")
+        self.results = wx.ListBox(self, choices=rows, name="Keyboard shortcuts")
         root.Add(self.results, 1, wx.EXPAND | wx.ALL, 8)
         root.Add(wx.Button(self, wx.ID_CANCEL, "Close"), 0, wx.ALL | wx.ALIGN_RIGHT, 8)
         self.SetSizer(root)
+        self._all_rows = rows
         self.search.Bind(wx.EVT_TEXT, self.filter)
         self.search.SetFocus()
 
     def filter(self, event):
         query = self.search.GetValue().strip().casefold()
-        rows = [row for row in SHORTCUTS if query in row.casefold()]
+        rows = [row for row in self._all_rows if query in row.casefold()]
         self.results.Set(rows or ["No matching shortcuts"])
         self.results.SetSelection(0)
