@@ -45,6 +45,15 @@ def test_unreadable_preferences_are_kept_instead_of_being_overwritten(tmp_path: 
     assert backups[0].read_text(encoding="utf-8") == original
 
 
+
+def test_keyboard_shortcut_overrides_round_trip(tmp_path: Path) -> None:
+    service = _service(tmp_path)
+    service.prefs.shortcut_overrides = {"open_contacts": "ctrl+alt+n"}
+    service.save_prefs()
+
+    loaded = _service(tmp_path)
+    assert loaded.prefs.shortcut_overrides == {"open_contacts": "ctrl+alt+n"}
+
 def test_auto_download_defaults_off_and_respects_type_and_size(tmp_path: Path) -> None:
     service = _service(tmp_path)
     p = service.prefs
