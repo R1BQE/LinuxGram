@@ -27,3 +27,10 @@ def test_conflicting_override_is_rejected() -> None:
 def test_invalid_gesture_is_rejected() -> None:
     error = validate_shortcut_overrides({"open_contacts": "N"})
     assert error is not None
+
+def test_ctrl_q_is_reserved_for_application_exit() -> None:
+    effective = effective_shortcuts({"quit": "Ctrl+Alt+Q"})
+    assert effective["quit"] == "ctrl+q"
+    error = validate_shortcut_overrides({"quit": "Ctrl+Alt+Q"})
+    assert error is not None
+    assert "reserved" in error
