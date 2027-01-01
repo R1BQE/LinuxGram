@@ -1815,7 +1815,7 @@ class ConversationPanel(wx.Panel):
             chat_id,
             ordered,
             select_idx,
-            target_message_id > 0,
+            target_message_id > 0 or focus_first_unread,
             target_message_id,
         )
 
