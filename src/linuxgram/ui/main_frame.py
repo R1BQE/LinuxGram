@@ -1537,7 +1537,12 @@ class MainFrame(wx.Frame):
         popup_menu_at(self._chat_list, menu)
 
     def open_chat_by_id(
-        self, chat_id: int, message_thread_id: int = 0, message_id: int = 0
+        self,
+        chat_id: int,
+        message_thread_id: int = 0,
+        message_id: int = 0,
+        *,
+        focus_first_unread: bool = False,
     ) -> None:
         chat = self._client.chats.get(chat_id, {})
         ctype = chat.get("type", {})
