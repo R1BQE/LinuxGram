@@ -38,6 +38,40 @@ from linuxgram.ui.login_frame import LoginFrame
 from linuxgram.ui.main_frame import MainFrame
 
 
+class _GlobalWindowEventFilter(wx.EventFilter):
+    """Handle application-wide quit and modal-dialog close requests."""
+
+    def __init__(self, app: "LinuxGramApp") -> None:
+        super().__init__()
+        self._app = app
+        wx.EvtHandler.AddFilter(self)
+
+    def FilterEvent(self, event: wx.Event) -> int:  # noqa: N802
+        event_type = event.GetEventType()
+
+        # Alt+F4 and the window-manager close button must dismiss modal
+        # dialogs by ending their modal loop, not merely hiding them.
+        if event_type == wx.EVT_CLOSE.typeId:
+            window = event.GetEventObject()
+            if isinstance(window, wx.Dialog) and window.IsModal():
+                window.EndModal(wx.ID_CANCEL)
+                return wx.EventFilter.Event_Processed
+
+        # A frame-level accelerator or EVT_CHAR_HOOK cannot reliably see
+        # keystrokes while a modal dialog owns the active event loop.
+        if event_type in (wx.EVT_CHAR_HOOK.typeId, wx.EVT_KEY_DOWN.typeId) and isinstance(event, wx.KeyEvent):
+            if (
+                event.GetKeyCode() in (ord("q"), ord("Q"))
+                and event.ControlDown()
+                and not event.AltDown()
+                and not event.ShiftDown()
+            ):
+                wx.CallAfter(self._app._request_application_quit)
+                return wx.EventFilter.Event_Processed
+
+        return wx.EventFilter.Event_Skip
+
+
 class LinuxGramApp:
     """Orchestrates the background asyncio engine and the wxPython GUI."""
 
@@ -54,6 +88,7 @@ class LinuxGramApp:
         # so the desktop identity has to be in place before wx.App exists.
         apply_identity()
         self.wx_app = wx.App(False)
+        self._global_event_filter = _GlobalWindowEventFilter(self)
         install_global_gtk_list_a11y()
         self.bus = EventBus(ui_dispatcher=wx.CallAfter)
         self.creds = CredentialStore()
@@ -99,6 +134,35 @@ class LinuxGramApp:
             safe_mode=self._safe_mode,
         )
         self.plugin_manager.load_all()
+
+    def _request_application_quit(self) -> None:
+        """Close nested modal dialogs, then exit LinuxGram for real."""
+        active_window = wx.GetActiveWindow()
+        modal_dialog = (
+            active_window
+            if isinstance(active_window, wx.Dialog) and active_window.IsModal()
+            else next(
+                (
+                    window
+                    for window in reversed(list(wx.GetTopLevelWindows()))
+                    if isinstance(window, wx.Dialog) and window.IsModal()
+                ),
+                None,
+            )
+        )
+        if modal_dialog is not None:
+            modal_dialog.EndModal(wx.ID_CANCEL)
+            # EndModal returns control to the parent modal loop. Continue
+            # unwinding there so Ctrl+Q exits even from nested dialogs.
+            wx.CallAfter(self._request_application_quit)
+            return
+
+        if self._main_frame is not None and not self._main_frame.IsBeingDeleted():
+            self._main_frame.quit_app()
+        elif self._login_frame is not None and not self._login_frame.IsBeingDeleted():
+            self._login_frame.Close()
+        else:
+            self.wx_app.ExitMainLoop()
 
     def run_async(self, coro: Any) -> Any:
         """Schedule a coroutine on the background asyncio loop from the wxPython thread.
@@ -258,6 +322,7 @@ class LinuxGramApp:
         )
         self._login_frame.Show()
         self.wx_app.MainLoop()
+        wx.EvtHandler.RemoveFilter(self._global_event_filter)
         if self._loop is not None:
             fut = asyncio.run_coroutine_threadsafe(self._shutdown_async(), self._loop)
             try:

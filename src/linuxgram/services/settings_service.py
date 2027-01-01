@@ -92,6 +92,8 @@ class AppPreferences(msgspec.Struct):
     auto_download_max_size_mb: int = 10
     # Per chat: [message id, pixel offset] of where the user was reading.
     chat_anchors: dict[str, list[int]] = msgspec.field(default_factory=dict)
+    # User overrides for built-in keyboard shortcuts (shortcut id -> gesture).
+    shortcut_overrides: dict[str, str] = msgspec.field(default_factory=dict)
 
 
 class SettingsService:

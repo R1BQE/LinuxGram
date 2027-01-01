@@ -1547,6 +1547,7 @@ class ConversationPanel(wx.Panel):
         message_thread_id: int = 0,
         message_id: int = 0,
         topic_kind: str = "forum",
+        focus_first_unread: bool = False,
     ) -> None:
         same = (
             self._chat_id == chat_id
@@ -1617,7 +1618,13 @@ class ConversationPanel(wx.Panel):
                 SpeechAnnounceRequested(f"Not a member of {title}. Press Join to enter.", True)
             )
         else:
-            self._run_async(self._load_chat(chat_id, target_message_id=message_id))
+            self._run_async(
+                self._load_chat(
+                    chat_id,
+                    target_message_id=message_id,
+                    focus_first_unread=focus_first_unread,
+                )
+            )
             self._run_async(self._load_bot_commands(chat_id))
             self._run_async(self._refresh_pinned_bar(chat_id))
             if message_id <= 0:
@@ -1743,7 +1750,13 @@ class ConversationPanel(wx.Panel):
                 self._pinned_bar.Layout()
             self.Layout()
 
-    async def _load_chat(self, chat_id: int, target_message_id: int = 0) -> None:
+    async def _load_chat(
+        self,
+        chat_id: int,
+        target_message_id: int = 0,
+        *,
+        focus_first_unread: bool = False,
+    ) -> None:
         await self._chat_svc.open_chat(chat_id)
         chat = self._client.chats.get(chat_id, {})
         unread_count = int(chat.get("unread_count", 0))
@@ -1791,14 +1804,18 @@ class ConversationPanel(wx.Panel):
             )
             sep = {"id": -1, "@type": "unread_separator", "unread_count": unread_count}
             ordered.insert(insert_at, sep)
-            select_idx = insert_at
+            select_idx = (
+                insert_at + 1
+                if focus_first_unread and insert_at + 1 < len(ordered)
+                else insert_at
+            )
 
         wx.CallAfter(
             self._apply_initial_messages,
             chat_id,
             ordered,
             select_idx,
-            target_message_id > 0,
+            target_message_id > 0 or focus_first_unread,
             target_message_id,
         )
 

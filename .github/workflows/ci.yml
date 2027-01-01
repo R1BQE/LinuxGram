@@ -64,6 +64,7 @@ jobs:
             tests/test_reference_plugin.py \
             tests/test_send_diagnostics.py \
             tests/test_settings_service.py \
+            tests/test_shortcut_config.py \
             tests/test_speech_service.py \
             tests/test_system_audio.py \
             tests/test_tdlib_gateway_and_services.py \
