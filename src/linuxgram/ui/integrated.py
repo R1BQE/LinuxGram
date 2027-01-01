@@ -130,7 +130,6 @@ class Integrated:
                         ("Next unread chat", "Ctrl+Alt+U", self.unread),
                         ("Find in loaded messages", "Ctrl+Shift+F", self.find),
                         ("Return from message jump", "Alt+Down", self.back),
-                        ("Review last nine messages", "", self.review),
                     ],
                 ),
                 (
@@ -372,24 +371,6 @@ class Integrated:
         if not self.cid or not self.panel.jump_history:
             return self.report("No previous message position.")
         self.panel._jump_to_message_id(self.panel.jump_history.pop(), remember=False)
-
-    def review(self, number=None):
-        messages = self.messages()[-9:][::-1]
-        if number is None:
-            idx = self.pick(
-                "Newest first. Alt+1 through Alt+9 also read these messages",
-                [self.panel._format_message(m) for m in messages],
-                "Read",
-            )
-            if idx is None:
-                return
-        else:
-            idx = number - 1
-        self.report(
-            self.panel._format_message(messages[idx])
-            if idx < len(messages)
-            else "Message unavailable."
-        )
 
     def details(self):
         msg = self.selected()
