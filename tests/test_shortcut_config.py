@@ -35,3 +35,12 @@ def test_ctrl_q_is_reserved_for_application_exit() -> None:
     error = validate_shortcut_overrides({"quit": "Ctrl+Alt+Q"})
     assert error is not None
     assert "reserved" in error
+
+
+def test_alt_navigation_shortcuts_replace_message_review_shortcuts() -> None:
+    effective = effective_shortcuts()
+    assert effective["focus_chat_list"] == "alt+1"
+    assert effective["focus_last_message"] == "alt+2"
+    assert effective["focus_first_unread"] == "alt+3"
+    assert effective["focus_folder_list"] == "alt+4"
+    assert not any(key.startswith("review_") for key in effective)
