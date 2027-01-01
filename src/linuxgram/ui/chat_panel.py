@@ -1618,7 +1618,13 @@ class ConversationPanel(wx.Panel):
                 SpeechAnnounceRequested(f"Not a member of {title}. Press Join to enter.", True)
             )
         else:
-            self._run_async(self._load_chat(chat_id, target_message_id=message_id))
+            self._run_async(
+                self._load_chat(
+                    chat_id,
+                    target_message_id=message_id,
+                    focus_first_unread=focus_first_unread,
+                )
+            )
             self._run_async(self._load_bot_commands(chat_id))
             self._run_async(self._refresh_pinned_bar(chat_id))
             if message_id <= 0:
