@@ -113,3 +113,23 @@ jobs:
           app.MainLoop()
           print("GTK window creation and event loop: OK")
           PY
+
+      - name: Create installable Flatpak bundle
+        shell: bash
+        run: |
+          set -euo pipefail
+          flatpak build-bundle \
+            --runtime-repo=https://flathub.org/repo/flathub.flatpakrepo \
+            repo \
+            "LinuxGram-${{ matrix.flatpak_arch }}.flatpak" \
+            io.github.r1bqe.linuxgram \
+            stable
+          ls -lh "LinuxGram-${{ matrix.flatpak_arch }}.flatpak"
+
+      - name: Upload installable Flatpak bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: LinuxGram-flatpak-${{ matrix.flatpak_arch }}-${{ github.run_number }}
+          path: LinuxGram-${{ matrix.flatpak_arch }}.flatpak
+          if-no-files-found: error
+          retention-days: 14
