@@ -41,6 +41,7 @@ from linuxgram.services.settings_service import SettingsService
 from linuxgram.ui.call_bar import GlobalCallBar
 from linuxgram.ui.call_dialog import AddPeopleToCallDialog, CallDialog
 from linuxgram.ui.shortcut_help import ShortcutHelp
+from linuxgram.ui.shortcut_config import effective_shortcuts, gesture_from_key_event
 from linuxgram.ui.starred import StarredDialog
 from linuxgram.ui.call_tools import CallAudioDialog, CallHistory
 from linuxgram.ui.chat_panel import ConversationPanel
@@ -369,30 +370,30 @@ class MainFrame(wx.Frame):
     def _build_menu(self) -> None:
         menubar = wx.MenuBar()
         file_menu = wx.Menu()
-        contacts_item = file_menu.Append(wx.ID_ANY, "&Contacts...\tCtrl+N")
-        saved_item = file_menu.Append(wx.ID_ANY, "&Saved Messages\tCtrl+Shift+S")
-        star = file_menu.Append(wx.ID_ANY, "Star or unstar selected message\tCtrl+Shift+B")
-        starred = file_menu.Append(wx.ID_ANY, "Starred messages…\tCtrl+Alt+B")
+        contacts_item = file_menu.Append(wx.ID_ANY, "&Contacts...")
+        saved_item = file_menu.Append(wx.ID_ANY, "&Saved Messages")
+        star = file_menu.Append(wx.ID_ANY, "Star or unstar selected message")
+        starred = file_menu.Append(wx.ID_ANY, "Starred messages…")
         self.Bind(wx.EVT_MENU, self._toggle_star, star)
         self.Bind(wx.EVT_MENU, self._show_stars, starred)
         new_group_item = file_menu.Append(wx.ID_ANY, "New &Group...")
         new_channel_item = file_menu.Append(wx.ID_ANY, "New &Channel...")
         join_link_item = file_menu.Append(wx.ID_ANY, "&Join via Invite Link...")
-        open_link_item = file_menu.Append(wx.ID_ANY, "Open &Telegram Link...\tCtrl+L")
+        open_link_item = file_menu.Append(wx.ID_ANY, "Open &Telegram Link...")
         folders_item = file_menu.Append(wx.ID_ANY, "Manage &Folders...")
         file_menu.AppendSeparator()
-        settings_item = file_menu.Append(wx.ID_PREFERENCES, "&Settings...\tCtrl+,")
+        settings_item = file_menu.Append(wx.ID_PREFERENCES, "&Settings...")
         logout_item = file_menu.Append(wx.ID_ANY, "&Log Out")
-        exit_item = file_menu.Append(wx.ID_EXIT, "E&xit\tCtrl+Q")
+        exit_item = file_menu.Append(wx.ID_EXIT, "E&xit")
         menubar.Append(file_menu, "&File")
         calls = wx.Menu()
-        history = calls.Append(wx.ID_ANY, "Call &history…\tCtrl+Shift+H")
-        audio = calls.Append(wx.ID_ANY, "Call &audio and diagnostics…\tCtrl+Alt+D")
+        history = calls.Append(wx.ID_ANY, "Call &history…")
+        audio = calls.Append(wx.ID_ANY, "Call &audio and diagnostics…")
         menubar.Append(calls, "&Calls")
         self.Bind(wx.EVT_MENU, self._show_history, history)
         self.Bind(wx.EVT_MENU, self._show_audio, audio)
         help_menu = wx.Menu()
-        shortcuts = help_menu.Append(wx.ID_ANY, "&Keyboard shortcuts…\tF1")
+        shortcuts = help_menu.Append(wx.ID_ANY, "&Keyboard shortcuts…")
         self.Bind(wx.EVT_MENU, self._show_shortcuts, shortcuts)
         self.updates = UpdateUI(self, help_menu)
         menubar.Append(help_menu, "&Help")
@@ -409,8 +410,10 @@ class MainFrame(wx.Frame):
         self.Bind(wx.EVT_MENU, lambda _e: self._run_async(self._auth_svc.logout()), logout_item)
         self.Bind(wx.EVT_MENU, lambda _e: self.quit_app(), exit_item)
 
-    def _show_shortcuts(self, event):
-        with ShortcutHelp(self) as dlg:
+    def _show_shortcuts(self, event=None):
+        with ShortcutHelp(
+            self, overrides=self._settings_svc.prefs.shortcut_overrides
+        ) as dlg:
             dlg.ShowModal()
 
     def call_action(self, action: str) -> None:
@@ -519,6 +522,17 @@ class MainFrame(wx.Frame):
         ):
             self._run_async(self._call_svc.end_group_call(gc_id))
 
+    def _shortcut_for_event(self, event: wx.KeyEvent) -> str | None:
+        gesture = gesture_from_key_event(event)
+        if not gesture:
+            return None
+        for shortcut_id, assigned in effective_shortcuts(
+            self._settings_svc.prefs.shortcut_overrides
+        ).items():
+            if assigned == gesture:
+                return shortcut_id
+        return None
+
     def _on_char_hook(self, event: wx.KeyEvent) -> None:
         code = event.GetKeyCode()
         if code == getattr(wx, "WXK_MEDIA_PLAY_PAUSE", -1):
@@ -533,27 +547,83 @@ class MainFrame(wx.Frame):
         if code == getattr(wx, "WXK_MEDIA_STOP", -1):
             self._audio_svc.stop_playback()
             return
+
         focus = wx.Window.FindFocus()
         in_chats = focus is not None and self._chats_panel.IsDescendant(focus)
-        if code == wx.WXK_F6 and self._conv_panel.IsShown() and self._chats_panel.IsShown():
-            if in_chats:
-                self._conv_panel._focus_open_target()
-            else:
-                self._chat_list.SetFocus()
+        shortcut_id = self._shortcut_for_event(event)
+
+        global_actions = {
+            "open_contacts": lambda: self._on_open_contacts(None),
+            "open_saved_messages": lambda: self._on_open_saved_messages(None),
+            "toggle_star": lambda: self._toggle_star(None),
+            "open_stars": lambda: self._show_stars(None),
+            "open_telegram_link": lambda: self._on_open_telegram_link(None),
+            "open_settings": lambda: self._on_open_settings(None),
+            "quit": self.quit_app,
+            "open_call_history": lambda: self._show_history(None),
+            "open_call_audio": lambda: self._show_audio(None),
+            "show_shortcuts": lambda: self._show_shortcuts(None),
+        }
+        if shortcut_id in global_actions:
+            global_actions[shortcut_id]()
             return
-        if (in_chats and code == wx.WXK_PAGEDOWN and event.GetModifiers() == wx.MOD_CONTROL
-                and self._search_ctrl.GetValue().strip()):
-            self._load_more_results()
+
+        if shortcut_id in ("search", "search_alt"):
+            if (
+                shortcut_id == "search_alt"
+                and self._conv_panel.IsShown()
+                and wx.Window.FindFocus() is self._conv_panel._input_ctrl
+            ):
+                event.Skip()
+                return
+            if not self._chats_panel.IsShown():
+                self._show_chat_list()
+            self._search_ctrl.SetFocus()
+            self._search_ctrl.SelectAll()
             return
+
+        if shortcut_id == "switch_panes":
+            if self._conv_panel.IsShown() and self._chats_panel.IsShown():
+                if in_chats:
+                    self._conv_panel._focus_open_target()
+                else:
+                    self._chat_list.SetFocus()
+                return
+
+        if shortcut_id == "load_more_search":
+            if in_chats and self._search_ctrl.GetValue().strip():
+                self._load_more_results()
+                return
+
+        if shortcut_id == "toggle_voice_recording":
+            if self._conv_panel.IsShown() and not in_chats and not event.IsAutoRepeat():
+                self._conv_panel._on_toggle_voice_record(None)
+                return
+
+        if shortcut_id and shortcut_id.startswith("folder_") and in_chats:
+            try:
+                idx = int(shortcut_id.split("_", 1)[1]) - 1
+            except ValueError:
+                idx = -1
+            if 0 <= idx < len(self._folder_choices):
+                self._folder_list.SetSelection(idx)
+                self._apply_folder_selection(idx)
+                return
+
+        if shortcut_id and shortcut_id.startswith("review_") and self._conv_panel.IsShown():
+            try:
+                number = int(shortcut_id.split("_", 1)[1])
+            except ValueError:
+                number = 0
+            if 1 <= number <= 9:
+                self.integrated.review(number)
+                return
+
         if code == wx.WXK_ESCAPE and in_chats:
             if self._search_ctrl.GetValue().strip():
                 self._clear_search()
             else:
-                # Let the focused control handle Escape (including leaving Archive).
                 event.Skip()
-            return
-        if self._conv_panel.IsShown() and event.GetModifiers() == wx.MOD_ALT and ord("1") <= code <= ord("9"):
-            self.integrated.review(code - ord("0"))
             return
         if code == wx.WXK_ESCAPE and self._conv_panel.IsShown() and self._conv_panel._suggestions_list.IsShown():
             self._conv_panel._hide_suggestions()
@@ -568,38 +638,6 @@ class MainFrame(wx.Frame):
         if code == wx.WXK_ESCAPE and self._conv_panel.IsShown():
             self._show_chat_list()
             return
-        if (
-            self._conv_panel.IsShown()
-            and not in_chats
-            and event.GetModifiers() == wx.MOD_CONTROL
-            and code == ord("R")
-            and not event.IsAutoRepeat()
-        ):
-            self._conv_panel._on_toggle_voice_record(None)
-            return
-        if event.GetModifiers() == wx.MOD_CONTROL and code in (ord("K"), ord("F")):
-            # Preserve Ctrl+K inside the message composer for Markdown link insertion.
-            if (
-                code == ord("K")
-                and self._conv_panel.IsShown()
-                and wx.Window.FindFocus() is self._conv_panel._input_ctrl
-            ):
-                event.Skip()
-                return
-            # Search is reachable from a conversation too: a keyboard-only user
-            # should not have to back out to the chat list first.
-            if not self._chats_panel.IsShown():
-                self._show_chat_list()
-            self._search_ctrl.SetFocus()
-            self._search_ctrl.SelectAll()
-            return
-        if in_chats and event.GetModifiers() == wx.MOD_CONTROL:
-            if ord("1") <= code <= ord("9"):
-                idx = code - ord("1")
-                if idx < len(self._folder_choices):
-                    self._folder_list.SetSelection(idx)
-                    self._apply_folder_selection(idx)
-                    return
         event.Skip()
 
     def _init_tray_icon(self) -> Any:
