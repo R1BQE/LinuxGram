@@ -13,13 +13,12 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: wxpython-440-flatpak-experiment-${{ matrix.flatpak_arch }}
-  cancel-in-progress: false
-
 jobs:
   flatpak-build-and-smoke-test:
     name: Build and smoke-test Flatpak (${{ matrix.flatpak_arch }})
+    concurrency:
+      group: wxpython-440-flatpak-experiment-${{ matrix.flatpak_arch }}
+      cancel-in-progress: false
     strategy:
       fail-fast: false
       matrix:
