@@ -32,7 +32,10 @@ CORE_SHORTCUTS = (
     CoreShortcut("load_more_search", "Load more search results", "Ctrl+PageDown"),
     CoreShortcut("toggle_voice_recording", "Start or stop voice recording", "Ctrl+R"),
     *(CoreShortcut(f"folder_{n}", f"Switch to folder {n}", f"Ctrl+{n}") for n in range(1, 10)),
-    *(CoreShortcut(f"review_{n}", f"Review recent message {n}", f"Alt+{n}") for n in range(1, 10)),
+    CoreShortcut("focus_chat_list", "Focus chat list", "Alt+1"),
+    CoreShortcut("focus_last_message", "Focus the last message in the current chat", "Alt+2"),
+    CoreShortcut("focus_first_unread", "Focus the first unread message in the current chat", "Alt+3"),
+    CoreShortcut("focus_folder_list", "Focus chat folders", "Alt+4"),
 )
 
 SHORTCUT_BY_ID = {item.id: item for item in CORE_SHORTCUTS}
