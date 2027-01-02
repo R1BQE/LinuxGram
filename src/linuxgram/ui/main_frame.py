@@ -971,6 +971,7 @@ class MainFrame(wx.Frame):
                 on_audio=self._show_audio,
                 on_add=self._add_call,
                 on_closed=lambda cid: self._call_closed(self._call_dialogs, cid, previous),
+                preferences=self._settings_svc.prefs,
             )
             self._call_dialogs[event.call_id] = dlg
             dlg.Show()
