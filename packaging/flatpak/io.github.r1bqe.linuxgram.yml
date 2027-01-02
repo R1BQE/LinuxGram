@@ -73,11 +73,7 @@ modules:
       - -Duse_libxml2=OFF
       - -Duse_sqlite3=OFF
       - -Duse_graphviz=OFF
-    build-commands:
-      - command -v flex
-      - command -v bison
-      - cmake --build . --parallel ${FLATPAK_BUILDER_N_JOBS}
-      - cmake --install .
+    post-install:
       - /app/bin/doxygen --version | grep -Fx '1.9.1'
     sources:
       - type: archive
