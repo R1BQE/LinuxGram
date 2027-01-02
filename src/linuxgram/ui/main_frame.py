@@ -590,13 +590,6 @@ class MainFrame(wx.Frame):
                 return
 
         if shortcut_id in ("search", "search_alt"):
-            if (
-                shortcut_id == "search_alt"
-                and self._conv_panel.IsShown()
-                and wx.Window.FindFocus() is self._conv_panel._input_ctrl
-            ):
-                event.Skip()
-                return
             if not self._chats_panel.IsShown():
                 self._show_chat_list()
             self._search_ctrl.SetFocus()
