@@ -63,7 +63,9 @@ modules:
   - name: doxygen
     only-arches:
       - aarch64
-    buildsystem: cmake-ninja
+    # Doxygen 1.9.1's generated Flex dependency graph contains a self-cycle
+    # under Ninja (src/configimpl.l -> src/configimpl.l). Use GNU Make instead.
+    buildsystem: cmake
     config-opts:
       - -DCMAKE_BUILD_TYPE=Release
       - -DCMAKE_INSTALL_PREFIX=/app
