@@ -16,6 +16,7 @@ from linuxgram.services.integrated import (
 )
 from linuxgram.services.message_service import retryable
 from linuxgram.ui.transfers import Transfers
+from linuxgram.ui.shortcut_config import display_gesture, effective_shortcuts
 from linuxgram.ui.message_formatting import format_message_body
 from linuxgram.core.user_message import plain
 
@@ -112,39 +113,41 @@ class Integrated:
         ]
         self.zoom()
         self.commands = {}
+        self.shortcut_actions = {}
+        self.shortcut_items = {}
         bar = frame.GetMenuBar()
         for index, (title, items) in enumerate(
             (
                 (
                     "&Navigate",
                     [
-                        ("Find a command", "Ctrl+Shift+J", self.palette),
-                        ("Toggle favorite chat", "Ctrl+Alt+F", self.favorite),
+                        ("Find a command", "command_palette", self.palette),
+                        ("Toggle favorite chat", "toggle_favorite_chat", self.favorite),
                         ("Favorite chats", "", lambda: self.inbox("Favorites")),
-                        ("Recently opened chats", "Ctrl+Alt+R", lambda: self.inbox("Recent")),
+                        ("Recently opened chats", "recent_chats", lambda: self.inbox("Recent")),
                         ("Drafts", "", lambda: self.inbox("Drafts")),
                         ("Recent searches", "", self.search_history),
-                        ("Downloads this session", "Ctrl+Shift+D", self.downloads),
+                        ("Downloads this session", "session_downloads", self.downloads),
                         ("Connection status", "", lambda: self.report(self.frame.GetStatusBar().GetStatusText(1))),
                         ("Unread mentions", "", lambda: self.inbox("Mentions")),
-                        ("Next unread chat", "Ctrl+Alt+U", self.unread),
-                        ("Find in loaded messages", "Ctrl+Shift+F", self.find),
-                        ("Return from message jump", "Alt+Down", self.back),
+                        ("Next unread chat", "next_unread_chat", self.unread),
+                        ("Find in loaded messages", "filter_loaded_messages", self.find),
+                        ("Return from message jump", "return_message_jump", self.back),
                     ],
                 ),
                 (
                     "&Message",
                     [
-                        ("Message details", "Ctrl+Alt+I", self.details),
-                        ("Start or finish range selection", "Ctrl+Alt+X", self.range_select),
+                        ("Message details", "message_details", self.details),
+                        ("Start or finish range selection", "toggle_message_range", self.range_select),
                         ("Clear selection", "", self.clear_selection),
                         ("Set message reminder", "", self.remind),
                         ("Manage reminders", "", self.reminders),
-                        ("Quick replies", "Ctrl+Alt+Q", self.templates),
-                        ("Draft statistics", "Ctrl+Alt+W", self.stats),
+                        ("Quick replies", "quick_replies", self.templates),
+                        ("Draft statistics", "draft_statistics", self.stats),
                         ("Send options and link previews", "", lambda: self.panel._on_schedule_send(None) if self.can_write() else None),
                         ("Scheduled messages", "", self.queue),
-                        ("Retry failed message", "Ctrl+Alt+Y", self.retry),
+                        ("Retry failed message", "retry_failed_message", self.retry),
                         ("Send when online", "", self.online),
                         ("Send animated dice", "", self.dice),
                     ],
@@ -162,7 +165,11 @@ class Integrated:
             1,
         ):
             menu = wx.Menu()
-            for name, shortcut, callback in items:
+            for name, shortcut_id, callback in items:
+                shortcut = (
+                    display_gesture(effective_shortcuts(self.prefs.shortcut_overrides).get(shortcut_id, ""))
+                    if shortcut_id else ""
+                )
                 label = name + ("\t" + shortcut if shortcut else "")
                 if name in ("Hide message previews", "Use Ctrl+Enter to send"):
                     item = menu.AppendCheckItem(wx.ID_ANY, label)
@@ -174,6 +181,9 @@ class Integrated:
                 else:
                     item = menu.Append(wx.ID_ANY, label)
                 self.commands[name] = (item, callback)
+                if shortcut_id:
+                    self.shortcut_actions[shortcut_id] = callback
+                    self.shortcut_items[shortcut_id] = item
                 frame.Bind(wx.EVT_MENU, lambda e, fn=callback: self.invoke(fn), item)
             bar.Insert(index, menu, title)
         self.timer = wx.Timer(frame)
@@ -185,6 +195,19 @@ class Integrated:
             fn()
         except OSError as exc:
             self.report(f"Could not save changes. {plain(exc)}")
+
+    def dispatch_shortcut(self, shortcut_id: str) -> bool:
+        callback = self.shortcut_actions.get(shortcut_id)
+        if callback is None:
+            return False
+        self.invoke(callback)
+        return True
+
+    def refresh_shortcuts(self) -> None:
+        effective = effective_shortcuts(self.prefs.shortcut_overrides)
+        for shortcut_id, item in self.shortcut_items.items():
+            label = item.GetItemLabelText()
+            item.SetItemLabel(f"{label}\\t{display_gesture(effective[shortcut_id])}")
 
     def report(self, text):
         self.frame.SetStatusText(text)
