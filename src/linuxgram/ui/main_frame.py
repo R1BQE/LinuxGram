@@ -317,6 +317,7 @@ class MainFrame(wx.Frame):
 
         self._back_main_btn.Bind(wx.EVT_BUTTON, lambda _e: self._switch_chat_list("chatListMain"))
         self._folder_list.Bind(wx.EVT_KEY_DOWN, self._on_folder_list_key)
+        self._folder_list.Bind(wx.EVT_LISTBOX_DCLICK, self._on_folder_list_activate)
         self._search_ctrl.Bind(wx.EVT_TEXT, self._on_search_text)
         self._search_ctrl.Bind(wx.EVT_TEXT_ENTER, self._on_search_enter)
         self._search_ctrl.Bind(wx.EVT_KEY_DOWN, self._on_search_key)
@@ -549,6 +550,9 @@ class MainFrame(wx.Frame):
             return
 
         focus = wx.Window.FindFocus()
+        if focus is self._folder_list and code in (wx.WXK_RETURN, wx.WXK_NUMPAD_ENTER):
+            self._activate_selected_folder()
+            return
         in_chats = focus is not None and self._chats_panel.IsDescendant(focus)
         shortcut_id = self._shortcut_for_event(event)
 
@@ -757,12 +761,11 @@ class MainFrame(wx.Frame):
         self._rebuild_folder_choices()
 
     def _rebuild_folder_choices(self) -> None:
-        labels = ["All Chats", "Unread", "Archive"]
-        choices: list[tuple[str, int, bool]] = [
-            ("chatListMain", 0, False),
-            ("chatListMain", 0, True),
-            ("chatListArchive", 0, False),
-        ]
+        # The sidebar contains All Chats and user-created folders only.
+        # Unread remains available through search/notifications; Archive is
+        # reached through the Archived Chats row in the main chat list.
+        labels = ["All Chats"]
+        choices: list[tuple[str, int, bool]] = [("chatListMain", 0, False)]
         for folder in self._client.chat_folders:
             fid = int(folder.get("id", 0))
             if fid:
@@ -786,25 +789,35 @@ class MainFrame(wx.Frame):
                 sel = idx
                 break
         if sel < 0:
-            self._current_list = "chatListMain"
-            self._current_folder_id = 0
-            self._unread_only = False
-            self._folder_list.SetSelection(0)
-            self._update_title()
-            self._refresh_chats()
-            self.SetStatusText("Active folder was removed; switched to All Chats.")
-            return
+            if self._current_list == "chatListArchive":
+                # Archive is not a sidebar folder; keep the archive view active.
+                sel = 0
+            else:
+                self._current_list = "chatListMain"
+                self._current_folder_id = 0
+                self._unread_only = False
+                self._folder_list.SetSelection(0)
+                self._update_title()
+                self._refresh_chats()
+                self.SetStatusText("Active folder was removed; switched to All Chats.")
+                return
 
         if had_focus and 0 <= previous_selection < len(labels):
             self._folder_list.SetSelection(previous_selection)
         else:
             self._folder_list.SetSelection(sel)
 
+    def _activate_selected_folder(self) -> None:
+        idx = self._folder_list.GetSelection()
+        if 0 <= idx < len(self._folder_choices):
+            self._apply_folder_selection(idx)
+
+    def _on_folder_list_activate(self, _event: wx.CommandEvent) -> None:
+        self._activate_selected_folder()
+
     def _on_folder_list_key(self, event: wx.KeyEvent) -> None:
         if event.GetKeyCode() in (wx.WXK_RETURN, wx.WXK_NUMPAD_ENTER):
-            idx = self._folder_list.GetSelection()
-            if 0 <= idx < len(self._folder_choices):
-                self._apply_folder_selection(idx)
+            self._activate_selected_folder()
             return
         event.Skip()
 
