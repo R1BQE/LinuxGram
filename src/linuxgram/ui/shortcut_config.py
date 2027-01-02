@@ -90,6 +90,8 @@ def normalize_app_gesture(gesture: str) -> str:
         key = str(gesture).strip().casefold()
         if key in {"space", "delete", "bracketright"}:
             return key
+        if key == "]":
+            return "bracketright"
         raise
 
 
