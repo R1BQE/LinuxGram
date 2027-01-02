@@ -207,7 +207,8 @@ class SettingsDialog(wx.Dialog):
         shortcuts_sizer.Add(
             wx.StaticText(
                 shortcuts_panel,
-                label="These are application-level shortcuts; some message-editor shortcuts remain fixed. "
+                label="All application actions and message commands can be reassigned. "
+                      "Enter, Escape, Tab, arrow navigation and normal text editing keep their standard behavior. "
                       "Changes are saved with Save Preferences.",
             ),
             0,
