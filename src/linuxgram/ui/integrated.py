@@ -207,7 +207,7 @@ class Integrated:
         effective = effective_shortcuts(self.prefs.shortcut_overrides)
         for shortcut_id, item in self.shortcut_items.items():
             label = item.GetItemLabelText()
-            item.SetItemLabel(f"{label}\\t{display_gesture(effective[shortcut_id])}")
+            item.SetItemLabel(f"{label}\t{display_gesture(effective[shortcut_id])}")
 
     def report(self, text):
         self.frame.SetStatusText(text)
