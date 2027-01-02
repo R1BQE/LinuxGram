@@ -208,7 +208,7 @@ class SettingsDialog(wx.Dialog):
             wx.StaticText(
                 shortcuts_panel,
                 label="All application actions and message commands except the fixed Ctrl+Q exit shortcut can be reassigned. "
-                      "Enter, Escape, Tab, arrow navigation and normal text editing keep their standard behavior. "
+                      "Enter, Escape, Tab, arrows, Home/End, Page Up/Down and normal text editing keep their standard behavior. "
                       "Changes are saved with Save Preferences.",
             ),
             0,
