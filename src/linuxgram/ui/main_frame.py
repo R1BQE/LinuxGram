@@ -572,6 +572,19 @@ class MainFrame(wx.Frame):
             global_actions[shortcut_id]()
             return
 
+        if focus is self._chat_list:
+            if shortcut_id == "mark_chat_read":
+                cid = self._selected_chat_id()
+                if cid is not None:
+                    self._toggle_chat_read(cid)
+                return
+            if shortcut_id == "archive_chat":
+                self._toggle_selected_archive()
+                return
+            if shortcut_id == "pin_chat":
+                self._toggle_selected_pin()
+                return
+
         if shortcut_id in ("search", "search_alt"):
             if (
                 shortcut_id == "search_alt"
@@ -1367,14 +1380,6 @@ class MainFrame(wx.Frame):
         elif code == wx.WXK_END and not self._search_ctrl.GetValue().strip():
             self._run_async(self._jump_chat_list_to_end(self._current_list, self._current_folder_id))
             event.Skip()
-        elif event.GetModifiers() == (wx.MOD_CONTROL | wx.MOD_SHIFT) and code == ord("U"):
-            cid = self._selected_chat_id()
-            if cid is not None:
-                self._toggle_chat_read(cid)
-        elif event.ControlDown() and event.ShiftDown() and code == ord("A"):
-            self._toggle_selected_archive()
-        elif event.ControlDown() and event.ShiftDown() and code == ord("P"):
-            self._toggle_selected_pin()
         else:
             event.Skip()
 
