@@ -87,14 +87,14 @@ jobs:
           source = pathlib.Path(sys.argv[1])
           destination = pathlib.Path(sys.argv[2])
           manifest = source.read_text(encoding="utf-8")
-          marker = "finish-args:\\n"
+          marker = "finish-args:\n"
           if marker not in manifest:
               raise SystemExit("Could not find finish-args in Flatpak manifest")
           manifest = manifest.replace(
               marker,
               marker
-              + f"  - --env=LINUXGRAM_API_ID={os.environ['LINUXGRAM_API_ID']}\\n"
-              + f"  - --env=LINUXGRAM_API_HASH={os.environ['LINUXGRAM_API_HASH']}\\n",
+              + f"  - --env=LINUXGRAM_API_ID={os.environ['LINUXGRAM_API_ID']}\n"
+              + f"  - --env=LINUXGRAM_API_HASH={os.environ['LINUXGRAM_API_HASH']}\n",
               1,
           )
           destination.write_text(manifest, encoding="utf-8")
