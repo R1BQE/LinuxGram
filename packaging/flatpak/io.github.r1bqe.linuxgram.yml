@@ -36,19 +36,75 @@ modules:
         url: https://github.com/PortAudio/portaudio/archive/refs/tags/v19.7.0.tar.gz
         sha256: 5af29ba58bbdbb7bbcefaaecc77ec8fc413f0db6f4c4e286c40c3e1b83174fa0
 
-  - name: wxpython
+  # Install application dependencies first, so wxPython's build and install stages
+  # can use the same Python 3.14 environment and package layout.
+  - python3-deps.json
+
+  # Official CPython 3.14 manylinux_2_39 wheel on x86_64.
+  # Extract directly into the Flatpak Python site-packages directory; this avoids
+  # pip --prefix path ambiguity and verifies the module during the build itself.
+  - name: wxpython-wheel
+    only-arches:
+      - x86_64
     buildsystem: simple
     build-commands:
-      - mkdir -p "${PWD}/.tmp"
-      - TMPDIR="${PWD}/.tmp" pip3 install --verbose --no-deps --exists-action=i --no-index --find-links="file://${PWD}" --prefix=${FLATPAK_DEST} --no-build-isolation wxpython-4.2.5.tar.gz
-      - rm -rf "${PWD}/.tmp"
+      - python3 -c 'import sys; assert sys.version_info[:2] == (3, 14), sys.version'
+      - install -d "${FLATPAK_DEST}/lib/python3.14/site-packages"
+      - python3 -m zipfile -e wxpython-4.4.0-cp314-cp314-manylinux_2_39_x86_64.whl "${FLATPAK_DEST}/lib/python3.14/site-packages"
+      - PYTHONPATH="${FLATPAK_DEST}/lib/python3.14/site-packages" python3 -c 'import wx; assert wx.VERSION[:3] == (4, 4, 0), wx.version(); print("Installed wxPython:", wx.version())'
     sources:
       - type: file
-        url: https://files.pythonhosted.org/packages/22/43/81657a6b126ffc19163500a8184d683cec08eb4e1d06905cd0c371c702d0/wxpython-4.2.5.tar.gz
-        sha256: 44e836d1bccd99c38790bb034b6ecf70d9060f6734320560f7c4b0d006144793
-        dest-filename: wxpython-4.2.5.tar.gz
+        url: https://files.pythonhosted.org/packages/de/c8/b7bbe257b8ce2d368948504abad8fe4b4c69f310c6ac06748e5b41f8467e/wxpython-4.4.0-cp314-cp314-manylinux_2_39_x86_64.whl
+        sha256: 27a2089d4d5a2933cc6e85c37e22a9090d93c6ab3f9a63fba654d046ee0c9481
+        dest-filename: wxpython-4.4.0-cp314-cp314-manylinux_2_39_x86_64.whl
 
-  - python3-deps.json
+  # wxPython's build script invokes Doxygen to generate the XML consumed by ETG.
+  # Build Doxygen from source on ARM64 instead of running its bundled x86_64 binary.
+  - name: doxygen
+    only-arches:
+      - aarch64
+    buildsystem: cmake-ninja
+    config-opts:
+      - -DCMAKE_BUILD_TYPE=Release
+      - -DCMAKE_INSTALL_PREFIX=/app
+      - -DCMAKE_POLICY_VERSION_MINIMUM=3.5
+      - -Dbuild_doc=OFF
+      - -Dbuild_wizard=OFF
+      - -Duse_libclang=OFF
+      - -Duse_libxml2=OFF
+      - -Duse_sqlite3=OFF
+      - -Duse_graphviz=OFF
+    post-install:
+      - /app/bin/doxygen --version | grep -Fx '1.9.1'
+    sources:
+      - type: archive
+        url: https://github.com/doxygen/doxygen/releases/download/Release_1_9_1/doxygen-1.9.1.src.tar.gz
+        sha256: 67aeae1be4e1565519898f46f1f7092f1973cce8a767e93101ee0111717091d1
+
+  # No official PyPI Linux ARM64 wheel is published for wxPython 4.4.0.
+  # Build the same release from its official source archive on a native ARM64 runner.
+  # PEP 517 build isolation installs the pinned-by-upstream build requirements
+  # (setuptools, Cython, requests, SIP, CMake and Ninja) in the network-enabled
+  # module sandbox. Runtime dependencies remain supplied by python3-deps.json.
+  - name: wxpython-source
+    only-arches:
+      - aarch64
+    buildsystem: simple
+    build-options:
+      build-args:
+        - --share=network
+      env:
+        DOXYGEN: /app/bin/doxygen
+    build-commands:
+      - python3 -c 'import sys; assert sys.version_info[:2] == (3, 14), sys.version'
+      - /app/bin/doxygen --version | grep -Fx '1.9.1'
+      - pip3 install --verbose --no-deps --prefix="${FLATPAK_DEST}" wxpython-4.4.0.tar.gz
+      - PYTHONPATH="${FLATPAK_DEST}/lib/python3.14/site-packages" python3 -c 'import wx; assert wx.VERSION[:3] == (4, 4, 0), wx.version(); print("Built and installed wxPython:", wx.version())'
+    sources:
+      - type: file
+        url: https://files.pythonhosted.org/packages/1d/2c/d37d8283387cf3a288300b7c5e2e84e754e4c6a91b6ff221591b5497baac/wxpython-4.4.0.tar.gz
+        sha256: 0495b4b2cbcf575c3e623ad8953118521a8df7a4e277111055936a331b0a5983
+        dest-filename: wxpython-4.4.0.tar.gz
 
   - name: linuxgram
     buildsystem: simple

@@ -1,0 +1,135 @@
+name: wxPython 4.4.0 Flatpak experiment
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - experiment/wxpython-4.4.0
+    paths:
+      - packaging/flatpak/io.github.r1bqe.linuxgram.yml
+      - packaging/flatpak/python3-deps.json
+      - .github/workflows/wxpython-440-flatpak.yml
+
+permissions:
+  contents: read
+
+jobs:
+  flatpak-build-and-smoke-test:
+    name: Build and smoke-test Flatpak (${{ matrix.flatpak_arch }})
+    concurrency:
+      group: wxpython-440-flatpak-experiment-${{ matrix.flatpak_arch }}
+      cancel-in-progress: false
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - flatpak_arch: x86_64
+            runner: ubuntu-24.04
+          - flatpak_arch: aarch64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 120
+    steps:
+      - name: Verify this is a native GitHub-hosted runner
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "Runner environment: ${RUNNER_ENVIRONMENT:-unknown}"
+          echo "Runner name: ${RUNNER_NAME:-unknown}"
+          echo "Machine architecture: $(uname -m)"
+          test "${RUNNER_ENVIRONMENT:-}" = "github-hosted"
+          case "${{ matrix.flatpak_arch }}" in
+            x86_64) test "$(uname -m)" = "x86_64" ;;
+            aarch64) test "$(uname -m)" = "aarch64" ;;
+            *) echo "Unsupported architecture"; exit 1 ;;
+          esac
+
+      - name: Check out experimental branch
+        uses: actions/checkout@v4
+
+      - name: Install Flatpak build tools and virtual display
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y flatpak flatpak-builder xvfb
+
+      - name: Verify Flatpak host architecture
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "Flatpak default architecture: $(flatpak --default-arch)"
+          test "$(flatpak --default-arch)" = "${{ matrix.flatpak_arch }}"
+
+      - name: Configure Flathub
+        run: |
+          flatpak remote-add --user --if-not-exists flathub https://flathub.org/repo/flathub.flatpakrepo
+
+      - name: Build LinuxGram Flatpak using GNOME Platform 51
+        run: |
+          flatpak-builder --user --install --install-deps-from=flathub --force-clean --repo=repo build-dir packaging/flatpak/io.github.r1bqe.linuxgram.yml
+
+      - name: Verify wxPython version, imports, linked libraries, and GTK startup
+        shell: bash
+        run: |
+          set -euo pipefail
+          xvfb-run -a flatpak run --user --command=python3 io.github.r1bqe.linuxgram - <<'PY'
+          import subprocess
+          import sys
+
+          import wx
+          import wx.adv
+          import wx.html
+          import wx.richtext
+
+          print("Python:", sys.version)
+          print("wxPython:", wx.version())
+          assert wx.VERSION[:3] == (4, 4, 0), wx.VERSION
+
+          extension_files = {
+              wx._core.__file__,
+              wx._adv.__file__,
+              wx._html.__file__,
+              wx._richtext.__file__,
+          }
+          for extension in sorted(extension_files):
+              result = subprocess.run(
+                  ["ldd", extension],
+                  text=True,
+                  stdout=subprocess.PIPE,
+                  stderr=subprocess.STDOUT,
+                  check=False,
+              )
+              if result.returncode != 0 or "not found" in result.stdout:
+                  raise SystemExit(
+                      f"Unresolved shared library for {extension}:\n{result.stdout}"
+                  )
+              print("Linked libraries OK:", extension)
+
+          app = wx.App(False)
+          frame = wx.Frame(None, title="LinuxGram wxPython 4.4.0 smoke test")
+          button = wx.Button(frame, label="Accessibility smoke test")
+          frame.Show()
+          button.SetFocus()
+          wx.CallLater(150, frame.Close)
+          app.MainLoop()
+          print("GTK window creation and event loop: OK")
+          PY
+
+      - name: Create installable Flatpak bundle
+        shell: bash
+        run: |
+          set -euo pipefail
+          flatpak build-bundle \
+            --runtime-repo=https://flathub.org/repo/flathub.flatpakrepo \
+            repo \
+            "LinuxGram-${{ matrix.flatpak_arch }}.flatpak" \
+            io.github.r1bqe.linuxgram \
+            master
+          ls -lh "LinuxGram-${{ matrix.flatpak_arch }}.flatpak"
+
+      - name: Upload installable Flatpak bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: LinuxGram-flatpak-${{ matrix.flatpak_arch }}-${{ github.run_number }}
+          path: LinuxGram-${{ matrix.flatpak_arch }}.flatpak
+          if-no-files-found: error
+          retention-days: 14
