@@ -24,6 +24,7 @@ from linuxgram.a11y.gtk_list import (
     move_list_cursor,
 )
 from linuxgram.ui.message_window import needs_newest_fetch, newest_loaded_id
+from linuxgram.ui.shortcut_config import effective_shortcuts, gesture_from_key_event
 from linuxgram.ui.prefetch_window import needs_more
 from linuxgram.ui.scroll_anchor import anchor_entry, anchor_row, is_stale
 from linuxgram.ui.action_panel_plan import (
@@ -3129,8 +3130,19 @@ class ConversationPanel(wx.Panel):
         self._sync_send_voice_button()
         self._input_ctrl.SetFocus()
 
+    def _shortcut_id_for_event(self, event: wx.KeyEvent) -> str | None:
+        gesture = gesture_from_key_event(event)
+        if not gesture:
+            return None
+        overrides = getattr(self._preferences, "shortcut_overrides", {}) or {}
+        for shortcut_id, assigned in effective_shortcuts(overrides).items():
+            if assigned == gesture:
+                return shortcut_id
+        return None
+
     def _on_input_key(self, event: wx.KeyEvent) -> None:
         code = event.GetKeyCode()
+        shortcut_id = self._shortcut_id_for_event(event)
         if self._suggestions_list.IsShown() and self._suggestion_items:
             if code == wx.WXK_DOWN:
                 self._move_suggestion_selection(1)
@@ -3185,28 +3197,28 @@ class ConversationPanel(wx.Panel):
         if code == wx.WXK_ESCAPE and self._reply_to_id > 0:
             self._cancel_reply()
             return
-        if event.GetModifiers() == wx.MOD_CONTROL and code == ord("R"):
+        if shortcut_id == "toggle_voice_recording":
             self._on_toggle_voice_record(event)
             return
-        if event.ControlDown() and code == ord("O"):
+        if shortcut_id == "attach_files":
             self._pick_and_send_files()
             return
-        if event.GetModifiers() == wx.MOD_CONTROL and code == ord("V"):
+        if shortcut_id == "paste_content":
             if self._handle_clipboard_paste():
                 return
-        if event.GetModifiers() == wx.MOD_CONTROL and code == ord("B"):
+        if shortcut_id == "format_bold":
             self._wrap_input_selection("**", "**")
             return
-        if event.GetModifiers() == wx.MOD_CONTROL and code == ord("I"):
+        if shortcut_id == "format_italic":
             self._wrap_input_selection("__", "__")
             return
-        if event.ControlDown() and event.ShiftDown() and code == ord("M"):
+        if shortcut_id == "format_code":
             self._wrap_input_selection("`", "`")
             return
-        if event.ControlDown() and event.ShiftDown() and code == ord("S"):
+        if shortcut_id == "format_spoiler":
             self._wrap_input_selection("||", "||")
             return
-        if event.ControlDown() and not event.ShiftDown() and code == ord("K"):
+        if shortcut_id == "insert_markdown_link":
             self._insert_markdown_link()
             return
         event.Skip()
@@ -4211,6 +4223,7 @@ class ConversationPanel(wx.Panel):
 
     def _on_msg_list_key(self, event: wx.KeyEvent) -> None:
         code = event.GetKeyCode()
+        shortcut_id = self._shortcut_id_for_event(event)
         if code in (wx.WXK_DOWN, wx.WXK_UP) and not event.HasAnyModifiers():
             if self._edge_is_waiting(code):
                 return
@@ -4225,7 +4238,7 @@ class ConversationPanel(wx.Panel):
                 return
             event.Skip()
             return
-        if code == wx.WXK_SPACE and event.ControlDown():
+        if shortcut_id == "select_message":
             if not event.IsAutoRepeat():
                 self._toggle_select_message()
         elif code == wx.WXK_SPACE:
@@ -4243,12 +4256,12 @@ class ConversationPanel(wx.Panel):
                 self._open_bot_buttons()
             else:
                 self._download_selected()
-        elif event.AltDown() and code == wx.WXK_UP:
+        elif shortcut_id == "jump_to_replied_message":
             self._jump_to_replied_message()
-        elif event.AltDown() and code == wx.WXK_LEFT:
+        elif shortcut_id == "seek_audio_back":
             if self._audio_svc.seek_relative(-5.0):
                 self._run_async(self._bus.publish(SpeechAnnounceRequested("Back 5 seconds", True)))
-        elif event.AltDown() and code == wx.WXK_RIGHT:
+        elif shortcut_id == "seek_audio_forward":
             if self._audio_svc.seek_relative(5.0):
                 self._run_async(self._bus.publish(SpeechAnnounceRequested("Forward 5 seconds", True)))
         elif code == ord("]"):
@@ -4264,22 +4277,22 @@ class ConversationPanel(wx.Panel):
             self._page_move(_PAGE_STEP)
         elif code == wx.WXK_DELETE:
             self._delete_selected()
-        elif code == wx.WXK_F2 or (event.ControlDown() and code == ord("E")):
+        elif shortcut_id == "edit_message":
             self._edit_selected()
-        elif event.GetModifiers() == (wx.MOD_CONTROL | wx.MOD_SHIFT) and code == ord("R"):
+        elif shortcut_id == "reply_message":
             self._reply_selected()
-        elif event.GetModifiers() == wx.MOD_CONTROL and code == ord("R"):
+        elif shortcut_id == "toggle_voice_recording":
             self._on_toggle_voice_record(None)
-        elif event.GetModifiers() == wx.MOD_CONTROL and code == ord("V"):
+        elif shortcut_id == "paste_content":
             if not self._handle_clipboard_paste():
                 event.Skip()
-        elif event.ControlDown() and code == ord("C"):
+        elif shortcut_id == "copy_message":
             self._copy_selected()
-        elif event.GetModifiers() == wx.MOD_CONTROL and code == ord("S"):
+        elif shortcut_id == "save_media_as":
             self._save_as_selected()
-        elif event.ControlDown() and code == ord("P"):
+        elif shortcut_id == "pin_message":
             self._pin_selected()
-        elif event.ControlDown() and event.ShiftDown() and code == ord("N"):
+        elif shortcut_id == "open_pinned_messages":
             self._on_open_pinned(event)
         elif (
             ord("A") <= code <= ord("Z")
