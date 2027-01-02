@@ -11,6 +11,7 @@ from linuxgram.core.event_bus import EventBus
 from linuxgram.core.events import CallStateChanged, SpeechAnnounceRequested
 from linuxgram.media.call_service import CallService
 from linuxgram.services.client_service import ClientService
+from linuxgram.ui.shortcut_config import effective_shortcuts, gesture_from_key_event
 from linuxgram.core.user_message import plain
 
 
@@ -208,6 +209,7 @@ class CallDialog(wx.Frame):
         on_closed: Callable[[int], Any] | None = None,
         on_add: Callable[..., None] | None = None,
         on_audio: Callable[..., None] | None = None,
+        preferences: Any = None,
     ) -> None:
         super().__init__(None, title="LinuxGram — Audio Call", size=(520, 260))
         self._bus = bus
@@ -218,6 +220,7 @@ class CallDialog(wx.Frame):
         # on the call this window belongs to, not on whatever call is first.
         self._call_id = call_id
         self._on_closed = on_closed
+        self._preferences = preferences
         self._announced_emojis = False
         self._ended = False
         self._closing = False
@@ -320,16 +323,29 @@ class CallDialog(wx.Frame):
             self._refresh()
 
     def _on_key(self, event: wx.KeyEvent) -> None:
-        if event.GetModifiers() != wx.MOD_CONTROL:
+        gesture = gesture_from_key_event(event)
+        if not gesture:
             event.Skip()
             return
-        key = event.GetKeyCode()
-        action = {ord("N"): "add", ord("A"): "answer", ord("M"): "toggle",
-                  ord("E"): "hangup", ord("D"): "status"}.get(key)
+        overrides = getattr(self._preferences, "shortcut_overrides", {}) or {}
+        shortcut_id = next(
+            (
+                key for key, assigned in effective_shortcuts(overrides).items()
+                if assigned == gesture
+            ),
+            None,
+        )
+        action = {
+            "call_add_participant": "add",
+            "call_answer": "answer",
+            "call_toggle_mute": "toggle",
+            "call_hangup": "hangup",
+            "call_status": "status",
+        }.get(shortcut_id)
         if action:
             self.perform_action(action)
-        else:
-            event.Skip()
+            return
+        event.Skip()
 
     def perform_action(self, action: str) -> None:
         if self._closing:
