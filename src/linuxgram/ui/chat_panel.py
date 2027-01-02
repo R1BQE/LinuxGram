@@ -4241,7 +4241,7 @@ class ConversationPanel(wx.Panel):
         if shortcut_id == "select_message":
             if not event.IsAutoRepeat():
                 self._toggle_select_message()
-        elif code == wx.WXK_SPACE:
+        elif shortcut_id == "toggle_message_playback":
             if not event.IsAutoRepeat():
                 self._toggle_play_selected()
         elif code in (wx.WXK_RETURN, wx.WXK_NUMPAD_ENTER):
@@ -4264,7 +4264,7 @@ class ConversationPanel(wx.Panel):
         elif shortcut_id == "seek_audio_forward":
             if self._audio_svc.seek_relative(5.0):
                 self._run_async(self._bus.publish(SpeechAnnounceRequested("Forward 5 seconds", True)))
-        elif code == ord("]"):
+        elif shortcut_id == "cycle_audio_speed":
             spd = self._audio_svc.cycle_playback_speed()
             self._run_async(self._bus.publish(SpeechAnnounceRequested(f"Speed {spd}x", True)))
         elif code == wx.WXK_END:
@@ -4275,7 +4275,7 @@ class ConversationPanel(wx.Panel):
             self._page_move(-_PAGE_STEP)
         elif code == wx.WXK_PAGEDOWN:
             self._page_move(_PAGE_STEP)
-        elif code == wx.WXK_DELETE:
+        elif shortcut_id == "delete_message":
             self._delete_selected()
         elif shortcut_id == "edit_message":
             self._edit_selected()
