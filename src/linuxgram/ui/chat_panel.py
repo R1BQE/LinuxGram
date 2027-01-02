@@ -4480,7 +4480,7 @@ class ConversationPanel(wx.Panel):
         m_quote = menu.Append(wx.ID_ANY, "Reply with &Quote...")
         menu.Bind(wx.EVT_MENU, lambda _e: self._quote_reply_selected(), m_quote)
         if can_edit:
-            item = menu.Append(wx.ID_ANY, "&Edit\tCtrl+E")
+            item = menu.Append(wx.ID_ANY, "&Edit\tF2")
             menu.Bind(wx.EVT_MENU, lambda _e: self._edit_selected(), item)
         if self._can_pin_message(msg):
             item = menu.Append(wx.ID_ANY, "P&in\tCtrl+P")
