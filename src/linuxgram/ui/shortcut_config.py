@@ -68,7 +68,9 @@ CORE_SHORTCUTS = (
     CoreShortcut("call_hangup", "Hang up call", "Ctrl+E"),
     CoreShortcut("call_toggle_mute", "Mute or unmute call", "Ctrl+M"),
     CoreShortcut("call_status", "Read call status and duration", "Ctrl+D"),
-    CoreShortcut("delete_message", "Delete selected message", "Ctrl+Delete"),
+    CoreShortcut("delete_message", "Delete selected message", "Delete"),
+    CoreShortcut("toggle_message_playback", "Play or pause selected voice message", "Space"),
+    CoreShortcut("cycle_audio_speed", "Cycle voice-message playback speed", "]"),
     *(CoreShortcut(f"folder_{n}", f"Switch to folder {n}", f"Ctrl+{n}") for n in range(1, 10)),
     CoreShortcut("focus_chat_list", "Focus chat list", "Alt+1"),
     CoreShortcut("focus_last_message", "Focus the last message in the current chat", "Alt+2"),
@@ -80,13 +82,24 @@ SHORTCUT_BY_ID = {item.id: item for item in CORE_SHORTCUTS}
 EDITABLE_SHORTCUTS = tuple(item for item in CORE_SHORTCUTS if item.id != "quit")
 
 
+def normalize_app_gesture(gesture: str) -> str:
+    """Normalize application shortcuts, including safe unmodified action keys."""
+    try:
+        return normalize_gesture(gesture)
+    except ValueError:
+        key = str(gesture).strip().casefold()
+        if key in {"space", "delete", "bracketright"}:
+            return key
+        raise
+
+
 def effective_shortcuts(overrides: Mapping[str, str] | None = None) -> dict[str, str]:
     """Return canonical gestures for all built-in shortcuts."""
-    result = {item.id: normalize_gesture(item.default) for item in CORE_SHORTCUTS}
+    result = {item.id: normalize_app_gesture(item.default) for item in CORE_SHORTCUTS}
     for shortcut_id, gesture in (overrides or {}).items():
         if shortcut_id not in SHORTCUT_BY_ID or shortcut_id == "quit":
             continue
-        result[shortcut_id] = normalize_gesture(gesture)
+        result[shortcut_id] = normalize_app_gesture(gesture)
     return result
 
 
@@ -117,7 +130,7 @@ def display_gesture(gesture: str) -> str:
         "ctrl": "Ctrl", "alt": "Alt", "shift": "Shift", "win": "Super",
         "comma": ",", "period": ".", "plus": "+", "minus": "-",
         "pagedown": "Page Down", "pageup": "Page Up",
-        "escape": "Escape", "space": "Space",
+        "escape": "Escape", "space": "Space", "delete": "Delete", "bracketright": "]",
     }
     return "+".join(names.get(part, part.upper() if len(part) == 1 else part.title())
                     for part in gesture.split("+"))
@@ -167,6 +180,6 @@ def gesture_from_key_event(event: Any) -> str | None:
         parts.append("Win")
     parts.append(key)
     try:
-        return normalize_gesture("+".join(parts))
+        return normalize_app_gesture("+".join(parts))
     except ValueError:
         return None
