@@ -2,6 +2,7 @@
 
 from linuxgram.ui.shortcut_config import (
     CORE_SHORTCUTS,
+    EDITABLE_SHORTCUTS,
     effective_shortcuts,
     validate_shortcut_overrides,
 )
@@ -44,3 +45,20 @@ def test_alt_navigation_shortcuts_replace_message_review_shortcuts() -> None:
     assert effective["focus_first_unread"] == "alt+3"
     assert effective["focus_folder_list"] == "alt+4"
     assert not any(key.startswith("review_") for key in effective)
+
+
+
+def test_unmodified_action_keys_are_configurable() -> None:
+    effective = effective_shortcuts()
+    assert effective["toggle_message_playback"] == "space"
+    assert effective["delete_message"] == "delete"
+    assert effective["cycle_audio_speed"] == "bracketright"
+    assert validate_shortcut_overrides({"toggle_message_playback": "F8"}) is None
+    assert validate_shortcut_overrides({"delete_message": "Ctrl+Delete"}) is None
+    assert validate_shortcut_overrides({"cycle_audio_speed": "Ctrl+Alt+Period"}) is None
+
+
+def test_all_registered_shortcuts_are_unique_and_editable_except_quit() -> None:
+    assert len(effective_shortcuts()) == len(CORE_SHORTCUTS)
+    assert len(set(effective_shortcuts().values())) == len(CORE_SHORTCUTS)
+    assert len(EDITABLE_SHORTCUTS) == len(CORE_SHORTCUTS) - 1
