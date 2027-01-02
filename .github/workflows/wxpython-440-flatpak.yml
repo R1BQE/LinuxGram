@@ -5,6 +5,7 @@ on:
   push:
     branches:
       - experiment/wxpython-4.4.0
+      - fix/wxpython-440-arm64-doxygen
     paths:
       - packaging/flatpak/io.github.r1bqe.linuxgram.yml
       - packaging/flatpak/python3-deps.json
@@ -63,9 +64,47 @@ jobs:
         run: |
           flatpak remote-add --user --if-not-exists flathub https://flathub.org/repo/flathub.flatpakrepo
 
+      - name: Prepare Flatpak manifest with Telegram API credentials
+        env:
+          LINUXGRAM_API_ID: ${{ secrets.LINUXGRAM_API_ID }}
+          LINUXGRAM_API_HASH: ${{ secrets.LINUXGRAM_API_HASH }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ ! "${LINUXGRAM_API_ID}" =~ ^[0-9]+$ ]]; then
+            echo "::error::Repository secret LINUXGRAM_API_ID is missing or invalid."
+            exit 1
+          fi
+          if [[ ! "${LINUXGRAM_API_HASH}" =~ ^[0-9a-fA-F]{32}$ ]]; then
+            echo "::error::Repository secret LINUXGRAM_API_HASH is missing or invalid."
+            exit 1
+          fi
+          python3 - "packaging/flatpak/io.github.r1bqe.linuxgram.yml" "packaging/flatpak/.github-actions-linuxgram.yml" <<'PY'
+          import os
+          import pathlib
+          import sys
+
+          source = pathlib.Path(sys.argv[1])
+          destination = pathlib.Path(sys.argv[2])
+          manifest = source.read_text(encoding="utf-8")
+          marker = "finish-args:\n"
+          if marker not in manifest:
+              raise SystemExit("Could not find finish-args in Flatpak manifest")
+          manifest = manifest.replace(
+              marker,
+              marker
+              + f"  - --env=LINUXGRAM_API_ID={os.environ['LINUXGRAM_API_ID']}\n"
+              + f"  - --env=LINUXGRAM_API_HASH={os.environ['LINUXGRAM_API_HASH']}\n",
+              1,
+          )
+          destination.write_text(manifest, encoding="utf-8")
+          PY
+
       - name: Build LinuxGram Flatpak using GNOME Platform 51
         run: |
-          flatpak-builder --user --install --install-deps-from=flathub --force-clean --repo=repo build-dir packaging/flatpak/io.github.r1bqe.linuxgram.yml
+          set -euo pipefail
+          trap 'rm -f packaging/flatpak/.github-actions-linuxgram.yml' EXIT
+          flatpak-builder --user --install --install-deps-from=flathub --force-clean --repo=repo build-dir packaging/flatpak/.github-actions-linuxgram.yml
 
       - name: Verify wxPython version, imports, linked libraries, and GTK startup
         shell: bash
