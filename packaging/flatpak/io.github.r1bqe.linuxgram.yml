@@ -67,6 +67,7 @@ modules:
     config-opts:
       - -DCMAKE_BUILD_TYPE=Release
       - -DCMAKE_INSTALL_PREFIX=/app
+      - -DCMAKE_POLICY_VERSION_MINIMUM=3.5
       - -Dbuild_doc=OFF
       - -Dbuild_wizard=OFF
       - -Duse_libclang=OFF
