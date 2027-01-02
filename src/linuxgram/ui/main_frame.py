@@ -572,6 +572,10 @@ class MainFrame(wx.Frame):
             global_actions[shortcut_id]()
             return
 
+        integrated = getattr(self, "integrated", None)
+        if shortcut_id and integrated and integrated.dispatch_shortcut(shortcut_id):
+            return
+
         if focus is self._chat_list:
             if shortcut_id == "mark_chat_read":
                 cid = self._selected_chat_id()
@@ -1744,6 +1748,8 @@ class MainFrame(wx.Frame):
         )
         if dlg.ShowModal() == wx.ID_OK and self._apply_preferences:
             self._apply_preferences()
+        if hasattr(self, "integrated"):
+            self.integrated.refresh_shortcuts()
         dlg.Destroy()
         if was_private != self._settings_svc.prefs.private_previews:
             self._on_search_text(None)
